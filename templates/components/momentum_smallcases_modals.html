@@ -111,6 +111,19 @@
                 </div>
 
                 <div class="msc-form-group" style="grid-column: span 2; margin-bottom: 0;">
+                    <label for="stratApplyTaxSelect" class="msc-form-label">
+                        Equity Tax (Listed Equities &amp; Equity MFs - STT Paid)
+                    </label>
+                    <select id="stratApplyTaxSelect" class="msc-modal-input" style="cursor: pointer;">
+                        <option value="yes" selected>Yes (Apply April FY LTCG/STCG Tax &amp; Carry Forward Losses)</option>
+                        <option value="no">No (Skip Equity Tax Calculations)</option>
+                    </select>
+                    <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
+                        Evaluates prior FY LTCG/STCG every April rebalance before execution and deducts from reinvestment cash (shortfall passed to next months). Easy to skip anytime.
+                    </div>
+                </div>
+
+                <div class="msc-form-group" style="grid-column: span 2; margin-bottom: 0;">
                     <label for="stratFormulaInput" class="msc-form-label">
                         Momentum Formula
                     </label>
@@ -165,6 +178,16 @@
                 <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
                     If No: never decrease retained stock sizes during rebalancing.
                 </div>
+            </div>
+            <div class="msc-form-group" style="margin-top: 10px; margin-bottom: 6px;">
+                <label for="rebalApplyTaxSelect" class="msc-form-label">
+                    Equity Tax (April FY LTCG/STCG):
+                </label>
+                <select id="rebalApplyTaxSelect" class="msc-modal-input" style="cursor: pointer;">
+                    <option value="default" selected>Use Strategy Setting</option>
+                    <option value="yes">Apply Tax (Evaluate FY / Deduct Pending)</option>
+                    <option value="no">Skip Tax for This Run</option>
+                </select>
             </div>
         </div>
         <div class="msc-modal-footer" style="flex-shrink: 0;">
@@ -270,6 +293,16 @@
                 </select>
                 <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
                     If No: never decrease retained stock sizes during rebalancing.
+                </div>
+            </div>
+            <div class="msc-form-group" style="margin-top: 12px; margin-bottom: 4px;">
+                <label for="formulaApplyTaxSelect" class="msc-form-label">Equity Tax (April FY LTCG/STCG):</label>
+                <select id="formulaApplyTaxSelect" class="msc-modal-input" style="cursor: pointer;">
+                    <option value="yes" selected>Yes (Apply April FY Tax &amp; Loss Carry Forward)</option>
+                    <option value="no">No (Skip Equity Tax)</option>
+                </select>
+                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
+                    Skip or re-enable April FY tax calculation &amp; reinvestment deduction anytime.
                 </div>
             </div>
         </div>
@@ -798,19 +831,27 @@
                             <span>📈 Valuation Timeline</span>
                             <span style="font-size: 11px; font-weight: normal; color: var(--text-secondary);" id="pgChartDataCount">0 points</span>
                         </div>
-                        <div class="msc-pg-chart-legend" style="display: flex; align-items: center; gap: 14px; font-size: 12px; flex-wrap: wrap;">
-                            <span style="display: inline-flex; align-items: center; gap: 6px;">
-                                <span style="display: inline-block; width: 12px; height: 12px; background: #10b981; border-radius: 3px;"></span>
-                                <strong style="color: var(--text-primary);">Portfolio Value</strong>
-                            </span>
-                            <span style="display: inline-flex; align-items: center; gap: 6px;">
-                                <span style="display: inline-block; width: 12px; height: 12px; background: #818cf8; border-radius: 3px;"></span>
-                                <strong style="color: var(--text-primary);">Invested Capital</strong>
-                            </span>
+                        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                            <div class="msc-pg-chart-legend" style="display: flex; align-items: center; gap: 14px; font-size: 12px; flex-wrap: wrap;">
+                                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                                    <span style="display: inline-block; width: 12px; height: 12px; background: #10b981; border-radius: 3px;"></span>
+                                    <strong style="color: var(--text-primary);">Portfolio Value</strong>
+                                </span>
+                                <span style="display: inline-flex; align-items: center; gap: 6px;">
+                                    <span style="display: inline-block; width: 12px; height: 12px; background: #818cf8; border-radius: 3px;"></span>
+                                    <strong style="color: var(--text-primary);">Invested Capital</strong>
+                                </span>
+                            </div>
+                            <div class="msc-chart-zoom-controls">
+                                <span id="pgChartZoomBadge" class="msc-zoom-hint" title="Hold Ctrl + Scroll mouse wheel to zoom in/out, drag to pan, Shift+Drag to box zoom, double-click to reset">🔍 Ctrl+Scroll / Drag</span>
+                                <button type="button" onclick="mscZoomChart('mscPerformanceChartCanvas', 1.25)" class="msc-zoom-btn" title="Zoom In (+)">+</button>
+                                <button type="button" onclick="mscZoomChart('mscPerformanceChartCanvas', 0.8)" class="msc-zoom-btn" title="Zoom Out (−)">−</button>
+                                <button type="button" id="pgChartResetZoomBtn" onclick="mscResetChartZoom('mscPerformanceChartCanvas')" class="msc-zoom-btn msc-zoom-reset-btn" disabled title="Reset Zoom (Double-click chart)">↺ Reset</button>
+                            </div>
                         </div>
                     </div>
                     <div class="msc-pg-chart-wrap" style="position: relative; height: 380px; width: 100%;">
-                        <canvas id="mscPerformanceChartCanvas"></canvas>
+                        <canvas id="mscPerformanceChartCanvas" style="touch-action: none;"></canvas>
                     </div>
                 </div>
 
@@ -1006,7 +1047,7 @@
                         </span>
                     </div>
                 </div>
-                <div class="msc-comp-common-grid" style="display: grid; grid-template-columns: minmax(130px, 1fr) minmax(140px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1fr) auto; gap: 10px; align-items: flex-end;">
+                <div class="msc-comp-common-grid" style="display: grid; grid-template-columns: minmax(120px, 1fr) minmax(130px, 1.05fr) minmax(115px, 1fr) minmax(90px, 0.75fr) minmax(120px, 1fr) minmax(130px, 1fr) auto; gap: 10px; align-items: flex-end;">
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
                             Start Date <span style="color: #ef4444;">*</span>
@@ -1026,10 +1067,25 @@
                         <input type="number" id="mscCompStepupAmount" class="msc-modal-input" placeholder="0 (Optional)" min="0" step="1000" value="" style="font-size: 12px; padding: 6px 10px;">
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
+                        <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;" title="Transaction fee % applied on every BUY and SELL order">
+                            Fees (%)
+                        </label>
+                        <input type="number" id="mscCompFeePct" class="msc-modal-input" value="0.10" min="0" max="100" step="0.01" placeholder="0.10" style="font-size: 12px; padding: 6px 10px;">
+                    </div>
+                    <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
                             Cutoff / End Date
                         </label>
                         <input type="date" id="mscCompCutoffDate" class="msc-modal-input" style="font-size: 12px; padding: 6px 10px;">
+                    </div>
+                    <div class="msc-form-group" style="margin-bottom: 0;">
+                        <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;" title="Apply historical Listed Equity (STT Paid) April FY STCG/LTCG tax">
+                            Equity Tax
+                        </label>
+                        <select id="mscCompApplyTax" class="msc-modal-input" style="font-size: 12px; padding: 6px 10px; cursor: pointer;">
+                            <option value="yes" selected>Apply (April FY Tax)</option>
+                            <option value="no">Skip (Pre-Tax)</option>
+                        </select>
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <button type="button" class="btn-primary" id="mscCompRunBtn" onclick="runIndexComparisonSimulation()" style="height: 35px; min-width: 155px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #6366f1; border-color: #6366f1; white-space: nowrap; padding: 0 16px;">
@@ -1053,13 +1109,21 @@
 
                         </div>
                     </div>
-                    <div id="mscCompLegendPills" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                        <!-- Injected dynamically -->
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                        <div id="mscCompLegendPills" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <!-- Injected dynamically -->
+                        </div>
+                        <div class="msc-chart-zoom-controls">
+                            <span id="mscCompChartZoomBadge" class="msc-zoom-hint" title="Hold Ctrl + Scroll mouse wheel to zoom in/out, drag to pan, Shift+Drag to box zoom, double-click to reset">🔍 Ctrl+Scroll / Drag</span>
+                            <button type="button" onclick="mscZoomChart('mscCompChartCanvas', 1.25)" class="msc-zoom-btn" title="Zoom In (+)">+</button>
+                            <button type="button" onclick="mscZoomChart('mscCompChartCanvas', 0.8)" class="msc-zoom-btn" title="Zoom Out (−)">−</button>
+                            <button type="button" id="mscCompChartResetZoomBtn" onclick="mscResetChartZoom('mscCompChartCanvas')" class="msc-zoom-btn msc-zoom-reset-btn" disabled title="Reset Zoom (Double-click chart)">↺ Reset</button>
+                        </div>
                     </div>
                 </div>
 
                 <div class="msc-comp-chart-wrap" style="position: relative; height: 380px; width: 100%;">
-                    <canvas id="mscCompChartCanvas"></canvas>
+                    <canvas id="mscCompChartCanvas" style="touch-action: none;"></canvas>
                     <div id="mscCompChartEmptyNotice" style="display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; gap: 8px; background: rgba(15, 23, 42, 0.85); border-radius: 6px; z-index: 5;">
                         <span style="font-size: 28px;">📊</span>
                         <span style="font-size: 13px; color: var(--text-secondary); text-align: center; max-width: 80%;" id="mscCompChartEmptyText">Configure parameters and indices above, then click 'Run Comparison' to simulate.</span>
@@ -1112,6 +1176,12 @@
                         </div>
                         <div id="compKpiTradesCount" style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
                             <span style="color: #10b981; font-weight: 600;">0 Buys</span> / <span style="color: #ef4444; font-weight: 600;">0 Sells</span> &bull; 0 Unique Stocks
+                        </div>
+                        <div id="compKpiFees" style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
+                            Fees (0.10%): <strong style="font-family: monospace; color: #f59e0b;">₹0.00</strong>
+                        </div>
+                        <div id="compKpiTaxes" style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">
+                            Total Tax: <strong style="font-family: monospace; color: #f59e0b;">₹0.00</strong>
                         </div>
                     </div>
 
@@ -1264,13 +1334,21 @@
                             </span>
                         </div>
                     </div>
-                    <div id="mscStratCompLegendPills" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                        <!-- Injected dynamically -->
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                        <div id="mscStratCompLegendPills" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <!-- Injected dynamically -->
+                        </div>
+                        <div class="msc-chart-zoom-controls">
+                            <span id="mscStratCompChartZoomBadge" class="msc-zoom-hint" title="Hold Ctrl + Scroll mouse wheel to zoom in/out, drag to pan, Shift+Drag to box zoom, double-click to reset">🔍 Ctrl+Scroll / Drag</span>
+                            <button type="button" onclick="mscZoomChart('mscStratCompChartCanvas', 1.25)" class="msc-zoom-btn" title="Zoom In (+)">+</button>
+                            <button type="button" onclick="mscZoomChart('mscStratCompChartCanvas', 0.8)" class="msc-zoom-btn" title="Zoom Out (−)">−</button>
+                            <button type="button" id="mscStratCompChartResetZoomBtn" onclick="mscResetChartZoom('mscStratCompChartCanvas')" class="msc-zoom-btn msc-zoom-reset-btn" disabled title="Reset Zoom (Double-click chart)">↺ Reset</button>
+                        </div>
                     </div>
                 </div>
 
                 <div class="msc-comp-chart-wrap" style="position: relative; height: 380px; width: 100%;">
-                    <canvas id="mscStratCompChartCanvas"></canvas>
+                    <canvas id="mscStratCompChartCanvas" style="touch-action: none;"></canvas>
                     <div id="mscStratCompChartEmptyNotice" style="display: flex; position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; gap: 8px; background: rgba(15, 23, 42, 0.85); border-radius: 6px; z-index: 5;">
                         <span style="font-size: 28px;">📊</span>
                         <span style="font-size: 13px; color: var(--text-secondary); text-align: center; max-width: 80%;" id="mscStratCompChartEmptyText">Select one or more executed smallcases above to compare them on the graph.</span>
@@ -1600,6 +1678,116 @@
                     <span>💸</span> <span>Confirm Withdrawal</span>
                 </button>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- =========================================================================
+     MODAL: EQUITY TAX CALCULATION LOGS & HISTORICAL TAX SLABS
+     ========================================================================= -->
+<div class="modal-backdrop msc-modal-backdrop" id="taxLogsModal" style="display: none;" onclick="if(event.target === this) closeTaxLogsModal()">
+    <div class="modal-container msc-modal-container msc-modal-container-xl" role="dialog" aria-modal="true" style="max-width: 1180px; width: 96%; max-height: 90vh;">
+        <div class="msc-modal-header" style="padding: 15px 20px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; background: rgba(245, 158, 11, 0.15); color: #f59e0b; font-size: 17px;">
+                    🧾
+                </span>
+                <div>
+                    <h3 class="msc-modal-title" style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span>Equity Tax Calculation Logs &amp; Slabs</span>
+                        <span id="taxModalStratBadge" style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 9999px; background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3);">Smallcase</span>
+                    </h3>
+                    <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">
+                        Listed Equities &amp; Equity-Oriented Mutual Funds (STT Paid) &bull; April FY Assessment &amp; Monthly Deductions
+                    </div>
+                </div>
+            </div>
+            <button type="button" class="msc-modal-close-btn" onclick="closeTaxLogsModal()" style="font-size: 18px; line-height: 1; padding: 4px 8px;">✕</button>
+        </div>
+
+        <div class="msc-modal-body" style="padding: 16px 20px; overflow-y: auto;">
+            <!-- Summary KPI Strip -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px;">
+                <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 11px 14px;">
+                    <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Total Taxes Assessed</div>
+                    <div id="taxModalAssessedTotal" style="font-size: 18px; font-weight: 700; font-family: monospace; color: var(--text-primary); margin-top: 3px;">₹0.00</div>
+                </div>
+                <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 11px 14px;">
+                    <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Total Taxes Deducted</div>
+                    <div id="taxModalPaidTotal" style="font-size: 18px; font-weight: 700; font-family: monospace; color: #f59e0b; margin-top: 3px;">₹0.00</div>
+                </div>
+                <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 11px 14px;">
+                    <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Pending Tax (Next Months)</div>
+                    <div id="taxModalPendingTotal" style="font-size: 18px; font-weight: 700; font-family: monospace; color: #ef4444; margin-top: 3px;">₹0.00</div>
+                </div>
+                <div style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 11px 14px;">
+                    <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">Carry-Forward Loss</div>
+                    <div id="taxModalCfLossTotal" style="font-size: 18px; font-weight: 700; font-family: monospace; color: #3b82f6; margin-top: 3px;">₹0.00</div>
+                    <div id="taxModalCfBreakdown" style="font-size: 10.5px; color: var(--text-secondary); margin-top: 2px;">STCL: ₹0 &bull; LTCL: ₹0</div>
+                </div>
+            </div>
+
+            <!-- View Tabs -->
+            <div style="display: flex; justify-content: flex-start; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <div style="display: inline-flex; gap: 6px;">
+                    <button type="button" id="taxTabLogsBtn" class="btn-primary" onclick="switchTaxLogsTab('logs')" style="font-size: 12px; padding: 6px 14px; border-radius: 6px;">📜 Tax Calculation Logs</button>
+                    <button type="button" id="taxTabSlabsBtn" class="btn-secondary" onclick="switchTaxLogsTab('slabs')" style="font-size: 12px; padding: 6px 14px; border-radius: 6px;">🏛️ Tax Slabs (equity_tax_slabs)</button>
+                </div>
+            </div>
+
+            <!-- Tab 1: Logs -->
+            <div id="taxLogsTabPane" style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-card);">
+                <div style="overflow-x: auto; max-height: 48vh;">
+                    <table class="msc-indices-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                        <thead style="position: sticky; top: 0; background: var(--bg-card); z-index: 2; box-shadow: 0 1px 0 var(--border-color);">
+                            <tr style="background: var(--bg-subtle);">
+                                <th style="min-width: 95px;">DATE</th>
+                                <th style="min-width: 125px;">EVENT</th>
+                                <th style="min-width: 75px;">FY</th>
+                                <th style="text-align: right; min-width: 100px;">STCG NET</th>
+                                <th style="text-align: right; min-width: 100px;">LTCG NET</th>
+                                <th style="text-align: right; min-width: 100px;">TAX ASSESSED</th>
+                                <th style="text-align: right; min-width: 105px;">DEDUCTED</th>
+                                <th style="text-align: right; min-width: 100px;">PENDING TAX</th>
+                                <th style="text-align: right; min-width: 100px;">CF LOSS OUT</th>
+                                <th style="min-width: 220px;">DETAILS / BREAKDOWN</th>
+                            </tr>
+                        </thead>
+                        <tbody id="taxLogsTbody">
+                            <tr><td colspan="10" style="text-align: center; padding: 26px; color: var(--text-secondary);">Loading tax logs...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab 2: Historical Slabs from equity_tax_slabs Collection -->
+            <div id="taxSlabsTabPane" style="display: none; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-card);">
+                <div style="overflow-x: auto; max-height: 48vh;">
+                    <table class="msc-indices-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                        <thead style="position: sticky; top: 0; background: var(--bg-card); z-index: 2; box-shadow: 0 1px 0 var(--border-color);">
+                            <tr style="background: var(--bg-subtle);">
+                                <th style="min-width: 165px;">EFFECTIVE PERIOD</th>
+                                <th style="text-align: center; min-width: 90px;">STCG RATE</th>
+                                <th style="text-align: center; min-width: 90px;">LTCG RATE</th>
+                                <th style="text-align: right; min-width: 115px;">LTCG EXEMPTION</th>
+                                <th style="text-align: center; min-width: 75px;">CESS</th>
+                                <th style="min-width: 170px;">SECTIONS</th>
+                                <th style="min-width: 240px;">NOTES</th>
+                            </tr>
+                        </thead>
+                        <tbody id="taxSlabsTbody">
+                            <tr><td colspan="7" style="text-align: center; padding: 26px; color: var(--text-secondary);">Loading slabs...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="msc-modal-footer" style="padding: 12px 20px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+            <div style="font-size: 11.5px; color: var(--text-secondary);">
+                💡 Separate tax engine backed by MongoDB collection <code>equity_tax_slabs</code>.
+            </div>
+            <button type="button" class="btn-secondary" onclick="closeTaxLogsModal()" style="font-size: 12.5px; padding: 7px 18px;">Close</button>
         </div>
     </div>
 </div>

@@ -78,6 +78,11 @@ def init_store(fetcher=None, data_dir=None):
         _fetcher = fetcher
     if data_dir:
         _DATA_DIR = data_dir
+    try:
+        import db_store
+        db_store.ensure_equity_tax_slabs_seeded_db()
+    except Exception as e:
+        logger.debug(f"Equity tax slabs seed check skipped: {e}")
 
 
 def _resolve_username(username=None):
@@ -533,7 +538,7 @@ def _coerce_trim_existing(trim_existing, default=False):
     return bool(trim_existing)
 
 
-def _persist_strategy_update(username, strategy_id, target, new_run=None, new_capital_logs=None, set_fields=None):
+def _persist_strategy_update(username, strategy_id, target, new_run=None, new_capital_logs=None, new_tax_logs=None, set_fields=None):
     """
     Atomically updates a single strategy in MongoDB:
     - When new_run is provided, writes the run + all_ranked_stocks snapshot into
@@ -584,12 +589,17 @@ def _persist_strategy_update(username, strategy_id, target, new_run=None, new_ca
                 update_ops = {
                     "$set": {f"data.strategies.$.{k}": v for k, v in ext_set.items()},
                 }
+                push_ops = {}
                 if new_capital_logs:
-                    update_ops["$push"] = {
-                        "data.strategies.$.capital_logs": (
-                            {"$each": new_capital_logs} if len(new_capital_logs) > 1 else new_capital_logs[0]
-                        )
-                    }
+                    push_ops["data.strategies.$.capital_logs"] = (
+                        {"$each": new_capital_logs} if len(new_capital_logs) > 1 else new_capital_logs[0]
+                    )
+                if new_tax_logs:
+                    push_ops["data.strategies.$.tax_logs"] = (
+                        {"$each": new_tax_logs} if len(new_tax_logs) > 1 else new_tax_logs[0]
+                    )
+                if push_ops:
+                    update_ops["$push"] = push_ops
                 res = col.update_one(filt, update_ops)
             else:
                 for idx, r in enumerate(runs_list):
@@ -1149,6 +1159,13 @@ def _normalize_strategy_summary_fields(s):
     s["total_capital"] = round(cap, 2)
     s["total_pnl"] = round(pnl, 2)
     s["total_pnl_percent"] = round(pnl_pct, 2)
+    if s.get("apply_tax") is None:
+        s["apply_tax"] = True
+    else:
+        s["apply_tax"] = bool(s["apply_tax"])
+    s["total_taxes_paid"] = round(float(s.get("total_taxes_paid") or 0.0), 2)
+    s["pending_tax_liability"] = round(float(s.get("pending_tax_liability") or 0.0), 2)
+    s["carry_forward_loss"] = round(float(s.get("carry_forward_loss") or 0.0), 2)
     return s
 
 
@@ -1201,6 +1218,10 @@ def get_user_strategies_summary(username=None):
                                 "current_wallet": "$$s.current_wallet",
                                 "last_stepup_amount": "$$s.last_stepup_amount",
                                 "total_fees_paid": "$$s.total_fees_paid",
+                                "apply_tax": "$$s.apply_tax",
+                                "total_taxes_paid": "$$s.total_taxes_paid",
+                                "pending_tax_liability": "$$s.pending_tax_liability",
+                                "carry_forward_loss": "$$s.carry_forward_loss",
                                 "total_pnl": "$$s.total_pnl",
                                 "total_pnl_percent": "$$s.total_pnl_percent",
                                 "status": "$$s.status",
@@ -1236,7 +1257,9 @@ def get_user_strategies_summary(username=None):
                     "trim_existing", "trading_days_per_month",
                     "initial_amount", "amount_to_invest", "total_capital",
                     "current_portfolio_value", "current_wallet", "last_stepup_amount",
-                    "total_fees_paid", "total_pnl", "total_pnl_percent",
+                    "total_fees_paid", "apply_tax", "total_taxes_paid",
+                    "pending_tax_liability", "carry_forward_loss",
+                    "total_pnl", "total_pnl_percent",
                     "status", "next_rebalance_date", "created_at", "updated_at"
                 )
             }
@@ -1493,13 +1516,18 @@ def create_user_strategy(
     formula=None,
     username=None,
     trim_existing=False,
-    trading_days_per_month=21
+    trading_days_per_month=21,
+    apply_tax=True,
 ):
     """Creates a new Momentum Smallcase strategy with equal weight allocation."""
     from modules.momentum_smallcases.momentum_smallcases_calculator import (
         DEFAULT_FORMULA,
         get_next_trading_day,
         get_official_trading_holidays,
+    )
+    from modules.momentum_smallcases.equity_tax_calculator import (
+        coerce_apply_tax,
+        normalize_tax_state,
     )
 
     name = (name or "").strip()
@@ -1551,8 +1579,9 @@ def create_user_strategy(
 
     formula = (formula or "").strip() or DEFAULT_FORMULA
 
-    # Parse trim_existing (default False)
+    # Parse trim_existing (default False) and apply_tax (default True)
     trim_val = _coerce_trim_existing(trim_existing, default=False)
+    apply_tax_val = coerce_apply_tax(apply_tax, default=True)
 
     # Parse trading_days_per_month (21 or 30, default 21)
     try:
@@ -1597,12 +1626,18 @@ def create_user_strategy(
         "exit_regime_ranking": exit_regime,
         "rebalance_day": rebal_day,
         "trim_existing": trim_val,
+        "apply_tax": apply_tax_val,
         "trading_days_per_month": td_val,
         "initial_amount": amt,
         "amount_to_invest": amt,
         "current_wallet": amt,
         "current_portfolio_value": amt,
         "total_fees_paid": 0.0,
+        "total_taxes_paid": 0.0,
+        "pending_tax_liability": 0.0,
+        "carry_forward_loss": 0.0,
+        "tax_state": normalize_tax_state(None),
+        "tax_logs": [],
         "formula": formula,
         "status": "DRAFT",  # DRAFT -> ACTIVE upon Init run
         "runs": [],
@@ -1635,8 +1670,8 @@ def update_user_strategy_formula(strategy_id, formula, username=None):
     return target
 
 
-def update_user_strategy_settings(strategy_id, formula=None, trim_existing=None, trading_days_per_month=None, username=None):
-    """Updates settings (formula, trim_existing, trading_days_per_month) for a strategy."""
+def update_user_strategy_settings(strategy_id, formula=None, trim_existing=None, trading_days_per_month=None, apply_tax=None, username=None):
+    """Updates settings (formula, trim_existing, trading_days_per_month, apply_tax) for a strategy."""
     user = _resolve_username(username)
     target = _fetch_projected_strategy(
         strategy_id,
@@ -1658,6 +1693,12 @@ def update_user_strategy_settings(strategy_id, formula=None, trim_existing=None,
         coerced_trim = _coerce_trim_existing(trim_existing)
         target["trim_existing"] = coerced_trim
         set_fields["trim_existing"] = coerced_trim
+
+    if apply_tax is not None:
+        from modules.momentum_smallcases.equity_tax_calculator import coerce_apply_tax
+        coerced_tax = coerce_apply_tax(apply_tax, default=True)
+        target["apply_tax"] = coerced_tax
+        set_fields["apply_tax"] = coerced_tax
 
     if trading_days_per_month is not None:
         try:
@@ -1846,25 +1887,32 @@ def run_strategy_rebalance(
     username=None,
     save_cache=True,
     trim_existing=None,
+    apply_tax=None,
     _target_ref=None,
     _preloaded_constituents=None,
     _preloaded_holidays=None,
+    _preloaded_tax_slabs=None,
 ):
     """
     Executes a rebalance run for the strategy:
     1. Advances to next rebalance trading date.
     2. Takes any stepup_amount and credits it to wallet.
-    3. Evaluates constituent stocks added up to rebalance date.
-    4. Sells stocks dropping beyond exit_regime_ranking (0.10% fee).
-    5. Retains stocks within exit regime.
-    6. Buys top newcomers to fill portfolio (0.10% fee).
-    7. Updates wallet, capital logs, and sets next rebalance date.
+    3. On April rebalance (before execution), evaluates prior FY P&L & STCG/LTCG equity tax.
+    4. Evaluates constituent stocks added up to rebalance date.
+    5. Sells stocks dropping beyond exit_regime_ranking (0.10% fee).
+    6. Deducts pending tax from reinvestment cash (passing shortfall to next months).
+    7. Retains stocks within exit regime and buys top newcomers (0.10% fee).
+    8. Updates wallet, capital logs, tax logs, and sets next rebalance date.
     """
     from modules.momentum_smallcases.momentum_smallcases_calculator import (
         rank_and_evaluate_universe,
         execute_rebalance_run,
         get_next_trading_day,
         get_official_trading_holidays,
+    )
+    from modules.momentum_smallcases.equity_tax_calculator import (
+        prepare_rebalance_tax_context,
+        finalize_rebalance_tax_state,
     )
 
     target = _target_ref if _target_ref is not None else _get_strategy_without_ranked_arrays(strategy_id, username=username)
@@ -1964,6 +2012,14 @@ def run_strategy_rebalance(
     curr_cap = float(target.get("total_capital") if target.get("total_capital") is not None else target.get("amount_to_invest", 0.0))
     total_cap_effective = round(curr_cap + float(stepup or 0.0), 2)
 
+    # Evaluate prior FY P&L & STCG/LTCG tax before rebalance execution (on April / FY boundary)
+    tax_ctx = prepare_rebalance_tax_context(
+        target,
+        exec_date=exec_date,
+        apply_tax=apply_tax,
+        slabs=_preloaded_tax_slabs,
+    )
+
     portfolio = execute_rebalance_run(
         ranked_stocks=ranked_stocks,
         previous_holdings=prev_holdings,
@@ -1974,18 +2030,32 @@ def run_strategy_rebalance(
         target_date=exec_date,
         all_universe_stocks=meta.get("all_stocks"),
         total_capital=total_cap_effective,
-        trim_existing=trim_existing_eff
+        trim_existing=trim_existing_eff,
+        pending_tax_amount=tax_ctx["pending_tax_before_rebalance"],
     )
 
     # Next future rebalance date reusing already-loaded holidays
     _, next_rebal, _ = calculate_strategy_next_rebalance(exec_date, target["rebalance_day"], holidays_set=holidays_set)
 
     rebal_number = sum(1 for r in runs if r.get("run_type") == "REBALANCE") + 1
+    rebal_run_id = f"run_rebal_{uuid.uuid4().hex[:10]}"
+    rebal_title = f"Rebalance #{rebal_number}"
+
+    tax_final = finalize_rebalance_tax_state(
+        tax_ctx,
+        portfolio,
+        run_id=rebal_run_id,
+        run_number=rebal_number,
+        run_title=rebal_title,
+        exec_date=exec_date,
+        timestamp_iso=now_iso,
+    )
+
     rebal_run_entry = {
-        "run_id": f"run_rebal_{uuid.uuid4().hex[:10]}",
+        "run_id": rebal_run_id,
         "run_type": "REBALANCE",
         "run_number": rebal_number,
-        "title": f"Rebalance #{rebal_number}",
+        "title": rebal_title,
         "stepup_amount": stepup,
         "scheduled_date": sched_rebal_str,
         "executed_date": exec_date.isoformat(),
@@ -2000,6 +2070,8 @@ def run_strategy_rebalance(
         "transactions": portfolio.get("transactions", []),
         "executed_at": now_iso
     }
+    if tax_final["run_tax_summary"] is not None:
+        rebal_run_entry["tax_summary"] = tax_final["run_tax_summary"]
 
     runs.append(rebal_run_entry)
     target["holdings"] = portfolio["holdings"]
@@ -2009,9 +2081,19 @@ def run_strategy_rebalance(
     target["total_pnl"] = portfolio.get("total_pnl", round(portfolio["total_portfolio_value"] - target["amount_to_invest"], 2))
     target["total_pnl_percent"] = portfolio.get("total_pnl_percent", 0.0)
     target["total_fees_paid"] = round(target.get("total_fees_paid", 0.0) + portfolio["fees_paid"], 2)
+    target["tax_state"] = tax_final["tax_state"]
+    target["total_taxes_paid"] = tax_final["total_taxes_paid"]
+    target["pending_tax_liability"] = tax_final["pending_tax_liability"]
+    target["carry_forward_loss"] = tax_final["carry_forward_loss"]
     target["last_stepup_amount"] = stepup
     target["next_rebalance_date"] = next_rebal.isoformat()
     target["updated_at"] = now_iso
+
+    if tax_final["new_tax_logs"]:
+        target.setdefault("tax_logs", []).extend(tax_final["new_tax_logs"])
+    if tax_final["new_capital_logs"]:
+        target.setdefault("capital_logs", []).extend(tax_final["new_capital_logs"])
+        new_capital_logs.extend(tax_final["new_capital_logs"])
 
     changes = portfolio.get("changes", {})
     rebal_log = {
@@ -2023,7 +2105,13 @@ def run_strategy_rebalance(
         "amount": stepup,
         "fees": portfolio["fees_paid"],
         "wallet_after": portfolio["wallet_balance"],
-        "notes": f"Rebalance #{rebal_number} executed on {exec_date}. Added: {len(changes.get('added', []))}, Removed: {len(changes.get('removed', []))}, Retained: {len(changes.get('retained', []))}. Fees: ₹{portfolio['fees_paid']:.2f}. Wallet: ₹{portfolio['wallet_balance']:.2f}"
+        "notes": (
+            f"Rebalance #{rebal_number} executed on {exec_date}. "
+            f"Added: {len(changes.get('added', []))}, Removed: {len(changes.get('removed', []))}, "
+            f"Retained: {len(changes.get('retained', []))}. Fees: ₹{portfolio['fees_paid']:.2f}."
+            + (f" Tax Deducted: ₹{portfolio.get('tax_deducted', 0.0):,.2f}." if portfolio.get("tax_deducted", 0.0) > 0 else "")
+            + f" Wallet: ₹{portfolio['wallet_balance']:.2f}"
+        )
     }
     target.setdefault("capital_logs", []).append(rebal_log)
     new_capital_logs.append(rebal_log)
@@ -2036,6 +2124,10 @@ def run_strategy_rebalance(
         "total_pnl": target["total_pnl"],
         "total_pnl_percent": target["total_pnl_percent"],
         "total_fees_paid": target["total_fees_paid"],
+        "tax_state": target["tax_state"],
+        "total_taxes_paid": target["total_taxes_paid"],
+        "pending_tax_liability": target["pending_tax_liability"],
+        "carry_forward_loss": target["carry_forward_loss"],
         "last_stepup_amount": target["last_stepup_amount"],
         "next_rebalance_date": target["next_rebalance_date"],
         "updated_at": target["updated_at"],
@@ -2048,6 +2140,7 @@ def run_strategy_rebalance(
         target,
         new_run=rebal_run_entry,
         new_capital_logs=new_capital_logs,
+        new_tax_logs=tax_final["new_tax_logs"],
         set_fields=set_fields,
     )
     return target
@@ -2456,7 +2549,7 @@ def run_strategy_withdrawal(strategy_id, withdrawals, comments="", username=None
     }
 
 
-def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_date=None, username=None, trim_existing=None, enforce_time_limit=True):
+def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_date=None, username=None, trim_existing=None, apply_tax=None, enforce_time_limit=True):
     """
     Executes Init (if strategy is in DRAFT status) and then sequentially executes
     all scheduled monthly rebalances up to up_to_date (defaults to today).
@@ -2469,6 +2562,7 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
         clear_db_prices_cache,
         get_official_trading_holidays,
     )
+    from modules.momentum_smallcases.equity_tax_calculator import load_listed_equity_tax_slabs
 
     target = _get_strategy_without_ranked_arrays(strategy_id, username=username)
     if not target:
@@ -2498,6 +2592,7 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
         username=username
     )
     holidays_set = get_official_trading_holidays()
+    tax_slabs = load_listed_equity_tax_slabs()
     symbols_to_warm = _extract_strategy_symbols(target, constituents)
     if symbols_to_warm:
         if target.get("status") == "DRAFT" or not target.get("runs"):
@@ -2566,9 +2661,11 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
                     username=username,
                     save_cache=False,
                     trim_existing=trim_existing_eff,
+                    apply_tax=apply_tax,
                     _target_ref=target,
                     _preloaded_constituents=constituents,
                     _preloaded_holidays=holidays_set,
+                    _preloaded_tax_slabs=tax_slabs,
                 )
                 rebalances_executed += 1
                 last_processed_date = rebal_d
@@ -3055,17 +3152,20 @@ def start_async_execution_job(job_type, strategy_id, username=None, **kwargs):
             elif job_type == "REBALANCE":
                 stepup = kwargs.get("stepup_amount", 0.0)
                 trim_override = kwargs.get("trim_existing")
-                res = run_strategy_rebalance(strategy_id, stepup_amount=stepup, username=username, trim_existing=trim_override)
+                tax_override = kwargs.get("apply_tax")
+                res = run_strategy_rebalance(strategy_id, stepup_amount=stepup, username=username, trim_existing=trim_override, apply_tax=tax_override)
             elif job_type == "RUN_ALL":
                 stepup = kwargs.get("stepup_per_rebalance", 0.0)
                 up_to = kwargs.get("up_to_date")
                 trim_override = kwargs.get("trim_existing")
+                tax_override = kwargs.get("apply_tax")
                 res = run_strategy_all_rebalances(
                     strategy_id,
                     stepup_per_rebalance=stepup,
                     up_to_date=up_to,
                     username=username,
                     trim_existing=trim_override,
+                    apply_tax=tax_override,
                     enforce_time_limit=False
                 )
             else:

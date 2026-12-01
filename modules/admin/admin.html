@@ -137,12 +137,13 @@
                 if (!data.success || !data.status) return;
                 const s = data.status;
                 const totalHolidays = s.total_holidays || 0;
+                const yearsCount = (s.years && s.years.length) ? s.years.length : 15;
                 const lastSyncedDate = s.last_synced_display && s.last_synced_display !== 'Never'
                     ? formatHolidayDate(s.last_synced_display)
                     : 'Never';
                 if (typeof updateSyncSummaryTableRow === 'function') {
                     updateSyncSummaryTableRow('holidays', {
-                        count: `${totalHolidays} Holidays (10 Years)`,
+                        count: `${totalHolidays} Holidays (${yearsCount} Years)`,
                         lastSynced: lastSyncedDate,
                         isSyncing: Boolean(s.is_syncing),
                         message: s.progress || 'Ingesting holidays from official NSE calendar...',
@@ -1943,16 +1944,16 @@
                                         <div>
                                             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                                 <span style="font-weight: 600; color: var(--text-primary);">Trading Holidays (NSE / BSE)</span>
-                                                <button type="button" onclick="toggleAdminTradingHolidaysModal(true)" style="background: rgba(14, 165, 233, 0.12); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.25); border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;">🔍 View 10 Years</button>
+                                                <button type="button" onclick="toggleAdminTradingHolidaysModal(true)" style="background: rgba(14, 165, 233, 0.12); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.25); border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;">🔍 View 15 Years</button>
                                             </div>
                                             <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">
-                                                10-Year Exchange Calendar (2017–2026) • Equities &amp; Derivatives
+                                                15-Year Exchange Calendar (2012–2026) • Equities &amp; Derivatives
                                             </div>
                                         </div>
                                     </div>
                                 </td>
                                 <td style="padding: 12px 16px; border-bottom: 1px solid var(--border-color);">
-                                    <span id="sync-tbl-count-holidays" style="font-weight: 600; font-feature-settings: 'tnum'; color: var(--text-primary);">188 Holidays (10 Years)</span>
+                                    <span id="sync-tbl-count-holidays" style="font-weight: 600; font-feature-settings: 'tnum'; color: var(--text-primary);">285 Holidays (15 Years)</span>
                                 </td>
                                 <td style="padding: 12px 16px; border-bottom: 1px solid var(--border-color);">
                                     <span id="sync-tbl-last-holidays" style="color: var(--text-secondary); font-size: 12px;">Loading...</span>
@@ -3509,7 +3510,7 @@
         </div>
     </div>
 
-    <!-- MODAL: Official Trading Holidays (10 Years: 2017 - 2026) -->
+    <!-- MODAL: Official Trading Holidays (15 Years: 2012 - 2026) -->
     <div id="adminTradingHolidaysModal" class="modal">
         <div class="modal-content" style="width: 1020px; max-width: 96vw; max-height: 90vh; padding: 22px 24px; display: flex; flex-direction: column;">
             <div class="modal-header" style="flex-shrink: 0; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between;">
@@ -3518,7 +3519,7 @@
                     <div>
                         <h3 class="modal-title" style="margin: 0; font-size: 17.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 9px; flex-wrap: wrap;">
                             Exchange Trading Holidays
-                            <span class="badge" style="background: rgba(14, 165, 233, 0.15); color: #0284c7; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 10px;">10 Years: 2017–2026</span>
+                            <span id="admin-holidays-modal-span-badge" class="badge" style="background: rgba(14, 165, 233, 0.15); color: #0284c7; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 10px;">15 Years: 2012–2026</span>
                         </h3>
                         <p style="margin: 3px 0 0 0; font-size: 12px; color: var(--text-secondary);">
                             Official NSE &amp; BSE Equity (Capital Market) trading holidays stored in <strong>MongoDB Atlas + SQLite</strong> (<code>db_store.py</code>)
@@ -3533,8 +3534,8 @@
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 16px;">
                     <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 14px;">
                         <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase;">Total Holidays in DB</div>
-                        <div id="admin-holidays-modal-total" style="font-size: 19px; font-weight: 700; color: var(--text-primary); margin-top: 2px;">188 Holidays</div>
-                        <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">10 Years (2017 – 2026)</div>
+                        <div id="admin-holidays-modal-total" style="font-size: 19px; font-weight: 700; color: var(--text-primary); margin-top: 2px;">285 Holidays</div>
+                        <div id="admin-holidays-modal-total-span" style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">15 Years (2012 – 2026)</div>
                     </div>
                     <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 14px;">
                         <div style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase;">Current Year Status</div>
@@ -6475,9 +6476,10 @@
                 if (!data.success || !data.status) return;
                 const s = data.status;
                 const totalHolidays = s.total_holidays || 0;
+                const yearsCount = (s.years && s.years.length) ? s.years.length : 15;
                 if (typeof updateSyncSummaryTableRow === 'function') {
                     updateSyncSummaryTableRow('holidays', {
-                        count: `${totalHolidays} Holidays (10 Years)`,
+                        count: `${totalHolidays} Holidays (${yearsCount} Years)`,
                         lastSynced: s.last_synced_display || 'Never',
                         isSyncing: Boolean(s.is_syncing),
                         message: s.progress || 'Ingesting holidays from official NSE calendar...',
@@ -6822,7 +6824,7 @@
 
 
         // ==========================================
-        // TRADING HOLIDAYS CONTROLLER (2017 - 2026)
+        // TRADING HOLIDAYS CONTROLLER (2012 - 2026)
         // ==========================================
         let _adminHolidaysPollTimer = null;
         let _adminHolidaysData = null;
@@ -6838,6 +6840,7 @@
                 const s = data.status;
                 _adminHolidaysData = s;
                 const totalHolidays = s.total_holidays || 0;
+                const yearsCount = (s.years && s.years.length) ? s.years.length : 15;
                 const currYear = s.current_year || 2026;
                 const currCount = s.current_year_count || 0;
                 const isSyncing = Boolean(s.is_syncing);
@@ -6846,12 +6849,12 @@
                 let customMsg = null;
                 if (s.last_result) {
                     const lr = s.last_result;
-                    customMsg = `Synced ${lr.holidays_count || currCount} official holidays for ${lr.year || currYear} (${totalHolidays} total across 10 years)`;
+                    customMsg = `Synced ${lr.holidays_count || currCount} official holidays for ${lr.year || currYear} (${totalHolidays} total across ${yearsCount} years)`;
                 }
 
                 if (typeof updateSyncSummaryTableRow === 'function') {
                     updateSyncSummaryTableRow('holidays', {
-                        count: `${totalHolidays} Holidays (10 Years)`,
+                        count: `${totalHolidays} Holidays (${yearsCount} Years)`,
                         lastSynced: lastSynced,
                         isSyncing: isSyncing,
                         message: s.progress || `Ingesting official holidays for ${currYear} from NSE...`,
@@ -6966,12 +6969,21 @@
 
         function updateAdminHolidaysModalUI(s) {
             const totEl = document.getElementById('admin-holidays-modal-total');
+            const totSpanEl = document.getElementById('admin-holidays-modal-total-span');
+            const spanBadgeEl = document.getElementById('admin-holidays-modal-span-badge');
             const currStatEl = document.getElementById('admin-holidays-modal-curr-status');
             const currCountEl = document.getElementById('admin-holidays-modal-curr-count');
             const nextNameEl = document.getElementById('admin-holidays-modal-next-name');
             const nextDateEl = document.getElementById('admin-holidays-modal-next-date');
 
             if (totEl) totEl.innerText = `${s.total_holidays || 0} Holidays`;
+            if (s.years && s.years.length) {
+                const sortedYrs = [...s.years].sort((a, b) => a - b);
+                const minYr = sortedYrs[0];
+                const maxYr = sortedYrs[sortedYrs.length - 1];
+                if (totSpanEl) totSpanEl.innerText = `${sortedYrs.length} Years (${minYr} – ${maxYr})`;
+                if (spanBadgeEl) spanBadgeEl.innerText = `${sortedYrs.length} Years: ${minYr}–${maxYr}`;
+            }
             if (currStatEl) {
                 if (s.has_current_year) {
                     currStatEl.innerText = `✓ ${s.current_year} Synced`;

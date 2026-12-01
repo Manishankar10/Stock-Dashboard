@@ -1258,13 +1258,14 @@ def rank_and_evaluate_universe(stock_items, target_date, formula_str, no_of_stoc
 # PORTFOLIO EXECUTION: INIT & REBALANCE LOGIC
 # ==============================================================================
 
-def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks):
+def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks, fee_rate=TRANSACTION_FEE_RATE):
     """
     Initial execution:
     - Equal weight allocated across top no_of_stocks.
-    - 0.10% transaction fee deducted on each purchase.
+    - Configurable transaction fee rate deducted on each purchase (default 0.10%).
     - Leftover cash remains in wallet.
     """
+    fee_rate = max(0.0, float(TRANSACTION_FEE_RATE if fee_rate is None else fee_rate))
     amount_to_invest = round(float(amount_to_invest), 2)
     top_picks = [s for s in ranked_stocks if s["rank"] <= no_of_stocks]
     if not top_picks:
@@ -1289,11 +1290,11 @@ def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks):
 
     for s in top_picks:
         price = s["price"]
-        # Allow purchase taking 0.10% fee into account
-        qty = math.floor(target_per_stock / (price * (1.0 + TRANSACTION_FEE_RATE)))
+        # Allow purchase taking transaction fee into account
+        qty = math.floor(target_per_stock / (price * (1.0 + fee_rate)))
         if qty > 0:
             stock_cost = qty * price
-            fee = round(stock_cost * TRANSACTION_FEE_RATE, 2)
+            fee = round(stock_cost * fee_rate, 2)
             total_invested += stock_cost
             total_fees += fee
             weight_pct = round((stock_cost / amount_to_invest) * 100.0, 2)
@@ -1335,11 +1336,11 @@ def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks):
             portion = wallet_balance / float(len(top_3))
             for s in top_3:
                 price = float(s["price"])
-                cost_per_share = price * (1.0 + TRANSACTION_FEE_RATE)
+                cost_per_share = price * (1.0 + fee_rate)
                 extra_qty = math.floor(portion / cost_per_share) if cost_per_share > 0 else 0
                 if extra_qty > 0 and (extra_qty * cost_per_share) <= wallet_balance:
                     extra_cost = round(extra_qty * price, 2)
-                    extra_fee = round(extra_cost * TRANSACTION_FEE_RATE, 2)
+                    extra_fee = round(extra_cost * fee_rate, 2)
                     wallet_balance = round(wallet_balance - extra_cost - extra_fee, 2)
                     total_invested += extra_cost
                     total_fees += extra_fee
@@ -1364,9 +1365,9 @@ def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks):
                     if wallet_balance <= one_percent_threshold:
                         break
                     price = float(s["price"])
-                    cost_per_share = price * (1.0 + TRANSACTION_FEE_RATE)
+                    cost_per_share = price * (1.0 + fee_rate)
                     if wallet_balance >= cost_per_share:
-                        extra_fee = round(price * TRANSACTION_FEE_RATE, 2)
+                        extra_fee = round(price * fee_rate, 2)
                         wallet_balance = round(wallet_balance - price - extra_fee, 2)
                         total_invested += price
                         total_fees += extra_fee
@@ -1401,7 +1402,7 @@ def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks):
     transactions = []
     for h in holdings:
         trade_amt = round(h["quantity"] * h["buy_price"], 2)
-        trade_fee = round(trade_amt * TRANSACTION_FEE_RATE, 2)
+        trade_fee = round(trade_amt * fee_rate, 2)
         transactions.append({
             "symbol": h["symbol"],
             "action": "BUY",
@@ -1433,11 +1434,11 @@ def execute_init_run(ranked_stocks, amount_to_invest, no_of_stocks):
     }
 
 
-def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, stepup_amount, no_of_stocks, exit_regime_ranking, target_date=None, all_universe_stocks=None, total_capital=None, trim_existing=False):
+def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, stepup_amount, no_of_stocks, exit_regime_ranking, target_date=None, all_universe_stocks=None, total_capital=None, trim_existing=False, fee_rate=TRANSACTION_FEE_RATE, pending_tax_amount=0.0):
     """
     Rebalance execution with pure equal allocation across all stocks (including stepup and existing stocks):
     1. Retain stocks whose rank <= exit_regime_ranking.
-    2. Exit (completely sell) stocks whose rank > exit_regime_ranking or missing from rankings (deduct 0.10% sell fee).
+    2. Exit (completely sell) stocks whose rank > exit_regime_ranking or missing from rankings (deduct sell fee).
        Exit price is resolved from:
        - ranked_stocks
        - all_universe_stocks (full universe evaluation before display truncation)
@@ -1452,8 +1453,9 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
        - If trim_existing=False: Do not touch / decrease existing retained stock sizes.
        - Buy additional shares for underweight retained stocks to bring to target allocation (when need to increase during recalculate can do).
        - Buy newcomer stocks up to target allocation.
-    7. Deduct 0.10% transaction fees on all rebalancing trades and track wallet balance.
+    7. Deduct configured transaction fees on all rebalancing buys and sells and track wallet balance.
     """
+    fee_rate = max(0.0, float(TRANSACTION_FEE_RATE if fee_rate is None else fee_rate))
     rank_map = {s["symbol"]: s for s in ranked_stocks}
     all_stocks_map = {}
     if all_universe_stocks:
@@ -1506,7 +1508,7 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
             avg_price = round(float(h.get("buy_price", 0.0)), 2)
             invested = round(float(h.get("invested", qty * avg_price)), 2)
             sell_value = round(qty * exit_price, 2)
-            fee = round(sell_value * TRANSACTION_FEE_RATE, 2)
+            fee = round(sell_value * fee_rate, 2)
             wallet += (sell_value - fee)
             total_fees += fee
             removed_symbols.append(sym)
@@ -1605,14 +1607,14 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
         for sym, item in holdings_dict.items():
             price = item["current_price"]
             q_old = item["quantity"]
-            cost_per_share = price * (1.0 + TRANSACTION_FEE_RATE)
+            cost_per_share = price * (1.0 + fee_rate)
             q_target = math.floor(target_invest_per_stock / cost_per_share) if cost_per_share > 0 else q_old
 
             if q_target < q_old:
                 # Overweight: trim excess shares
                 qty_to_sell = q_old - q_target
                 sell_val = round(qty_to_sell * price, 2)
-                fee = round(sell_val * TRANSACTION_FEE_RATE, 2)
+                fee = round(sell_val * fee_rate, 2)
                 wallet += (sell_val - fee)
                 total_fees += fee
 
@@ -1642,6 +1644,15 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
                     stk["allocated_amount"] = round(item["invested"], 2)
                     stk["fee"] = 0.0
 
+    # Deduct pending tax liability from available reinvestment cash before Phase 4B buys
+    reinvestment_before_tax = round(max(0.0, wallet), 2)
+    tax_due = max(0.0, float(pending_tax_amount or 0.0))
+    tax_deducted = round(min(reinvestment_before_tax, tax_due), 2) if tax_due > 0.0 else 0.0
+    if tax_deducted > 0.0:
+        wallet = round(wallet - tax_deducted, 2)
+    pending_tax_remaining = round(max(0.0, tax_due - tax_deducted), 2)
+    reinvestment_after_tax = round(max(0.0, wallet), 2)
+
     # Phase 4B: Buy Underweight Retained Stocks and Newcomers based on Target Allocation of Investing Amount
     stocks_needing_capital = []
     for sym in all_target_symbols:
@@ -1651,11 +1662,16 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
         if needed > 0.0:
             stocks_needing_capital.append((sym, needed))
 
+    total_needed_cash = sum(n for _, n in stocks_needing_capital)
+    if tax_deducted > 0.0 and total_needed_cash > wallet and wallet > 0.0:
+        scale_factor = wallet / total_needed_cash
+        stocks_needing_capital = [(sym, n * scale_factor) for sym, n in stocks_needing_capital]
+
     for sym, needed_cash in stocks_needing_capital:
         item = holdings_dict[sym]
         price = item["current_price"]
         q_current = item["quantity"]
-        share_cost_with_fee = price * (1.0 + TRANSACTION_FEE_RATE)
+        share_cost_with_fee = price * (1.0 + fee_rate)
 
         qty_needed = math.floor(needed_cash / share_cost_with_fee) if share_cost_with_fee > 0 else 0
         max_affordable = math.floor(wallet / share_cost_with_fee) if share_cost_with_fee > 0 else 0
@@ -1663,7 +1679,7 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
 
         if qty_to_buy > 0:
             cost = round(qty_to_buy * price, 2)
-            fee = round(cost * TRANSACTION_FEE_RATE, 2)
+            fee = round(cost * fee_rate, 2)
             wallet -= (cost + fee)
             total_fees += fee
 
@@ -1737,11 +1753,11 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
             for sym in top_3_symbols:
                 item = holdings_dict[sym]
                 price = float(item["current_price"])
-                cost_per_share = price * (1.0 + TRANSACTION_FEE_RATE)
+                cost_per_share = price * (1.0 + fee_rate)
                 extra_qty = math.floor(portion / cost_per_share) if cost_per_share > 0 else 0
                 if extra_qty > 0 and (extra_qty * cost_per_share) <= wallet:
                     cost = round(extra_qty * price, 2)
-                    fee = round(cost * TRANSACTION_FEE_RATE, 2)
+                    fee = round(cost * fee_rate, 2)
                     wallet = round(wallet - cost - fee, 2)
                     total_fees += fee
 
@@ -1778,9 +1794,9 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
                         break
                     item = holdings_dict[sym]
                     price = float(item["current_price"])
-                    cost_per_share = price * (1.0 + TRANSACTION_FEE_RATE)
+                    cost_per_share = price * (1.0 + fee_rate)
                     if wallet >= cost_per_share:
-                        fee = round(price * TRANSACTION_FEE_RATE, 2)
+                        fee = round(price * fee_rate, 2)
                         wallet = round(wallet - price - fee, 2)
                         total_fees += fee
 
@@ -1893,7 +1909,7 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
             # Overweight trim (SELL)
             trim_qty = prev_q - final_q
             sell_amt = round(trim_qty * price, 2)
-            fee = round(sell_amt * TRANSACTION_FEE_RATE, 2)
+            fee = round(sell_amt * fee_rate, 2)
             prev_item = prev_holdings_map.get(sym, {})
             avg_price = float(prev_item.get("average_price") or prev_item.get("buy_price") or price)
             trim_invested = round(trim_qty * avg_price, 2)
@@ -1916,7 +1932,7 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
             # Newcomer or underweight buy (BUY)
             buy_qty = final_q - prev_q
             buy_amt = round(buy_qty * price, 2)
-            fee = round(buy_amt * TRANSACTION_FEE_RATE, 2)
+            fee = round(buy_amt * fee_rate, 2)
             is_new = item.get("is_new", False) or (prev_q == 0)
             transactions.append({
                 "symbol": sym,
@@ -1940,6 +1956,10 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
         "total_pnl": total_pnl,
         "total_pnl_percent": total_pnl_pct,
         "fees_paid": round(total_fees, 2),
+        "tax_deducted": tax_deducted,
+        "pending_tax_remaining": pending_tax_remaining,
+        "reinvestment_before_tax": reinvestment_before_tax,
+        "reinvestment_after_tax": reinvestment_after_tax,
         "transactions": transactions,
         "exited_stocks": exited_stocks,
         "changes": {

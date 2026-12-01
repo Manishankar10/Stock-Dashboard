@@ -476,6 +476,19 @@ def _init_sqlite_db():
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_year ON trading_holidays(year)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_date ON trading_holidays(date)")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS equity_tax_slabs (
+                    rule_id TEXT PRIMARY KEY,
+                    category_code TEXT NOT NULL,
+                    asset_category TEXT NOT NULL,
+                    effective_from TEXT NOT NULL,
+                    effective_to TEXT,
+                    data TEXT NOT NULL,
+                    is_active INTEGER DEFAULT 1,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_tax_slabs_cat_from ON equity_tax_slabs(category_code, effective_from)")
             # SQLite stock_closing_prices removed: all stock calculations execute purely from MongoDB
             conn.execute("DROP TABLE IF EXISTS stock_closing_prices")
             conn.execute("DROP TABLE IF EXISTS stock_closing_prices_telemetry")
@@ -1863,7 +1876,7 @@ def load_index_rebalance_audit(limit=10):
 
 
 # ==============================================================================
-# OFFICIAL TRADING HOLIDAYS (LAST 10 YEARS: 2017 - 2026)
+# OFFICIAL TRADING HOLIDAYS (15 YEARS: 2012 - 2026)
 # ==============================================================================
 
 def load_trading_holidays_db(year=None):
@@ -2437,6 +2450,188 @@ def upsert_custom_tracked_stocks_db(entries):
     except Exception:
         pass
     return {"success": True, "count": len(cleaned)}
+
+
+# ==============================================================================
+# EQUITY TAX SLABS (LISTED EQUITIES & EQUITY-ORIENTED MUTUAL FUNDS - STT PAID)
+# ==============================================================================
+
+_EQUITY_TAX_SLABS_SEED_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "modules",
+    "momentum_smallcases",
+    "seed_equity_tax_slabs.json",
+)
+
+
+def _read_equity_tax_slabs_seed():
+    """Reads default historical equity tax slabs from seed JSON."""
+    if not os.path.exists(_EQUITY_TAX_SLABS_SEED_PATH):
+        return []
+    try:
+        with open(_EQUITY_TAX_SLABS_SEED_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception as e:
+        print(f"Error reading equity tax slabs seed JSON: {e}")
+        return []
+
+
+def save_equity_tax_slabs_db(slabs):
+    """Persists or updates equity tax slab documents in MongoDB 'equity_tax_slabs' and SQLite."""
+    if not slabs:
+        return {"success": True, "count": 0}
+    if isinstance(slabs, dict):
+        slabs = [slabs]
+
+    now_iso = now_ist().isoformat()
+    cleaned = []
+    for item in slabs:
+        if not isinstance(item, dict):
+            continue
+        rule_id = str(item.get("rule_id") or item.get("_id") or "").strip()
+        if not rule_id:
+            continue
+        doc = dict(item)
+        doc["rule_id"] = rule_id
+        doc.setdefault("category_code", "LISTED_EQUITY_STT")
+        doc.setdefault("asset_category", "Listed Equities & Equity-Oriented Mutual Funds (STT Paid)")
+        doc.setdefault("holding_period_months", 12)
+        doc.setdefault("is_active", True)
+        doc["updated_at"] = now_iso
+        cleaned.append(doc)
+
+    if not cleaned:
+        return {"success": False, "count": 0}
+
+    if db is not None:
+        try:
+            col = db["equity_tax_slabs"]
+            for doc in cleaned:
+                mongo_doc = dict(doc)
+                mongo_doc["_id"] = doc["rule_id"]
+                col.replace_one({"_id": doc["rule_id"]}, mongo_doc, upsert=True)
+            try:
+                col.create_index([("category_code", 1), ("effective_from", 1)])
+            except Exception:
+                pass
+        except Exception as e:
+            print(f"MongoDB save_equity_tax_slabs error: {e}")
+
+    conn = None
+    try:
+        _init_sqlite_db()
+        conn = sqlite3.connect(_SQLITE_DB_PATH)
+        for doc in cleaned:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO equity_tax_slabs
+                (rule_id, category_code, asset_category, effective_from, effective_to, data, is_active, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """,
+                (
+                    doc["rule_id"],
+                    str(doc.get("category_code") or "LISTED_EQUITY_STT"),
+                    str(doc.get("asset_category") or ""),
+                    str(doc.get("effective_from") or ""),
+                    doc.get("effective_to"),
+                    json.dumps(doc, ensure_ascii=False),
+                    1 if doc.get("is_active", True) else 0,
+                ),
+            )
+        conn.commit()
+    except Exception as e:
+        print(f"SQLite save_equity_tax_slabs error: {e}")
+    finally:
+        if conn:
+            conn.close()
+
+    return {"success": True, "count": len(cleaned)}
+
+
+def ensure_equity_tax_slabs_seeded_db():
+    """Ensures MongoDB 'equity_tax_slabs' and SQLite contain the default Listed Equity (STT Paid) slabs."""
+    seed_rows = _read_equity_tax_slabs_seed()
+    if not seed_rows:
+        return 0
+    existing = []
+    if db is not None:
+        try:
+            col = db["equity_tax_slabs"]
+            existing = list(col.find({"category_code": "LISTED_EQUITY_STT"}, {"_id": 1, "rule_id": 1}))
+        except Exception as e:
+            print(f"MongoDB check equity_tax_slabs error: {e}")
+    existing_ids = {str(d.get("rule_id") or d.get("_id") or "") for d in existing}
+    missing = [r for r in seed_rows if r.get("rule_id") not in existing_ids]
+    if missing:
+        res = save_equity_tax_slabs_db(missing)
+        return int(res.get("count") or 0)
+    return 0
+
+
+def load_equity_tax_slabs_db(category_code="LISTED_EQUITY_STT", include_inactive=False, auto_seed=True):
+    """
+    Loads historical tax slabs for Listed Equities & Equity-Oriented Mutual Funds (STT Paid)
+    from MongoDB collection 'equity_tax_slabs' (with SQLite and seed JSON fallback).
+    Sorted chronologically by effective_from ascending.
+    """
+    query = {}
+    if category_code:
+        query["category_code"] = str(category_code).strip()
+    if not include_inactive:
+        query["is_active"] = {"$ne": False}
+
+    # 1. MongoDB Atlas
+    if db is not None:
+        try:
+            col = db["equity_tax_slabs"]
+            docs = list(col.find(query, {"_id": 0}).sort("effective_from", 1))
+            if not docs and auto_seed and (not category_code or category_code == "LISTED_EQUITY_STT"):
+                ensure_equity_tax_slabs_seeded_db()
+                docs = list(col.find(query, {"_id": 0}).sort("effective_from", 1))
+            if docs:
+                return docs
+        except Exception as e:
+            print(f"MongoDB load_equity_tax_slabs error: {e}")
+
+    # 2. SQLite fallback
+    conn = None
+    try:
+        _init_sqlite_db()
+        conn = sqlite3.connect(_SQLITE_DB_PATH)
+        sql = "SELECT data FROM equity_tax_slabs WHERE 1=1"
+        params = []
+        if category_code:
+            sql += " AND category_code = ?"
+            params.append(str(category_code).strip())
+        if not include_inactive:
+            sql += " AND is_active = 1"
+        sql += " ORDER BY effective_from ASC"
+        rows = conn.execute(sql, params).fetchall()
+        if not rows and auto_seed and (not category_code or category_code == "LISTED_EQUITY_STT"):
+            seed_rows = _read_equity_tax_slabs_seed()
+            if seed_rows:
+                save_equity_tax_slabs_db(seed_rows)
+                rows = conn.execute(sql, params).fetchall()
+        if rows:
+            parsed = [json.loads(r[0]) for r in rows if r and r[0]]
+            parsed.sort(key=lambda x: str(x.get("effective_from") or ""))
+            return parsed
+    except Exception as e:
+        print(f"SQLite load_equity_tax_slabs error: {e}")
+    finally:
+        if conn:
+            conn.close()
+
+    # 3. Seed JSON fallback
+    seed_rows = _read_equity_tax_slabs_seed()
+    if category_code:
+        seed_rows = [r for r in seed_rows if r.get("category_code") == category_code]
+    if not include_inactive:
+        seed_rows = [r for r in seed_rows if r.get("is_active", True)]
+    seed_rows.sort(key=lambda x: str(x.get("effective_from") or ""))
+    return seed_rows
+
 
 
 

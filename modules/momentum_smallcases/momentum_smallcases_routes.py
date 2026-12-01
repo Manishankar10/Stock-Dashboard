@@ -286,6 +286,7 @@ def create_strategy_api():
         body = request.get_json(silent=True) or {}
         trim_existing = body.get("trim_existing")
         trading_days = body.get("trading_days_per_month")
+        apply_tax = body.get("apply_tax", True)
 
         new_strat = create_user_strategy(
             name=body.get("name"),
@@ -298,7 +299,8 @@ def create_strategy_api():
             formula=body.get("formula"),
             username=user,
             trim_existing=trim_existing,
-            trading_days_per_month=trading_days
+            trading_days_per_month=trading_days,
+            apply_tax=apply_tax,
         )
         return jsonify({"success": True, "strategy": new_strat, "message": "Momentum Smallcase created successfully"}), 201
     except ValueError as ve:
@@ -368,11 +370,13 @@ def update_formula_api(strategy_id):
         formula = body.get("formula")
         trim_existing = body.get("trim_existing")
         trading_days = body.get("trading_days_per_month")
+        apply_tax = body.get("apply_tax")
         updated = update_user_strategy_settings(
             strategy_id,
             formula=formula,
             trim_existing=trim_existing,
             trading_days_per_month=trading_days,
+            apply_tax=apply_tax,
             username=user
         )
         return jsonify({"success": True, "strategy": updated, "message": "Formula & settings updated successfully"})
@@ -392,11 +396,13 @@ def update_settings_api(strategy_id):
         formula = body.get("formula")
         trim_existing = body.get("trim_existing")
         trading_days = body.get("trading_days_per_month")
+        apply_tax = body.get("apply_tax")
         updated = update_user_strategy_settings(
             strategy_id,
             formula=formula,
             trim_existing=trim_existing,
             trading_days_per_month=trading_days,
+            apply_tax=apply_tax,
             username=user
         )
         return jsonify({"success": True, "strategy": updated, "message": "Settings updated successfully"})
@@ -442,16 +448,17 @@ def run_rebalance_api(strategy_id):
         body = request.get_json(silent=True) or {}
         stepup = float(body.get("stepup_amount") or 0.0)
         trim_existing = body.get("trim_existing")
+        apply_tax = body.get("apply_tax")
         
         if request.args.get("sync") == "1":
-            updated = run_strategy_rebalance(strategy_id, stepup_amount=stepup, username=user, trim_existing=trim_existing)
+            updated = run_strategy_rebalance(strategy_id, stepup_amount=stepup, username=user, trim_existing=trim_existing, apply_tax=apply_tax)
             return jsonify({
                 "success": True,
                 "strategy": updated,
                 "message": "Rebalance execution completed successfully"
             })
         
-        job_id = start_async_execution_job("REBALANCE", strategy_id, username=user, stepup_amount=stepup, trim_existing=trim_existing)
+        job_id = start_async_execution_job("REBALANCE", strategy_id, username=user, stepup_amount=stepup, trim_existing=trim_existing, apply_tax=apply_tax)
         return jsonify({
             "success": True,
             "async": True,
@@ -526,6 +533,7 @@ def run_all_strategy_api(strategy_id):
         stepup = float(body.get("stepup_amount") or body.get("stepup_per_rebalance") or 0.0)
         up_to = body.get("up_to_date")
         trim_existing = body.get("trim_existing")
+        apply_tax = body.get("apply_tax")
         
         if request.args.get("sync") == "1":
             result = run_strategy_all_rebalances(
@@ -533,7 +541,8 @@ def run_all_strategy_api(strategy_id):
                 stepup_per_rebalance=stepup,
                 up_to_date=up_to,
                 username=user,
-                trim_existing=trim_existing
+                trim_existing=trim_existing,
+                apply_tax=apply_tax,
             )
             return jsonify({
                 "success": True,
@@ -544,7 +553,7 @@ def run_all_strategy_api(strategy_id):
                 "message": result["message"]
             })
         
-        job_id = start_async_execution_job("RUN_ALL", strategy_id, username=user, stepup_per_rebalance=stepup, up_to_date=up_to, trim_existing=trim_existing)
+        job_id = start_async_execution_job("RUN_ALL", strategy_id, username=user, stepup_per_rebalance=stepup, up_to_date=up_to, trim_existing=trim_existing, apply_tax=apply_tax)
         return jsonify({
             "success": True,
             "async": True,
@@ -718,6 +727,68 @@ def clear_compare_indices_cache_api():
     except Exception as e:
         logger.error(f"Error clearing comparison cache: {e}", exc_info=True)
         return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/tax-slabs", methods=["GET"])
+def get_equity_tax_slabs_api():
+    """Returns historical tax slabs from MongoDB collection 'equity_tax_slabs'."""
+    try:
+        import db_store
+        category = (request.args.get("category") or "LISTED_EQUITY_STT").strip()
+        slabs = db_store.load_equity_tax_slabs_db(category_code=category)
+        return jsonify({
+            "success": True,
+            "collection": "equity_tax_slabs",
+            "category_code": category,
+            "slabs": slabs,
+            "count": len(slabs),
+        })
+    except Exception as e:
+        logger.error(f"Error fetching equity tax slabs: {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/strategies/<strategy_id>/tax-logs", methods=["GET"])
+def get_strategy_tax_logs_api(strategy_id):
+    """Returns equity tax state, calculation logs, per-FY FIFO trade details, and slabs for a strategy."""
+    try:
+        import db_store
+        from modules.momentum_smallcases.equity_tax_calculator import normalize_tax_state
+        user = session.get("username") or "admin"
+        strat = get_user_strategy(strategy_id, username=user, include_all_ranked=False)
+        if not strat:
+            return jsonify({"success": False, "error": "Strategy not found"}), 404
+
+        tax_state = normalize_tax_state(strat.get("tax_state"))
+        tax_logs = list(strat.get("tax_logs") or [])
+
+        # Enrich tax_logs with per-run trade_details if stored in run['tax_summary']
+        runs_by_id = {r.get("run_id"): r for r in (strat.get("runs") or []) if isinstance(r, dict) and r.get("run_id")}
+        enriched_logs = []
+        for entry in tax_logs:
+            item = dict(entry)
+            rid = item.get("run_id")
+            r_obj = runs_by_id.get(rid)
+            if r_obj and isinstance(r_obj.get("tax_summary"), dict):
+                fy_ass = r_obj["tax_summary"].get("fy_assessment")
+                if isinstance(fy_ass, dict) and fy_ass.get("trade_details") is not None:
+                    item["trade_details"] = fy_ass["trade_details"]
+            enriched_logs.append(item)
+
+        slabs = db_store.load_equity_tax_slabs_db(category_code="LISTED_EQUITY_STT")
+        return jsonify({
+            "success": True,
+            "strategy_id": strategy_id,
+            "strategy_name": strat.get("name"),
+            "apply_tax": strat.get("apply_tax", True),
+            "tax_state": tax_state,
+            "tax_logs": enriched_logs,
+            "tax_slabs": slabs,
+        })
+    except Exception as e:
+        logger.error(f"Error fetching tax logs for '{strategy_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
 
 
 

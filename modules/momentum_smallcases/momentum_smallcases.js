@@ -43,6 +43,7 @@
         'momentumIndexViewModal',
         'momentumIndexDeleteModal',
         'walletLogTransactionsModal',
+        'taxLogsModal',
         'performanceGraphModal',
         'strategyWithdrawalModal',
         'mscIndexComparisonModal',
@@ -687,7 +688,7 @@
                             <span style="color: #eab308; font-weight: 700;">Exit &le; ${s.exit_regime_ranking}</span>
                         </div>
                         <div style="font-size: 10.5px; color: var(--text-secondary); margin-top: 3px;">
-                            Trim: <strong style="color: ${s.trim_existing === false ? '#eab308' : 'var(--text-primary)'};">${s.trim_existing === false ? 'No' : 'Yes'}</strong> &bull; <strong>${s.trading_days_per_month || 30}d/mo</strong>
+                            Trim: <strong style="color: ${s.trim_existing === false ? '#eab308' : 'var(--text-primary)'};">${s.trim_existing === false ? 'No' : 'Yes'}</strong> &bull; <strong>${s.trading_days_per_month || 30}d/mo</strong> &bull; Tax: <strong style="color: ${s.apply_tax === false ? '#94a3b8' : '#10b981'};">${s.apply_tax === false ? 'Skip' : 'On'}</strong>
                         </div>
                     </td>
                     <td>
@@ -774,6 +775,8 @@
         if (trimSelect) trimSelect.value = 'no';
         const tdSelect = document.getElementById('stratTradingDaysPerMonthSelect');
         if (tdSelect) tdSelect.value = '21';
+        const taxSelect = document.getElementById('stratApplyTaxSelect');
+        if (taxSelect) taxSelect.value = 'yes';
         document.getElementById('stratFormulaInput').value =
             '(50% * 1M price return + 30% * 2M price return + 10% * 5M price return + 10% * 9M price return ) / (1M Price Volatility + 3M Price Volatility)';
 
@@ -935,6 +938,7 @@
         const amount = parseFloat(document.getElementById('stratAmountInput')?.value);
         const trimExisting = (document.getElementById('stratTrimExistingSelect')?.value || 'no') === 'yes';
         const tradingDaysPerMonth = parseInt(document.getElementById('stratTradingDaysPerMonthSelect')?.value || '21', 10);
+        const applyTax = (document.getElementById('stratApplyTaxSelect')?.value || 'yes') !== 'no';
         const formula = (document.getElementById('stratFormulaInput')?.value || '').trim();
 
         if (!name) {
@@ -1000,6 +1004,7 @@
                     amount_to_invest: amount,
                     trim_existing: trimExisting,
                     trading_days_per_month: tradingDaysPerMonth,
+                    apply_tax: applyTax,
                     formula: formula
                 })
             });
@@ -1118,6 +1123,12 @@
                 trimEl.innerText = (s.trim_existing === false) ? 'No' : 'Yes';
                 trimEl.style.color = (s.trim_existing === false) ? '#eab308' : 'var(--text-primary)';
             }
+            const taxChipEl = document.getElementById('sd-apply-tax');
+            if (taxChipEl) {
+                const isTaxOn = (s.apply_tax !== false);
+                taxChipEl.innerText = isTaxOn ? 'Enabled' : 'Skipped';
+                taxChipEl.style.color = isTaxOn ? '#10b981' : '#f59e0b';
+            }
             const tdEl = document.getElementById('sd-trading-days');
             if (tdEl) {
                 tdEl.innerText = `${s.trading_days_per_month || 30}d`;
@@ -1154,6 +1165,24 @@
 
             document.getElementById('sd-metric-wallet').innerText = `₹${formatCurrency(walletVal)}`;
             document.getElementById('sd-metric-fees').innerText = `₹${formatCurrency(feesVal)}`;
+            const taxesEl = document.getElementById('sd-metric-taxes');
+            const taxesSubEl = document.getElementById('sd-metric-taxes-sub');
+            const taxesPaid = Number(s.total_taxes_paid || 0);
+            const pendingTax = Number(s.pending_tax_liability || 0);
+            const cfLoss = Number(s.carry_forward_loss || 0);
+            if (taxesEl) taxesEl.innerText = `₹${formatCurrency(taxesPaid)}`;
+            if (taxesSubEl) {
+                if (pendingTax > 0) {
+                    taxesSubEl.innerText = `Pending: ₹${formatCurrency(pendingTax)}`;
+                    taxesSubEl.style.color = '#ef4444';
+                } else if (cfLoss > 0) {
+                    taxesSubEl.innerText = `CF Loss: ₹${formatCurrency(cfLoss)}`;
+                    taxesSubEl.style.color = '#3b82f6';
+                } else {
+                    taxesSubEl.innerText = (s.apply_tax === false) ? 'Skipped' : 'April LTCG/STCG';
+                    taxesSubEl.style.color = 'var(--text-secondary)';
+                }
+            }
             document.getElementById('sd-metric-holdings-count').innerText = `${holdingsCount} ${holdingsCount === 1 ? 'stock' : 'stocks'}`;
 
             // Render Formula
@@ -1899,6 +1928,58 @@
             `;
         }
 
+        if (run.tax_summary) {
+            const ts = run.tax_summary;
+            if (ts.skipped) {
+                html += `
+                    <div class="msc-card-section" style="background: var(--bg-card); border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 8px; padding: 14px 18px; margin-bottom: 18px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                            <div style="font-size: 13.5px; font-weight: 700; color: #94a3b8;">🧾 Equity Tax Skipped (${escapeHtml(ts.fy || '')})</div>
+                            <button type="button" class="btn-secondary" onclick="openTaxLogsModal()" style="font-size: 11.5px; padding: 4px 10px;">View Tax Logs &amp; Slabs</button>
+                        </div>
+                        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 6px;">${escapeHtml(ts.notes || 'Tax calculation skipped for this rebalance.')}</div>
+                    </div>
+                `;
+            } else {
+                const fa = ts.fy_assessment;
+                const cfTotal = Number(ts.carry_forward_stcl || 0) + Number(ts.carry_forward_ltcl || 0);
+                html += `
+                    <div class="msc-card-section" style="background: var(--bg-card); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 8px; padding: 16px 18px; margin-bottom: 18px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                            <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: #f59e0b; display: flex; align-items: center; gap: 6px;">
+                                <span>🧾</span> <span>Equity Tax Summary &bull; FY ${escapeHtml(ts.fy || '—')}</span>
+                            </h4>
+                            <button type="button" class="btn-secondary" onclick="openTaxLogsModal()" style="font-size: 11.5px; padding: 4px 10px; border-radius: 6px;">View Full Tax Logs &amp; Slabs</button>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; font-size: 12px;">
+                            ${fa ? `
+                                <div style="background: var(--bg-subtle); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                    <div style="font-size: 10.5px; color: var(--text-secondary);">FY Realized P&amp;L</div>
+                                    <div style="font-weight: 700; font-family: monospace; color: ${Number(fa.total_realized_pnl || 0) >= 0 ? '#10b981' : '#ef4444'};">${formatSignedCurrency(fa.total_realized_pnl || 0, true)}</div>
+                                    <div style="font-size: 10px; color: var(--text-secondary);">ST: ${formatSignedCurrency(fa.stcg_net || 0, true)} &bull; LT: ${formatSignedCurrency(fa.ltcg_net || 0, true)}</div>
+                                </div>
+                                <div style="background: var(--bg-subtle); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                    <div style="font-size: 10.5px; color: var(--text-secondary);">FY Tax Assessed</div>
+                                    <div style="font-weight: 700; font-family: monospace; color: #f59e0b;">₹${formatCurrency(fa.total_tax_assessed || 0)}</div>
+                                    <div style="font-size: 10px; color: var(--text-secondary);">Exemp: ₹${formatCurrency(fa.ltcg_exemption_applied || 0)} &bull; Cess: ₹${formatCurrency(fa.cess_amount || 0)}</div>
+                                </div>
+                            ` : ''}
+                            <div style="background: var(--bg-subtle); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                <div style="font-size: 10.5px; color: var(--text-secondary);">Deducted This Rebalance</div>
+                                <div style="font-weight: 700; font-family: monospace; color: #ef4444;">-₹${formatCurrency(ts.tax_deducted_this_run || 0)}</div>
+                                <div style="font-size: 10px; color: var(--text-secondary);">Reinv: ₹${formatCurrency(ts.reinvestment_before_tax || 0)} → ₹${formatCurrency(ts.reinvestment_after_tax || 0)}</div>
+                            </div>
+                            <div style="background: var(--bg-subtle); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+                                <div style="font-size: 10.5px; color: var(--text-secondary);">Pending Tax (Next Months)</div>
+                                <div style="font-weight: 700; font-family: monospace; color: ${Number(ts.pending_tax_after || 0) > 0 ? '#ef4444' : '#10b981'};">₹${formatCurrency(ts.pending_tax_after || 0)}</div>
+                                <div style="font-size: 10px; color: var(--text-secondary);">CF Loss Out: ₹${formatCurrency(cfTotal)}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
         html += `
             <!-- Capital & Wallet Audit Logs -->
             <div class="msc-card-section" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 18px;">
@@ -1906,9 +1987,14 @@
                     <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
                         <span>📜</span> <span>Capital &amp; Wallet Activity Logs</span>
                     </h4>
-                    <button type="button" class="btn-sm btn-secondary msc-header-btn" onclick="openLogTransactionsModal()" style="padding: 5px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" title="View all stock buy and sell execution details">
-                        <span>📋</span> <span>Transactions</span>
-                    </button>
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <button type="button" class="btn-sm btn-secondary msc-header-btn" onclick="openTaxLogsModal()" style="padding: 5px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; font-weight: 600; cursor: pointer; border: 1px solid rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.1); color: #f59e0b;" title="View FY P&L tax logs, carried-forward losses, and tax slabs">
+                            <span>🧾</span> <span>Tax Logs &amp; Slabs</span>
+                        </button>
+                        <button type="button" class="btn-sm btn-secondary msc-header-btn" onclick="openLogTransactionsModal()" style="padding: 5px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; font-weight: 600; cursor: pointer; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-primary);" title="View all stock buy and sell execution details">
+                            <span>📋</span> <span>Transactions</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="msc-table-responsive" style="overflow-x: auto; max-height: 240px;">
                     <table class="msc-indices-table" style="font-size: 12px;">
@@ -1941,7 +2027,22 @@
                     badgeBg = 'rgba(245, 158, 11, 0.14)';
                     badgeBorder = 'rgba(245, 158, 11, 0.35)';
                     badgeColor = '#f59e0b';
+                } else if (logType === 'FY_TAX_ASSESSED') {
+                    badgeBg = 'rgba(59, 130, 246, 0.14)';
+                    badgeBorder = 'rgba(59, 130, 246, 0.35)';
+                    badgeColor = '#3b82f6';
+                } else if (logType === 'TAX_DEDUCTED') {
+                    badgeBg = 'rgba(239, 68, 68, 0.14)';
+                    badgeBorder = 'rgba(239, 68, 68, 0.35)';
+                    badgeColor = '#ef4444';
+                } else if (logType === 'TAX_SKIPPED') {
+                    badgeBg = 'rgba(148, 163, 184, 0.14)';
+                    badgeBorder = 'rgba(148, 163, 184, 0.35)';
+                    badgeColor = '#94a3b8';
                 }
+                const rawLogAmt = Number(log.amount || 0);
+                const logAmtDisplay = rawLogAmt < 0 ? `-₹${formatCurrency(Math.abs(rawLogAmt))}` : `₹${formatCurrency(rawLogAmt)}`;
+                const logAmtColor = rawLogAmt < 0 ? '#ef4444' : 'var(--text-primary)';
                 const logDateStr = log.withdrawal_date ? `${formatDateDisplay(log.withdrawal_date)} · ` : '';
                 html += `
                     <tr>
@@ -1951,7 +2052,7 @@
                                 ${escapeHtml(logType)}
                             </span>
                         </td>
-                        <td style="text-align: right; font-family: monospace;">₹${formatCurrency(log.amount || 0)}</td>
+                        <td style="text-align: right; font-family: monospace; color: ${logAmtColor};">${logAmtDisplay}</td>
                         <td style="text-align: right; font-family: monospace; color: var(--text-secondary);">₹${formatCurrency(log.fees || 0)}</td>
                         <td style="text-align: right; font-family: monospace; font-weight: 600; color: #10b981;">₹${formatCurrency(log.wallet_after || 0)}</td>
                         <td style="font-size: 12px; color: var(--text-secondary);">${escapeHtml(log.notes || '—')}</td>
@@ -2080,6 +2181,10 @@
         if (trimSel) {
             trimSel.value = (currentStrategy.trim_existing === false) ? 'no' : 'yes';
         }
+        const rebalTaxSel = document.getElementById('rebalApplyTaxSelect');
+        if (rebalTaxSel) {
+            rebalTaxSel.value = 'default';
+        }
 
         const modal = document.getElementById('runRebalanceModal');
         if (modal) modal.style.display = 'flex';
@@ -2114,6 +2219,8 @@
         }
 
         const trimVal = (document.getElementById('rebalTrimSelect')?.value === 'no') ? false : true;
+        const rawTaxOpt = document.getElementById('rebalApplyTaxSelect')?.value || 'default';
+        const applyTaxOpt = rawTaxOpt === 'default' ? null : (rawTaxOpt === 'yes');
 
         const btn = document.getElementById('rebalConfirmSubmitBtn');
         const origText = btn ? btn.innerText : 'Confirm';
@@ -2136,7 +2243,8 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     stepup_amount: stepupVal,
-                    trim_existing: trimVal
+                    trim_existing: trimVal,
+                    apply_tax: applyTaxOpt
                 })
             });
 
@@ -3007,6 +3115,10 @@
         if (trimSel) {
             trimSel.value = (currentStrategy.trim_existing === false) ? 'no' : 'yes';
         }
+        const taxSel = document.getElementById('formulaApplyTaxSelect');
+        if (taxSel) {
+            taxSel.value = (currentStrategy.apply_tax === false) ? 'no' : 'yes';
+        }
         const modal = document.getElementById('editFormulaModal');
         if (modal) modal.style.display = 'flex';
         setTimeout(() => {
@@ -3031,6 +3143,7 @@
         }
 
         const trimVal = (document.getElementById('formulaTrimExistingSelect')?.value === 'no') ? false : true;
+        const applyTaxVal = (document.getElementById('formulaApplyTaxSelect')?.value === 'no') ? false : true;
 
         const btn = document.getElementById('formulaSaveSubmitBtn');
         const origText = btn ? btn.innerText : 'Save Settings';
@@ -3052,7 +3165,8 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     formula: formula,
-                    trim_existing: trimVal
+                    trim_existing: trimVal,
+                    apply_tax: applyTaxVal
                 })
             });
 
@@ -3071,6 +3185,7 @@
             } else {
                 currentStrategy.formula = formula;
                 currentStrategy.trim_existing = trimVal;
+                currentStrategy.apply_tax = applyTaxVal;
             }
 
             const formulaEl = document.getElementById('sd-formula-text');
@@ -3079,6 +3194,12 @@
             if (trimEl) {
                 trimEl.innerText = (currentStrategy.trim_existing === false) ? 'No' : 'Yes';
                 trimEl.style.color = (currentStrategy.trim_existing === false) ? '#eab308' : 'var(--text-primary)';
+            }
+            const taxChipEl = document.getElementById('sd-apply-tax');
+            if (taxChipEl) {
+                const isTaxOn = (currentStrategy.apply_tax !== false);
+                taxChipEl.innerText = isTaxOn ? 'Enabled' : 'Skipped';
+                taxChipEl.style.color = isTaxOn ? '#10b981' : '#f59e0b';
             }
 
             closeEditFormulaModal();
@@ -3134,6 +3255,232 @@
         } finally {
             isSubmitting = false;
         }
+    }
+
+    async function toggleStrategyApplyTax() {
+        if (!currentStrategy || isSubmitting) return;
+        const currentTax = (currentStrategy.apply_tax !== false);
+        const newTax = !currentTax;
+
+        try {
+            isSubmitting = true;
+            const res = await safeFetchJson(`/api/momentum-smallcases/strategies/${encodeURIComponent(currentStrategy.id)}/settings`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ apply_tax: newTax })
+            });
+            if (res.success && res.strategy) {
+                const preservedRuns = currentStrategy ? currentStrategy.runs : null;
+                currentStrategy = {
+                    ...currentStrategy,
+                    ...res.strategy,
+                    runs: (Array.isArray(res.strategy.runs) && res.strategy.runs.length > 0) ? res.strategy.runs : preservedRuns
+                };
+                const taxChipEl = document.getElementById('sd-apply-tax');
+                if (taxChipEl) {
+                    taxChipEl.innerText = newTax ? 'Enabled' : 'Skipped';
+                    taxChipEl.style.color = newTax ? '#10b981' : '#f59e0b';
+                }
+                const taxesSubEl = document.getElementById('sd-metric-taxes-sub');
+                if (taxesSubEl && Number(currentStrategy.pending_tax_liability || 0) <= 0 && Number(currentStrategy.carry_forward_loss || 0) <= 0) {
+                    taxesSubEl.innerText = newTax ? 'April LTCG/STCG' : 'Skipped';
+                }
+                alertToast(
+                    newTax
+                        ? 'Equity Tax ENABLED: April FY LTCG/STCG tax will be calculated and deducted from reinvestment cash.'
+                        : 'Equity Tax SKIPPED: Future April rebalances will skip tax calculation and deductions.',
+                    'info'
+                );
+            } else {
+                alertToast(res.error || 'Failed to update tax setting', 'error');
+            }
+        } catch (e) {
+            alertToast('Failed to update tax setting: ' + e.message, 'error');
+        } finally {
+            isSubmitting = false;
+        }
+    }
+
+    let _cachedTaxModalData = null;
+    let _cachedStandaloneSlabs = null;
+
+    async function fetchTaxJsonSafe(url) {
+        const res = await fetch(url);
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ct.includes('application/json')) {
+            if (res.status === 404) {
+                throw new Error(`API route not found (HTTP 404). Please restart the Flask server (python app.py) to load updated tax routes.`);
+            }
+            if (res.status === 401 || res.status === 403) {
+                throw new Error('Session expired or unauthorized. Please refresh and log in again.');
+            }
+            throw new Error(`Server returned non-JSON response (HTTP ${res.status}).`);
+        }
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+        }
+        return data;
+    }
+
+    function renderTaxSlabsTable(slabs, slabsTbody) {
+        if (!slabsTbody) return;
+        if (!Array.isArray(slabs) || slabs.length === 0) {
+            slabsTbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-secondary);">No tax slabs found in equity_tax_slabs.</td></tr>';
+            return;
+        }
+        slabsTbody.innerHTML = slabs.map(sb => {
+            const exTxt = sb.ltcg_exemption_limit != null ? `₹${formatCurrency(sb.ltcg_exemption_limit)}` : (Number(sb.ltcg_rate_pct || 0) === 0 ? 'Unlimited (Exempt)' : 'None');
+            return `
+                <tr>
+                    <td>
+                        <div style="font-weight: 700; color: var(--text-primary);">${escapeHtml(sb.fy_label || sb.rule_id)}</div>
+                        <div style="font-size: 10.5px; color: var(--text-secondary); font-family: monospace;">${escapeHtml(sb.effective_from || '')} → ${escapeHtml(sb.effective_to || 'Present')}</div>
+                    </td>
+                    <td style="text-align: center; font-family: monospace; font-weight: 700; color: #ef4444;">${Number(sb.stcg_rate_pct || 0)}%</td>
+                    <td style="text-align: center; font-family: monospace; font-weight: 700; color: #10b981;">${Number(sb.ltcg_rate_pct || 0)}%</td>
+                    <td style="text-align: right; font-family: monospace;">${exTxt}</td>
+                    <td style="text-align: center; font-family: monospace;">${Number(sb.cess_rate_pct || 0)}%</td>
+                    <td style="font-size: 11px; color: var(--text-secondary);">
+                        <div>ST: ${escapeHtml(sb.stcg_section || '—')}</div>
+                        <div>LT: ${escapeHtml(sb.ltcg_section || '—')}</div>
+                    </td>
+                    <td style="font-size: 11.5px; color: var(--text-secondary);">${escapeHtml(sb.notes || '—')}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    async function loadStandaloneTaxSlabs(slabsTbody) {
+        if (!slabsTbody) return;
+        slabsTbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-secondary);">⏳ Loading historical tax slabs...</td></tr>';
+        try {
+            const slabData = await fetchTaxJsonSafe('/api/momentum-smallcases/tax-slabs');
+            _cachedStandaloneSlabs = Array.isArray(slabData.slabs) ? slabData.slabs : [];
+            renderTaxSlabsTable(_cachedStandaloneSlabs, slabsTbody);
+        } catch (slabErr) {
+            slabsTbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 24px; color: #ef4444;">Error loading tax slabs: ${escapeHtml(slabErr.message)}</td></tr>`;
+        }
+    }
+
+    function switchTaxLogsTab(tab) {
+        const logsPane = document.getElementById('taxLogsTabPane');
+        const slabsPane = document.getElementById('taxSlabsTabPane');
+        const logsBtn = document.getElementById('taxTabLogsBtn');
+        const slabsBtn = document.getElementById('taxTabSlabsBtn');
+        if (tab === 'slabs') {
+            if (logsPane) logsPane.style.display = 'none';
+            if (slabsPane) slabsPane.style.display = 'block';
+            if (logsBtn) logsBtn.className = 'btn-secondary';
+            if (slabsBtn) slabsBtn.className = 'btn-primary';
+            const slabsTbody = document.getElementById('taxSlabsTbody');
+            if (_cachedStandaloneSlabs && _cachedStandaloneSlabs.length > 0 && slabsTbody && slabsTbody.innerText.includes('Loading')) {
+                renderTaxSlabsTable(_cachedStandaloneSlabs, slabsTbody);
+            } else if (!_cachedTaxModalData && slabsTbody && slabsTbody.innerText.includes('Loading')) {
+                loadStandaloneTaxSlabs(slabsTbody);
+            }
+        } else {
+            if (logsPane) logsPane.style.display = 'block';
+            if (slabsPane) slabsPane.style.display = 'none';
+            if (logsBtn) logsBtn.className = 'btn-primary';
+            if (slabsBtn) slabsBtn.className = 'btn-secondary';
+        }
+    }
+
+    async function openTaxLogsModal() {
+        if (!currentStrategy) return;
+        ensureModalsAttachedToBody();
+        switchTaxLogsTab('logs');
+        _cachedTaxModalData = null;
+
+        const modal = document.getElementById('taxLogsModal');
+        const badge = document.getElementById('taxModalStratBadge');
+        if (badge) badge.innerText = currentStrategy.name || 'Smallcase';
+        const logsTbody = document.getElementById('taxLogsTbody');
+        const slabsTbody = document.getElementById('taxSlabsTbody');
+        if (logsTbody) logsTbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 24px; color: var(--text-secondary);">⏳ Loading equity tax logs...</td></tr>';
+        if (slabsTbody) slabsTbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-secondary);">⏳ Loading historical tax slabs...</td></tr>';
+        if (modal) modal.style.display = 'flex';
+
+        try {
+            const data = await fetchTaxJsonSafe(`/api/momentum-smallcases/strategies/${encodeURIComponent(currentStrategy.id)}/tax-logs`);
+            _cachedTaxModalData = data;
+
+            const ts = data.tax_state || {};
+            const stcl = Number(ts.carry_forward_stcl || 0);
+            const ltcl = Number(ts.carry_forward_ltcl || 0);
+            const assessedEl = document.getElementById('taxModalAssessedTotal');
+            const paidEl = document.getElementById('taxModalPaidTotal');
+            const pendingEl = document.getElementById('taxModalPendingTotal');
+            const cfEl = document.getElementById('taxModalCfLossTotal');
+            const cfBreakEl = document.getElementById('taxModalCfBreakdown');
+            if (assessedEl) assessedEl.innerText = `₹${formatCurrency(ts.total_taxes_assessed || 0)}`;
+            if (paidEl) paidEl.innerText = `₹${formatCurrency(ts.total_taxes_paid || 0)}`;
+            if (pendingEl) {
+                const pend = Number(ts.pending_tax_liability || 0);
+                pendingEl.innerText = `₹${formatCurrency(pend)}`;
+                pendingEl.style.color = pend > 0 ? '#ef4444' : '#10b981';
+            }
+            if (cfEl) cfEl.innerText = `₹${formatCurrency(stcl + ltcl)}`;
+            if (cfBreakEl) cfBreakEl.innerText = `STCL: ₹${formatCurrency(stcl)} • LTCL: ₹${formatCurrency(ltcl)}`;
+
+            const logs = Array.isArray(data.tax_logs) ? data.tax_logs.slice().reverse() : [];
+            if (logsTbody) {
+                if (logs.length === 0) {
+                    const hasPreTaxAprilRuns = (currentStrategy.runs || []).some(r => String(r?.executed_date || '').includes('-04-') && !r?.tax_summary);
+                    const emptyHint = hasPreTaxAprilRuns
+                        ? '<div style="font-size: 11px; color: #f59e0b; margin-top: 6px;">Note: Existing April runs were executed without tax calculation (before server restart or while tax was skipped). Execute new rebalances or re-create/re-run this strategy on the updated server to record FY tax logs.</div>'
+                        : '';
+                    logsTbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 26px; color: var(--text-secondary);">No April FY tax assessments or deductions recorded yet.${emptyHint}</td></tr>`;
+                } else {
+                    logsTbody.innerHTML = logs.map(l => {
+                        const ev = String(l.event_type || '');
+                        const evColor = ev === 'TAX_SKIPPED' ? '#94a3b8' : (ev === 'MONTHLY_TAX_DEDUCTION' ? '#ef4444' : '#3b82f6');
+                        const stcgNet = l.stcg_net != null ? formatSignedCurrency(l.stcg_net, true) : '—';
+                        const ltcgNet = l.ltcg_net != null ? formatSignedCurrency(l.ltcg_net, true) : '—';
+                        const cfOut = (l.carry_forward_out_stcl != null || l.carry_forward_out_ltcl != null)
+                            ? `₹${formatCurrency(Number(l.carry_forward_out_stcl || 0) + Number(l.carry_forward_out_ltcl || 0))}`
+                            : '—';
+                        const tradesCount = Array.isArray(l.trade_details) ? l.trade_details.length : (l.realized_trades_count || 0);
+                        return `
+                            <tr>
+                                <td style="font-family: monospace; font-size: 11.5px;">${formatDateDisplay(l.event_date || l.timestamp)}</td>
+                                <td><span class="badge" style="font-size: 10px; padding: 2px 6px; color: ${evColor}; border: 1px solid ${evColor}55; background: ${evColor}18;">${escapeHtml(ev)}</span></td>
+                                <td style="font-weight: 600;">${escapeHtml(l.fy || '—')}</td>
+                                <td style="text-align: right; font-family: monospace; ${l.stcg_net != null ? colorForNum(l.stcg_net) : ''}">${stcgNet}</td>
+                                <td style="text-align: right; font-family: monospace; ${l.ltcg_net != null ? colorForNum(l.ltcg_net) : ''}">${ltcgNet}</td>
+                                <td style="text-align: right; font-family: monospace; font-weight: 600; color: #f59e0b;">${l.total_tax_assessed != null ? `₹${formatCurrency(l.total_tax_assessed)}` : '—'}</td>
+                                <td style="text-align: right; font-family: monospace; font-weight: 600; color: #ef4444;">₹${formatCurrency(l.tax_deducted_this_run || 0)}</td>
+                                <td style="text-align: right; font-family: monospace; color: ${Number(l.pending_tax_after || 0) > 0 ? '#ef4444' : '#10b981'};">₹${formatCurrency(l.pending_tax_after || 0)}</td>
+                                <td style="text-align: right; font-family: monospace; color: #3b82f6;">${cfOut}</td>
+                                <td style="font-size: 11.5px; color: var(--text-secondary);">
+                                    <div>${escapeHtml(l.notes || '—')}</div>
+                                    ${tradesCount > 0 ? `<div style="font-size: 10.5px; color: #3b82f6; margin-top: 2px;">${tradesCount} realized FIFO lot(s)</div>` : ''}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+
+            const slabs = Array.isArray(data.tax_slabs) ? data.tax_slabs : [];
+            if (slabs.length > 0) {
+                _cachedStandaloneSlabs = slabs;
+                renderTaxSlabsTable(slabs, slabsTbody);
+            } else {
+                await loadStandaloneTaxSlabs(slabsTbody);
+            }
+        } catch (err) {
+            if (logsTbody) {
+                logsTbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 24px; color: #ef4444;">Error loading tax logs: ${escapeHtml(err.message)}</td></tr>`;
+            }
+            await loadStandaloneTaxSlabs(slabsTbody);
+        }
+    }
+
+    function closeTaxLogsModal() {
+        const modal = document.getElementById('taxLogsModal');
+        if (modal) modal.style.display = 'none';
     }
 
     // =========================================================================
@@ -4811,6 +5158,225 @@
         renderNegativeTable();
     }
 
+    const CHART_ZOOM_UI_META = {
+        mscPerformanceChartCanvas: {
+            tooltipId: 'mscPerfChartCustomTooltip',
+            resetBtnId: 'pgChartResetZoomBtn',
+            badgeId: 'pgChartZoomBadge',
+        },
+        mscCompChartCanvas: {
+            tooltipId: 'mscCompChartCustomTooltip',
+            resetBtnId: 'mscCompChartResetZoomBtn',
+            badgeId: 'mscCompChartZoomBadge',
+        },
+        mscStratCompChartCanvas: {
+            tooltipId: 'mscStratCompChartCustomTooltip',
+            resetBtnId: 'mscStratCompChartResetZoomBtn',
+            badgeId: 'mscStratCompChartZoomBadge',
+        },
+    };
+
+    function hideChartTooltipById(tooltipId) {
+        if (!tooltipId) return;
+        const tip = document.getElementById(tooltipId);
+        if (tip) {
+            tip.style.opacity = '0';
+            tip.style.display = 'none';
+        }
+    }
+
+    function getScaleBoundaryIndex(xScale, rawBound, labels, fallbackIdx) {
+        if (typeof rawBound === 'number' && Number.isFinite(rawBound)) {
+            return rawBound;
+        }
+        if (rawBound != null && Array.isArray(labels)) {
+            const found = labels.indexOf(rawBound);
+            if (found >= 0) return found;
+        }
+        return fallbackIdx;
+    }
+
+    function isXAxisZoomed(chart) {
+        if (!chart || !chart.scales || !chart.scales.x) return false;
+        const labels = (chart.data && chart.data.labels) || [];
+        if (labels.length <= 2) return false;
+        const xScale = chart.scales.x;
+        const minIdx = Math.max(0, Math.round(getScaleBoundaryIndex(xScale, xScale.min, labels, 0)));
+        const maxIdx = Math.min(labels.length - 1, Math.round(getScaleBoundaryIndex(xScale, xScale.max, labels, labels.length - 1)));
+        return minIdx > 0 || maxIdx < labels.length - 1;
+    }
+
+    function resetZoomUiControls(canvasId, pointCount = 0) {
+        const meta = CHART_ZOOM_UI_META[canvasId];
+        if (meta) {
+            const btn = document.getElementById(meta.resetBtnId);
+            if (btn) btn.disabled = true;
+            const badge = document.getElementById(meta.badgeId);
+            if (badge) {
+                badge.innerText = pointCount > 2 ? '🔍 Ctrl+Scroll / Drag' : '🔍 Zoom';
+                badge.classList.remove('is-zoomed');
+            }
+        }
+        const canvas = document.getElementById(canvasId);
+        if (canvas) canvas.style.cursor = 'crosshair';
+    }
+
+    function syncZoomedChartView(chart, canvasId) {
+        if (!chart || chart.__syncingZoomY) return;
+        const meta = CHART_ZOOM_UI_META[canvasId] || {};
+        const labels = (chart.data && chart.data.labels) || [];
+        const pointCount = labels.length;
+        const xScale = chart.scales && chart.scales.x;
+        const yOpts = chart.options && chart.options.scales && chart.options.scales.y;
+        if (!xScale || !yOpts || pointCount === 0) {
+            resetZoomUiControls(canvasId, pointCount);
+            return;
+        }
+
+        const minIdx = Math.max(0, Math.floor(getScaleBoundaryIndex(xScale, xScale.min, labels, 0)));
+        const maxIdx = Math.min(pointCount - 1, Math.ceil(getScaleBoundaryIndex(xScale, xScale.max, labels, pointCount - 1)));
+        const zoomed = pointCount > 2 && (minIdx > 0 || maxIdx < pointCount - 1);
+
+        if (zoomed) {
+            let yMin = Infinity;
+            let yMax = -Infinity;
+            (chart.data.datasets || []).forEach((ds, dsIdx) => {
+                if (typeof chart.isDatasetVisible === 'function' && !chart.isDatasetVisible(dsIdx)) return;
+                const series = Array.isArray(ds.data) ? ds.data : [];
+                for (let i = minIdx; i <= maxIdx && i < series.length; i++) {
+                    const val = Number(series[i]);
+                    if (series[i] !== null && series[i] !== undefined && Number.isFinite(val)) {
+                        if (val < yMin) yMin = val;
+                        if (val > yMax) yMax = val;
+                    }
+                }
+            });
+            if (Number.isFinite(yMin) && Number.isFinite(yMax)) {
+                const span = yMax - yMin;
+                const pad = span > 0 ? span * 0.08 : Math.max(Math.abs(yMax) * 0.05, 1);
+                yOpts.min = yMin >= 0 ? Math.max(0, yMin - pad) : (yMin - pad);
+                yOpts.max = yMax + pad;
+            }
+        } else {
+            delete yOpts.min;
+            delete yOpts.max;
+        }
+
+        chart.__syncingZoomY = true;
+        try {
+            chart.update('none');
+        } finally {
+            chart.__syncingZoomY = false;
+        }
+
+        const btn = meta.resetBtnId ? document.getElementById(meta.resetBtnId) : null;
+        if (btn) btn.disabled = !zoomed;
+        const badge = meta.badgeId ? document.getElementById(meta.badgeId) : null;
+        if (badge) {
+            if (zoomed) {
+                const visCount = Math.max(1, maxIdx - minIdx + 1);
+                badge.innerText = `🔍 ${labels[minIdx]} → ${labels[maxIdx]} (${visCount} pts)`;
+                badge.classList.add('is-zoomed');
+            } else {
+                badge.innerText = pointCount > 2 ? '🔍 Ctrl+Scroll / Drag' : '🔍 Zoom';
+                badge.classList.remove('is-zoomed');
+            }
+        }
+        if (chart.canvas) {
+            chart.canvas.style.cursor = zoomed ? 'grab' : 'crosshair';
+        }
+    }
+
+    function buildChartZoomPluginConfig(canvasId, pointCount) {
+        const meta = CHART_ZOOM_UI_META[canvasId] || {};
+        const minRange = Math.min(2, Math.max(1, pointCount - 1));
+        return {
+            limits: {
+                x: { min: 'original', max: 'original', minRange: minRange }
+            },
+            pan: {
+                enabled: pointCount > 2,
+                mode: 'x',
+                threshold: 6,
+                onPanStart: function({ chart }) {
+                    hideChartTooltipById(meta.tooltipId);
+                    return isXAxisZoomed(chart);
+                },
+                onPanComplete: function({ chart }) {
+                    syncZoomedChartView(chart, canvasId);
+                }
+            },
+            zoom: {
+                wheel: {
+                    enabled: pointCount > 2,
+                    modifierKey: 'ctrl',
+                    speed: 0.12
+                },
+                drag: {
+                    enabled: pointCount > 2,
+                    modifierKey: 'shift',
+                    backgroundColor: 'rgba(99, 102, 241, 0.16)',
+                    borderColor: 'rgba(99, 102, 241, 0.7)',
+                    borderWidth: 1
+                },
+                pinch: {
+                    enabled: pointCount > 2
+                },
+                mode: 'x',
+                onZoomStart: function({ chart }) {
+                    hideChartTooltipById(meta.tooltipId);
+                },
+                onZoomComplete: function({ chart }) {
+                    syncZoomedChartView(chart, canvasId);
+                }
+            }
+        };
+    }
+
+    function bindChartCanvasZoomHandlers(canvas, pointCount) {
+        if (!canvas) return;
+        const canvasId = canvas.id;
+        resetZoomUiControls(canvasId, pointCount);
+        if (canvas.dataset.mscZoomBound === '1') return;
+        canvas.dataset.mscZoomBound = '1';
+
+        canvas.addEventListener('dblclick', () => mscResetChartZoom(canvasId));
+        canvas.addEventListener('mousedown', () => {
+            const chart = (typeof Chart !== 'undefined' && Chart.getChart) ? Chart.getChart(canvas) : null;
+            if (chart && isXAxisZoomed(chart)) {
+                canvas.style.cursor = 'grabbing';
+            }
+        });
+        canvas.addEventListener('mouseup', () => {
+            const chart = (typeof Chart !== 'undefined' && Chart.getChart) ? Chart.getChart(canvas) : null;
+            canvas.style.cursor = (chart && isXAxisZoomed(chart)) ? 'grab' : 'crosshair';
+        });
+    }
+
+    function mscZoomChart(canvasId, factor) {
+        if (typeof Chart === 'undefined' || !Chart.getChart) return;
+        const chart = Chart.getChart(canvasId);
+        if (!chart || typeof chart.zoom !== 'function') return;
+        const labels = (chart.data && chart.data.labels) || [];
+        if (labels.length <= 2) return;
+        const meta = CHART_ZOOM_UI_META[canvasId] || {};
+        hideChartTooltipById(meta.tooltipId);
+        chart.zoom(factor);
+        syncZoomedChartView(chart, canvasId);
+    }
+
+    function mscResetChartZoom(canvasId) {
+        if (typeof Chart === 'undefined' || !Chart.getChart) return;
+        const chart = Chart.getChart(canvasId);
+        if (!chart) return;
+        const meta = CHART_ZOOM_UI_META[canvasId] || {};
+        hideChartTooltipById(meta.tooltipId);
+        if (typeof chart.resetZoom === 'function') {
+            chart.resetZoom('none');
+        }
+        syncZoomedChartView(chart, canvasId);
+    }
+
     function renderChartJsInstance(data) {
         const canvas = document.getElementById('mscPerformanceChartCanvas');
         if (!canvas || typeof Chart === 'undefined') return;
@@ -4835,6 +5401,8 @@
         gradient.addColorStop(0, 'rgba(16, 185, 129, 0.35)');
         gradient.addColorStop(0.5, 'rgba(16, 185, 129, 0.12)');
         gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
+
+        bindChartCanvasZoomHandlers(canvas, labels.length);
 
         currentPerformanceGraphState.chartInstance = new Chart(ctx, {
             type: 'line',
@@ -4884,6 +5452,7 @@
                     legend: {
                         display: false
                     },
+                    zoom: buildChartZoomPluginConfig('mscPerformanceChartCanvas', labels.length),
                     tooltip: {
                         enabled: false,
                         external: function(context) {
@@ -6044,6 +6613,7 @@
         const startInput = document.getElementById('mscCompStartDate');
         const amountInput = document.getElementById('mscCompAmount');
         const stepupInput = document.getElementById('mscCompStepupAmount');
+        const feeInput = document.getElementById('mscCompFeePct');
         const cutoffInput = document.getElementById('mscCompCutoffDate');
 
         if (startInput) {
@@ -6053,6 +6623,7 @@
         }
         if (amountInput && !amountInput.value) amountInput.value = '100000';
         if (stepupInput) stepupInput.value = '';
+        if (feeInput && feeInput.value === '') feeInput.value = '0.10';
         if (cutoffInput) {
             const now = new Date();
             cutoffInput.value = now.toISOString().split('T')[0];
@@ -6513,6 +7084,16 @@
         };
     }
 
+    function formatFeePctLabel(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return '0.10';
+        const rounded = Math.round(num * 10000) / 10000;
+        const str = String(rounded);
+        if (!str.includes('.')) return rounded.toFixed(2);
+        const decLen = str.split('.')[1].length;
+        return decLen < 2 ? rounded.toFixed(2) : str;
+    }
+
     function resetComparisonKPIs() {
         const titleEl = document.getElementById('mscCompActiveTitle');
         const dotEl = document.getElementById('mscCompActiveDot');
@@ -6533,12 +7114,29 @@
         const cagrEl = document.getElementById('compKpiCagr');
         const winRateEl = document.getElementById('compKpiWinRate');
         const tradesCountEl = document.getElementById('compKpiTradesCount');
+        const feesEl = document.getElementById('compKpiFees');
+        const taxesEl = document.getElementById('compKpiTaxes');
         if (cagrEl) {
             cagrEl.innerText = '0.00%';
             cagrEl.style.color = 'var(--text-secondary)';
         }
         if (winRateEl) winRateEl.innerText = 'Win Rate: 0.0%';
         if (tradesCountEl) tradesCountEl.innerHTML = '<span style="color: #10b981; font-weight: 600;">0 Buys</span> / <span style="color: #ef4444; font-weight: 600;">0 Sells</span> &bull; 0 Unique Stocks';
+        if (feesEl) {
+            const feeInput = document.getElementById('mscCompFeePct');
+            const rawFee = (feeInput?.value || '').trim();
+            const feePct = rawFee === '' ? 0.0 : parseFloat(rawFee);
+            const feeLabel = Number.isFinite(feePct) ? formatFeePctLabel(feePct) : '0.10';
+            feesEl.innerHTML = `Fees (${feeLabel}%): <strong style="font-family: monospace; color: #f59e0b;">₹0.00</strong>`;
+        }
+        if (taxesEl) {
+            const applyTaxInput = document.getElementById('mscCompApplyTax');
+            const taxSkipped = applyTaxInput && applyTaxInput.value === 'no';
+            taxesEl.style.display = 'block';
+            taxesEl.innerHTML = taxSkipped
+                ? `Total Tax: <strong style="font-family: monospace; color: var(--text-secondary);">₹0.00</strong> <span style="font-size: 10px; color: var(--text-secondary);">(Skipped)</span>`
+                : `Total Tax: <strong style="font-family: monospace; color: #f59e0b;">₹0.00</strong>`;
+        }
 
         const maxDdEl = document.getElementById('compKpiMaxDd');
         const maxDdDetailsEl = document.getElementById('compKpiMaxDdDetails');
@@ -6656,13 +7254,18 @@
         const startInput = document.getElementById('mscCompStartDate');
         const amountInput = document.getElementById('mscCompAmount');
         const stepupInput = document.getElementById('mscCompStepupAmount');
+        const feeInput = document.getElementById('mscCompFeePct');
         const cutoffInput = document.getElementById('mscCompCutoffDate');
+        const applyTaxInput = document.getElementById('mscCompApplyTax');
 
         let startDate = (startInput?.value || '').trim();
         const amount = parseFloat(amountInput?.value || 100000);
         const rawStepup = (stepupInput?.value || '').trim();
         const stepup = rawStepup === '' ? 0.0 : parseFloat(rawStepup);
+        const rawFee = (feeInput?.value || '').trim();
+        const feePct = rawFee === '' ? 0.0 : parseFloat(rawFee);
         const cutoffDate = (cutoffInput?.value || '').trim();
+        const compApplyTax = (applyTaxInput?.value || 'no') === 'yes';
 
         if (!startDate) {
             showComparisonTopError('Please choose a valid Start Date.', 'Validation Notice');
@@ -6691,6 +7294,11 @@
             alertToast('Step-up amount must be 0 or positive.', 'warning');
             return;
         }
+        if (isNaN(feePct) || feePct < 0 || feePct > 100) {
+            showComparisonTopError('Fees (%) must be between 0 and 100.', 'Validation Notice');
+            alertToast('Fees (%) must be between 0 and 100.', 'warning');
+            return;
+        }
 
         const runBtn = document.getElementById('mscCompRunBtn');
         const runIcon = document.getElementById('mscCompRunIcon');
@@ -6705,11 +7313,15 @@
 
         function getIndexParamKey(common, row) {
             const trimVal = (row.trim_existing === true || String(row.trim_existing).toLowerCase() === 'yes' || row.trim_existing === 'true') ? 'yes' : 'no';
+            const feeKey = Math.round(Number(common.fee_pct != null ? common.fee_pct : 0.1) * 10000) / 10000;
+            const taxKey = common.apply_tax ? 'tax_on' : 'tax_off';
             return [
                 common.start_date,
                 common.cutoff_date || '',
                 common.amount_to_invest,
                 common.stepup_amount,
+                feeKey,
+                taxKey,
                 (row.index_id || '').toUpperCase(),
                 row.no_of_stocks,
                 row.exit_regime_ranking,
@@ -6723,7 +7335,9 @@
             start_date: startDate,
             amount_to_invest: amount,
             stepup_amount: stepup,
-            cutoff_date: cutoffDate
+            fee_pct: Math.round(feePct * 10000) / 10000,
+            cutoff_date: cutoffDate,
+            apply_tax: compApplyTax
         };
 
         if (!comparisonState.cachedIndices) {
@@ -6758,6 +7372,8 @@
             }
         }
 
+        let taxBackendMissingWarn = false;
+        const transientUnverified = {};
         try {
             // Only call backend if there are newly added / uncached index universes
             if (uncachedRows.length > 0) {
@@ -6798,12 +7414,19 @@
                     throw new Error(errMsg);
                 }
 
-                // Cache newly computed index results in browser memory
+                // Cache newly computed index results in browser memory (only if tax metadata is consistent)
                 if (data.results && Array.isArray(data.results)) {
                     data.results.forEach(item => {
                         if (item && item.config) {
                             const key = getIndexParamKey(commonObj, item.config);
-                            comparisonState.cachedIndices[key] = item;
+                            const backendReportedTaxFlag = (item.config.apply_tax != null || (item.kpis && item.kpis.apply_tax != null));
+                            if (commonObj.apply_tax && !backendReportedTaxFlag) {
+                                item._taxBackendMissing = true;
+                                taxBackendMissingWarn = true;
+                                transientUnverified[key] = item;
+                            } else {
+                                comparisonState.cachedIndices[key] = item;
+                            }
                         }
                     });
                 }
@@ -6813,7 +7436,7 @@
             const allResults = [];
             comparisonState.indexRows.forEach((r, idx) => {
                 const key = getIndexParamKey(commonObj, r);
-                const cached = comparisonState.cachedIndices[key];
+                const cached = comparisonState.cachedIndices[key] || transientUnverified[key];
                 if (cached) {
                     const item = JSON.parse(JSON.stringify(cached));
                     item.id = r.id || `idx_${idx + 1}`;
@@ -6884,7 +7507,13 @@
                     total_sells: tradeStats.total_sells,
                     total_trades: tradeStats.total_trades,
                     unique_stocks_count: tradeStats.unique_stocks_count,
-                    fees_paid: Math.round((res.total_fees || 0) * 100) / 100
+                    fees_paid: Math.round((res.total_fees || 0) * 100) / 100,
+                    fee_pct: cfg.fee_pct != null ? Number(cfg.fee_pct) : commonObj.fee_pct,
+                    apply_tax: res._taxBackendMissing ? null : Boolean(cfg.apply_tax != null ? cfg.apply_tax : commonObj.apply_tax),
+                    tax_backend_missing: Boolean(res._taxBackendMissing),
+                    taxes_paid: Math.round((res.total_taxes_paid != null ? res.total_taxes_paid : (kpis.total_taxes_paid || 0)) * 100) / 100,
+                    pending_tax_liability: Math.round((res.pending_tax_liability != null ? res.pending_tax_liability : (kpis.pending_tax_liability || 0)) * 100) / 100,
+                    carry_forward_loss: Math.round((res.carry_forward_loss != null ? res.carry_forward_loss : (kpis.carry_forward_loss || 0)) * 100) / 100
                 };
             });
 
@@ -6913,7 +7542,15 @@
                 selectComparedIndexKPI(0);
             }
 
-            hideComparisonTopError();
+            if (taxBackendMissingWarn) {
+                showComparisonTopError(
+                    'Equity Tax is set to Apply, but the running Flask backend returned pre-tax results (older server process in memory). Please restart python app.py and re-run.',
+                    'Server Restart Required for Equity Tax'
+                );
+                alertToast('Server restart needed: Equity Tax engine is not active in the running Flask process.', 'warning');
+            } else {
+                hideComparisonTopError();
+            }
 
             if (uncachedRows.length > 0 && cachedCount > 0) {
                 alertToast(`Simulated successfully! Reused ${cachedCount} browser-cached index results and computed ${uncachedRows.length} new index.`, 'success');
@@ -7136,6 +7773,8 @@
             });
         }
 
+        bindChartCanvasZoomHandlers(canvas, labels.length);
+
         const chartObj = new Chart(ctx, {
             type: 'line',
             data: {
@@ -7160,6 +7799,7 @@
                     legend: {
                         display: false
                     },
+                    zoom: buildChartZoomPluginConfig(cfg.canvasId, labels.length),
                     tooltip: {
                         enabled: false,
                         external: function(context) {
@@ -7416,6 +8056,8 @@
         const cagrEl = document.getElementById(dom.cagrId);
         const winRateEl = document.getElementById(dom.winRateId);
         const tradesCountEl = document.getElementById(dom.tradesCountId);
+        const feesEl = dom.feesId ? document.getElementById(dom.feesId) : null;
+        const taxesEl = dom.taxesId ? document.getElementById(dom.taxesId) : null;
         const tradeStats = extractTradeStats(sel);
 
         if (cagrEl) {
@@ -7427,6 +8069,35 @@
         }
         if (tradesCountEl) {
             tradesCountEl.innerHTML = `<span style="color: #10b981; font-weight: 600;">${tradeStats.total_buys} Buys</span> / <span style="color: #ef4444; font-weight: 600;">${tradeStats.total_sells} Sells</span> <span style="color: var(--text-secondary); font-size: 10px;">(${tradeStats.total_trades} trades)</span> &bull; <span style="color: var(--text-primary); font-weight: 600;">${tradeStats.unique_stocks_count} Unique Stocks</span>`;
+        }
+        if (feesEl) {
+            const feesPaid = Number(sel.total_fees != null ? sel.total_fees : (kpis.total_fees != null ? kpis.total_fees : 0));
+            const feePctVal = cfg.fee_pct != null ? Number(cfg.fee_pct) : (kpis.fee_pct != null ? Number(kpis.fee_pct) : null);
+            const feeRateLabel = feePctVal != null ? ` (${formatFeePctLabel(feePctVal)}%)` : '';
+            feesEl.innerHTML = `Fees${feeRateLabel}: <strong style="font-family: monospace; color: #f59e0b;">₹${formatCurrency(feesPaid)}</strong>`;
+        }
+        if (taxesEl) {
+            const taxesPaid = Number(sel.total_taxes_paid != null ? sel.total_taxes_paid : (kpis.total_taxes_paid || 0));
+            const pendingT = Number(sel.pending_tax_liability != null ? sel.pending_tax_liability : (kpis.pending_tax_liability || 0));
+            const cfLoss = Number(sel.carry_forward_loss != null ? sel.carry_forward_loss : (kpis.carry_forward_loss || 0));
+            taxesEl.style.display = 'block';
+            if (sel._taxBackendMissing) {
+                taxesEl.innerHTML = `Total Tax: <strong style="font-family: monospace; color: #ef4444;">Restart Server</strong> <span style="font-size: 10px; color: #ef4444;">(Backend outdated)</span>`;
+            } else {
+                const applyTaxFlag = Boolean(
+                    (cfg.apply_tax != null ? cfg.apply_tax : kpis.apply_tax) ||
+                    taxesPaid > 0 || pendingT > 0 || cfLoss > 0
+                );
+                if (!applyTaxFlag) {
+                    taxesEl.innerHTML = `Total Tax: <strong style="font-family: monospace; color: var(--text-secondary);">₹0.00</strong> <span style="font-size: 10px; color: var(--text-secondary);">(Skipped)</span>`;
+                } else {
+                    const extraParts = [];
+                    if (pendingT > 0) extraParts.push(`Pending: ₹${formatCurrency(pendingT)}`);
+                    if (cfLoss > 0) extraParts.push(`CF Loss: ₹${formatCurrency(cfLoss)}`);
+                    const extraTxt = extraParts.length ? ` <span style="font-size: 10px; color: var(--text-secondary);">(${extraParts.join(' • ')})</span>` : '';
+                    taxesEl.innerHTML = `Total Tax: <strong style="font-family: monospace; color: #f59e0b;">₹${formatCurrency(taxesPaid)}</strong>${extraTxt}`;
+                }
+            }
         }
 
         const maxDdEl = document.getElementById(dom.maxDdId);
@@ -7552,6 +8223,8 @@
                     <td style="text-align: right; font-size: 11px;">
                         <div><span style="color: #10b981; font-weight: 600;">${rowBuys}B</span> / <span style="color: #ef4444; font-weight: 600;">${rowSells}S</span> <span style="color: var(--text-secondary); font-size: 10px;">(${rowTrades})</span></div>
                         <div style="color: var(--text-secondary); font-size: 10px; margin-top: 1px;">${rowUnique} unique stocks</div>
+                        ${row.fees_paid != null ? `<div style="color: #f59e0b; font-size: 10px; margin-top: 1px; font-family: monospace;">Fees${row.fee_pct != null ? ` (${formatFeePctLabel(row.fee_pct)}%)` : ''}: ₹${formatCurrency(row.fees_paid)}</div>` : ''}
+                        ${row.tax_backend_missing ? `<div style="color: #ef4444; font-size: 10px; margin-top: 1px; font-family: monospace;">Total Tax: Restart Server</div>` : ((row.taxes_paid != null || row.apply_tax != null) ? `<div style="color: ${row.apply_tax === false && !(row.taxes_paid > 0) ? 'var(--text-secondary)' : '#f59e0b'}; font-size: 10px; margin-top: 1px; font-family: monospace;">Total Tax: ₹${formatCurrency(row.taxes_paid || 0)}${row.apply_tax === false && !(row.taxes_paid > 0) ? ' (Skipped)' : ''}</div>` : '')}
                     </td>
                     <td style="text-align: center;">
                         <button type="button" class="btn-secondary" onclick="event.stopPropagation(); ${selectFnName}(${resIdx >= 0 ? resIdx : 0})" style="font-size: 11px; padding: 3px 8px; color: ${row.color}; border-color: ${row.color}55;">
@@ -7594,6 +8267,8 @@
             cagrId: 'compKpiCagr',
             winRateId: 'compKpiWinRate',
             tradesCountId: 'compKpiTradesCount',
+            feesId: 'compKpiFees',
+            taxesId: 'compKpiTaxes',
             maxDdId: 'compKpiMaxDd',
             maxDdDetailsId: 'compKpiMaxDdDetails',
             belowInvId: 'compKpiBelowInv',
@@ -8026,6 +8701,7 @@
             }
             window.__mscStratCompChart = null;
             compareSmallcasesState.comparisonData = null;
+            resetZoomUiControls('mscStratCompChartCanvas', 0);
             if (dateRangeBadge) dateRangeBadge.style.display = 'none';
             if (legendEl) legendEl.innerHTML = '';
             if (pillEl) pillEl.innerHTML = '';
@@ -8181,6 +8857,10 @@
     window.closeEditFormulaModal = closeEditFormulaModal;
     window.saveEditedFormula = saveEditedFormula;
     window.toggleStrategyTrimExisting = toggleStrategyTrimExisting;
+    window.toggleStrategyApplyTax = toggleStrategyApplyTax;
+    window.openTaxLogsModal = openTaxLogsModal;
+    window.closeTaxLogsModal = closeTaxLogsModal;
+    window.switchTaxLogsTab = switchTaxLogsTab;
     window.openDeleteStrategyModal = openDeleteStrategyModal;
     window.promptDeleteCurrentStrategy = promptDeleteCurrentStrategy;
     window.checkStratDateAndIndexMatch = checkStratDateAndIndexMatch;
@@ -8200,6 +8880,10 @@
     window.clearLogTransactionsDateFilter = clearLogTransactionsDateFilter;
     window.filterLogTransactionsTable = filterLogTransactionsTable;
     window.handleLogTransactionsSearch = handleLogTransactionsSearch;
+
+    // Chart Zoom Helpers
+    window.mscZoomChart = mscZoomChart;
+    window.mscResetChartZoom = mscResetChartZoom;
 
     // Performance Graph
     window.openPerformanceGraphModal = openPerformanceGraphModal;

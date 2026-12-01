@@ -1,6 +1,6 @@
 """
 Trading Holidays Provider for Capital Desk.
-Stores and synchronizes official NSE & BSE trading holidays for the last 10 years (2017 - 2026).
+Stores and synchronizes official NSE & BSE trading holidays across 15 years (2012 - 2026).
 Supports dual persistence: MongoDB Atlas + SQLite via db_store.py.
 Live ingestion from official NSE holiday-master feed.
 """
@@ -56,20 +56,22 @@ class TradingHolidaysProvider:
             except Exception:
                 pass
 
-        # Pre-seed DB with 10-year official holiday history if empty
+        # Pre-seed DB with official holiday history (2012-2026) if any seed entries are missing
         self._ensure_initial_db_seed()
 
     def _ensure_initial_db_seed(self):
-        """Populates database with 10-year official holidays (2017-2026) if missing."""
+        """Populates database with official holidays (2012-2026) if missing."""
         try:
-            existing = db_store.load_trading_holidays_db()
-            if not existing or len(existing) < 150:
-                if os.path.exists(SEED_FILE_PATH):
-                    with open(SEED_FILE_PATH, "r", encoding="utf-8") as f:
-                        seed_data = json.load(f)
+            existing = db_store.load_trading_holidays_db() or []
+            if os.path.exists(SEED_FILE_PATH):
+                with open(SEED_FILE_PATH, "r", encoding="utf-8") as f:
+                    seed_data = json.load(f)
+                existing_ids = {h.get("holiday_id") for h in existing if isinstance(h, dict) and h.get("holiday_id")}
+                missing = [h for h in seed_data if h.get("holiday_id") not in existing_ids]
+                if missing:
                     now_display = format_ist_date(datetime.datetime.now(datetime.timezone.utc).isoformat())
-                    db_store.save_trading_holidays_db(seed_data, last_synced_display=now_display)
-                    logger.info(f"Seeded {len(seed_data)} official trading holidays across 10 years (2017-2026) into DB.")
+                    db_store.save_trading_holidays_db(missing, last_synced_display=now_display)
+                    logger.info(f"Seeded {len(missing)} missing official trading holidays (2012-2026) into DB.")
         except Exception as e:
             logger.warning(f"Error ensuring trading holidays DB seed: {e}")
 

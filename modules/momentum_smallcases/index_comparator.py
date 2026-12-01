@@ -10,11 +10,13 @@ Simulates and compares multiple momentum smallcase index universes side-by-side:
 """
 
 import logging
+import math
 import re
 from datetime import date, datetime
 
 from modules.momentum_smallcases.momentum_smallcases_calculator import (
     DEFAULT_FORMULA,
+    TRANSACTION_FEE_RATE,
     prewarm_stock_prices_cache,
     clear_db_prices_cache,
     get_stock_closing_prices_from_db,
@@ -33,6 +35,12 @@ from modules.momentum_smallcases.momentum_smallcases_store import (
 )
 from modules.momentum_smallcases.momentum_smallcases_chart import (
     _compute_performance_kpis,
+)
+from modules.momentum_smallcases.equity_tax_calculator import (
+    coerce_apply_tax,
+    load_listed_equity_tax_slabs,
+    prepare_rebalance_tax_context,
+    finalize_rebalance_tax_state,
 )
 
 logger = logging.getLogger("momentum_smallcases.comparator")
@@ -104,8 +112,32 @@ def _parse_and_validate_start_date(d_str, default_date=None):
     return parsed
 
 
-def _make_sim_cache_key(start_d, cutoff_d, amount_to_invest, stepup_amount, idx_cfg):
+def _parse_fee_pct(common_config):
+    """
+    Parses shared comparison Fees % cleanly (defaulting to TRANSACTION_FEE_RATE * 100 = 0.10%).
+    Allows explicit 0 / 0.0 for zero-fee simulations while rejecting negative or >100% rates.
+    """
+    raw = None
+    if isinstance(common_config, dict):
+        for key in ("fee_pct", "fees_pct", "fee_percent"):
+            if key in common_config and common_config.get(key) is not None and str(common_config.get(key)).strip() != "":
+                raw = common_config.get(key)
+                break
+    if raw is None:
+        return round(TRANSACTION_FEE_RATE * 100.0, 4)
+    try:
+        fee_pct = float(raw)
+    except (TypeError, ValueError):
+        raise ValueError("Fees (%) must be a valid number between 0 and 100.")
+    if not math.isfinite(fee_pct) or fee_pct < 0.0 or fee_pct > 100.0:
+        raise ValueError("Fees (%) must be between 0% and 100%.")
+    return round(fee_pct, 4)
+
+
+def _make_sim_cache_key(start_d, cutoff_d, amount_to_invest, stepup_amount, idx_cfg, fee_pct=None):
     """Generates an immutable tuple key representing the exact input parameters for one index."""
+    if fee_pct is None:
+        fee_pct = round(TRANSACTION_FEE_RATE * 100.0, 4)
     idx_id = str(idx_cfg.get("index_id") or "").strip().upper()
     no_of_stocks = int(idx_cfg.get("no_of_stocks") or 12)
     exit_regime = int(idx_cfg.get("exit_regime_ranking") or 22)
@@ -118,6 +150,7 @@ def _make_sim_cache_key(start_d, cutoff_d, amount_to_invest, stepup_amount, idx_
         cutoff_d.isoformat(),
         round(float(amount_to_invest), 2),
         round(float(stepup_amount), 2),
+        round(float(fee_pct), 4),
         idx_id,
         no_of_stocks,
         exit_regime,
@@ -156,6 +189,11 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
     stepup_amount = float(common_config.get("stepup_amount") or 0.0)
     if stepup_amount < 0:
         stepup_amount = 0.0
+
+    fee_pct = _parse_fee_pct(common_config)
+    fee_rate = fee_pct / 100.0
+    apply_tax = coerce_apply_tax(common_config.get("apply_tax"), default=False)
+    tax_slabs = load_listed_equity_tax_slabs() if apply_tax else None
 
     results = []
     try:
@@ -238,6 +276,9 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
                     cfg_id=cfg_id,
                     stepup_amount=stepup_amount,
                     holidays_set=holidays_set,
+                    fee_rate=fee_rate,
+                    apply_tax=apply_tax,
+                    tax_slabs=tax_slabs,
                 )
                 if sim_result:
                     results.append(sim_result)
@@ -290,7 +331,12 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
             "total_trades": res.get("total_trades", 0),
             "unique_stocks_count": res.get("unique_stocks_count", 0),
             "constituents_count": res.get("constituents_count", 0),
-            "fees_paid": round(res.get("total_fees", 0.0), 2)
+            "fees_paid": round(res.get("total_fees", 0.0), 2),
+            "fee_pct": round(cfg.get("fee_pct", fee_pct), 4),
+            "apply_tax": bool(cfg.get("apply_tax", apply_tax)),
+            "taxes_paid": round(res.get("total_taxes_paid", 0.0), 2),
+            "pending_tax_liability": round(res.get("pending_tax_liability", 0.0), 2),
+            "carry_forward_loss": round(res.get("carry_forward_loss", 0.0), 2),
         })
 
     if not results:
@@ -314,7 +360,9 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
             "start_date": start_d.isoformat(),
             "cutoff_date": cutoff_d.isoformat(),
             "amount_to_invest": amount_to_invest,
-            "stepup_amount": stepup_amount
+            "stepup_amount": stepup_amount,
+            "fee_pct": fee_pct,
+            "apply_tax": apply_tax,
         },
         "results": results,
         "summary": summary_rows,
@@ -338,7 +386,10 @@ def _simulate_single_index(
     color,
     cfg_id,
     stepup_amount=0.0,
-    holidays_set=None
+    holidays_set=None,
+    fee_rate=TRANSACTION_FEE_RATE,
+    apply_tax=False,
+    tax_slabs=None,
 ):
     """
     Simulates portfolio evolution for one index from start_date to cutoff_date.
@@ -346,6 +397,8 @@ def _simulate_single_index(
     """
     if holidays_set is None:
         holidays_set = get_official_trading_holidays()
+    fee_rate = max(0.0, float(TRANSACTION_FEE_RATE if fee_rate is None else fee_rate))
+    fee_pct = round(fee_rate * 100.0, 4)
 
     # Determine initial execution date
     init_d, was_moved = get_next_trading_day(start_date, holidays_set=holidays_set)
@@ -388,7 +441,8 @@ def _simulate_single_index(
     init_portfolio = execute_init_run(
         ranked_stocks=ranked_init,
         amount_to_invest=amount_to_invest,
-        no_of_stocks=no_of_stocks
+        no_of_stocks=no_of_stocks,
+        fee_rate=fee_rate,
     )
 
     current_holdings = init_portfolio["holdings"]
@@ -439,7 +493,8 @@ def _simulate_single_index(
             "action_label": f"BUY ({h['quantity']})",
             "quantity": h["quantity"],
             "price": h["buy_price"],
-            "amount": h["invested"]
+            "amount": h["invested"],
+            "fee": round(float(h["invested"]) * fee_rate, 2),
         }
         for h in current_holdings
     ]
@@ -453,6 +508,7 @@ def _simulate_single_index(
         "eligible_count": eligible_count,
         "milestone_type": "INIT",
         "milestone_label": f"Init ({init_d.strftime('%d-%b-%Y')})",
+        "fees_paid": round(init_portfolio.get("fees_paid", 0.0), 2),
         "pnl": 0.0,
         "pnl_percent": 0.0,
         "change_amount": 0.0,
@@ -460,6 +516,25 @@ def _simulate_single_index(
         "holdings": init_holdings_summary,
         "transactions": init_txs
     })
+
+    sim_tax_strategy = {
+        "apply_tax": bool(apply_tax),
+        "runs": [
+            {
+                "run_id": "sim_init",
+                "run_type": "INIT",
+                "title": "Init",
+                "executed_date": init_d.isoformat(),
+                "transactions": init_portfolio.get("transactions", init_txs),
+                "portfolio_snapshot": init_portfolio,
+            }
+        ],
+        "tax_state": None,
+    }
+    sim_tax_logs = []
+    total_taxes_paid = 0.0
+    pending_tax_liability = 0.0
+    carry_forward_loss = 0.0
 
     # Step 2: Scheduled Monthly Rebalances
     current_sim_date = init_d
@@ -494,6 +569,15 @@ def _simulate_single_index(
         if stepup_amount > 0:
             total_capital = round(total_capital + stepup_amount, 2)
 
+        tax_ctx = None
+        if apply_tax:
+            tax_ctx = prepare_rebalance_tax_context(
+                sim_tax_strategy,
+                exec_date=next_rebal_d,
+                apply_tax=True,
+                slabs=tax_slabs,
+            )
+
         rebal_portfolio = execute_rebalance_run(
             ranked_stocks=ranked_reb,
             previous_holdings=current_holdings,
@@ -504,8 +588,38 @@ def _simulate_single_index(
             target_date=next_rebal_d,
             all_universe_stocks=meta_reb.get("all_stocks"),
             total_capital=total_capital,
-            trim_existing=trim_existing
+            trim_existing=trim_existing,
+            fee_rate=fee_rate,
+            pending_tax_amount=(tax_ctx["pending_tax_before_rebalance"] if tax_ctx else 0.0),
         )
+
+        run_tax_summary = None
+        if apply_tax and tax_ctx is not None:
+            rebal_num = len(rebalance_dates)
+            tax_final = finalize_rebalance_tax_state(
+                tax_ctx,
+                rebal_portfolio,
+                run_id=f"sim_rebal_{rebal_num}",
+                run_number=rebal_num,
+                run_title=f"Rebalance #{rebal_num}",
+                exec_date=next_rebal_d,
+            )
+            sim_tax_strategy["tax_state"] = tax_final["tax_state"]
+            total_taxes_paid = tax_final["total_taxes_paid"]
+            pending_tax_liability = tax_final["pending_tax_liability"]
+            carry_forward_loss = tax_final["carry_forward_loss"]
+            if tax_final["new_tax_logs"]:
+                sim_tax_logs.extend(tax_final["new_tax_logs"])
+            run_tax_summary = tax_final["run_tax_summary"]
+            sim_tax_strategy["runs"].append({
+                "run_id": f"sim_rebal_{rebal_num}",
+                "run_type": "REBALANCE",
+                "title": f"Rebalance #{rebal_num}",
+                "executed_date": next_rebal_d.isoformat(),
+                "transactions": rebal_portfolio.get("transactions", []),
+                "exited_stocks": rebal_portfolio.get("exited_stocks", []),
+                "portfolio_snapshot": rebal_portfolio,
+            })
 
         current_holdings = rebal_portfolio["holdings"]
         current_wallet = rebal_portfolio["wallet_balance"]
@@ -545,6 +659,9 @@ def _simulate_single_index(
             "milestone_type": "REBALANCE",
             "milestone_label": f"Rebal #{len(rebalance_dates)} ({next_rebal_d.strftime('%d-%b-%Y')})",
             "stepup_amount": stepup_amount,
+            "fees_paid": round(rebal_portfolio.get("fees_paid", 0.0), 2),
+            "tax_deducted": round(rebal_portfolio.get("tax_deducted", 0.0), 2),
+            "tax_summary": run_tax_summary,
             "pnl": round(rebal_portfolio["total_portfolio_value"] - total_capital, 2),
             "pnl_percent": round(((rebal_portfolio["total_portfolio_value"] - total_capital) / total_capital) * 100.0, 2) if total_capital > 0 else 0.0,
             "change_amount": 0.0,
@@ -604,6 +721,12 @@ def _simulate_single_index(
     kpis["total_trades"] = total_trades
     kpis["unique_stocks_count"] = unique_stocks_count
     kpis["unique_stocks"] = sorted(list(unique_stocks))
+    kpis["total_fees"] = round(total_fees, 2)
+    kpis["fee_pct"] = fee_pct
+    kpis["apply_tax"] = bool(apply_tax)
+    kpis["total_taxes_paid"] = round(total_taxes_paid, 2)
+    kpis["pending_tax_liability"] = round(pending_tax_liability, 2)
+    kpis["carry_forward_loss"] = round(carry_forward_loss, 2)
 
     return {
         "id": cfg_id,
@@ -618,7 +741,9 @@ def _simulate_single_index(
             "rebalance_day": rebalance_day,
             "trim_existing": trim_existing,
             "trading_days_per_month": trading_days_per_month,
-            "formula": formula_str
+            "formula": formula_str,
+            "fee_pct": fee_pct,
+            "apply_tax": bool(apply_tax),
         },
         "points": points,
         "kpis": kpis,
@@ -629,7 +754,11 @@ def _simulate_single_index(
         "unique_stocks_count": unique_stocks_count,
         "unique_stocks": sorted(list(unique_stocks)),
         "constituents_count": len(constituents),
-        "total_fees": round(total_fees, 2)
+        "total_fees": round(total_fees, 2),
+        "total_taxes_paid": round(total_taxes_paid, 2),
+        "pending_tax_liability": round(pending_tax_liability, 2),
+        "carry_forward_loss": round(carry_forward_loss, 2),
+        "tax_logs": sim_tax_logs,
     }
 
 
