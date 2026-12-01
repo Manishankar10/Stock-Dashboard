@@ -682,8 +682,8 @@ class IndexStocksProvider:
         csv_filename = reg.get("csv_filename")
         official_size = int(reg.get("official_size", 0))
         candidate_urls = (
-            f"https://archives.nseindia.com/content/indices/{csv_filename}",
             f"https://www.niftyindices.com/IndexConstituent/{csv_filename}",
+            f"https://archives.nseindia.com/content/indices/{csv_filename}",
         )
 
         stocks = []
