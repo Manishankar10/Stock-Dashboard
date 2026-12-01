@@ -628,10 +628,16 @@ def _persist_strategy_update(username, strategy_id, target, new_run=None, new_ca
     return True
 
 
-def _fetch_projected_strategy(strategy_id, username=None, exclude_run_fields=None, rehydrate_runs=True):
+def _fetch_projected_strategy(
+    strategy_id,
+    username=None,
+    exclude_run_fields=None,
+    rehydrate_runs=True,
+    exclude_strategy_fields=None,
+):
     """
     Loads a single strategy via MongoDB $filter projection with optional
-    server-side field exclusions (e.g. 'all_ranked_stocks', 'ranked_stocks'),
+    server-side field exclusions (e.g. 'all_ranked_stocks', 'ranked_stocks', 'capital_logs'),
     transparently rehydrating externalized runs from momentum_smallcase_runs
     unless rehydrate_runs=False (for header-only updates).
     """
@@ -654,12 +660,17 @@ def _fetch_projected_strategy(strategy_id, username=None, exclude_run_fields=Non
                     }
                 }},
             ]
+            excl_proj = {}
             if not rehydrate_runs:
-                pipeline.append({"$project": {"strategies.runs": 0}})
+                excl_proj["strategies.runs"] = 0
             elif exclude_run_fields:
-                pipeline.append({
-                    "$project": {f"strategies.runs.{field}": 0 for field in exclude_run_fields}
-                })
+                for field in exclude_run_fields:
+                    excl_proj[f"strategies.runs.{field}"] = 0
+            if exclude_strategy_fields:
+                for field in exclude_strategy_fields:
+                    excl_proj[f"strategies.{field}"] = 0
+            if excl_proj:
+                pipeline.append({"$project": excl_proj})
             agg = list(col.aggregate(pipeline))
             if agg:
                 matched = agg[0].get("strategies") or []
@@ -673,7 +684,12 @@ def _fetch_projected_strategy(strategy_id, username=None, exclude_run_fields=Non
         logger.warning(f"MongoDB projected strategy fallback for {user}/{strategy_id}: {e}")
 
     strategies = get_user_strategies(user)
-    return next((x for x in strategies if x.get("id") == strategy_id), None)
+    found = next((x for x in strategies if x.get("id") == strategy_id), None)
+    if found and exclude_strategy_fields:
+        found = dict(found)
+        for field in exclude_strategy_fields:
+            found.pop(field, None)
+    return found
 
 
 def _get_strategy_without_ranked_arrays(strategy_id, username=None):
@@ -1413,10 +1429,73 @@ def get_user_strategies_for_compare(username=None):
     return strategies
 
 
-def get_user_strategy(strategy_id, username=None, include_all_ranked=True):
+def get_user_strategy(strategy_id, username=None, include_all_ranked=True, include_capital_logs=True):
     """Retrieves a single strategy by ID using MongoDB $filter projection when available."""
-    exclude_fields = None if include_all_ranked else ("all_ranked_stocks",)
-    return _fetch_projected_strategy(strategy_id, username=username, exclude_run_fields=exclude_fields)
+    exclude_run_fields = None if include_all_ranked else ("all_ranked_stocks",)
+    exclude_strategy_fields = None if include_capital_logs else ("capital_logs",)
+    return _fetch_projected_strategy(
+        strategy_id,
+        username=username,
+        exclude_run_fields=exclude_run_fields,
+        exclude_strategy_fields=exclude_strategy_fields,
+    )
+
+
+def get_strategy_capital_logs(strategy_id, username=None):
+    """
+    Retrieves only capital_logs for a single strategy using MongoDB $filter projection,
+    avoiding transferring runs[], holdings[], or ranked arrays over the network.
+    """
+    user = _resolve_username(username)
+    try:
+        import db_store
+        if db_store.db is not None and user:
+            col = db_store.db["momentum_smallcases"]
+            agg = list(col.aggregate([
+                {"$match": {"_id": _safe_user(user)}},
+                {"$project": {
+                    "_id": 0,
+                    "strategies": {
+                        "$map": {
+                            "input": {
+                                "$filter": {
+                                    "input": {"$ifNull": ["$data.strategies", []]},
+                                    "as": "s",
+                                    "cond": {"$eq": ["$$s.id", strategy_id]}
+                                }
+                            },
+                            "as": "m",
+                            "in": {
+                                "id": "$$m.id",
+                                "name": "$$m.name",
+                                "capital_logs": {"$ifNull": ["$$m.capital_logs", []]}
+                            }
+                        }
+                    }
+                }}
+            ]))
+            if agg:
+                matched = agg[0].get("strategies") or []
+                if matched:
+                    s = matched[0]
+                    return {
+                        "strategy_id": s.get("id") or strategy_id,
+                        "strategy_name": s.get("name"),
+                        "capital_logs": list(s.get("capital_logs") or []),
+                    }
+                return None
+    except Exception as e:
+        logger.warning(f"MongoDB projected get_strategy_capital_logs fallback for {user}/{strategy_id}: {e}")
+
+    strategies = get_user_strategies(user)
+    strat = next((x for x in strategies if x.get("id") == strategy_id), None)
+    if not strat:
+        return None
+    return {
+        "strategy_id": strat.get("id") or strategy_id,
+        "strategy_name": strat.get("name"),
+        "capital_logs": list(strat.get("capital_logs") or []),
+    }
 
 
 def _resolve_index_metadata(index_id, username=None):

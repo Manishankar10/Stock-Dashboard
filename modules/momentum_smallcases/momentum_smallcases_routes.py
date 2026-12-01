@@ -17,6 +17,7 @@ from modules.momentum_smallcases.momentum_smallcases_store import (
     get_user_strategies_summary,
     get_user_strategies_for_compare,
     get_user_strategy,
+    get_strategy_capital_logs,
     create_user_strategy,
     update_user_strategy_settings,
     run_strategy_init,
@@ -312,10 +313,15 @@ def create_strategy_api():
 
 @momentum_smallcases_bp.route("/api/momentum-smallcases/strategies/<strategy_id>", methods=["GET"])
 def get_strategy_api(strategy_id):
-    """Retrieves full details of a strategy."""
+    """Retrieves full details of a strategy (excluding lazy-loaded capital_logs)."""
     try:
         user = session.get("username") or "admin"
-        strat = get_user_strategy(strategy_id, username=user, include_all_ranked=False)
+        strat = get_user_strategy(
+            strategy_id,
+            username=user,
+            include_all_ranked=False,
+            include_capital_logs=False,
+        )
         if not strat:
             return jsonify({"success": False, "error": "Strategy not found"}), 404
         return jsonify({"success": True, "strategy": strat})
@@ -787,6 +793,27 @@ def get_strategy_tax_logs_api(strategy_id):
         })
     except Exception as e:
         logger.error(f"Error fetching tax logs for '{strategy_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/strategies/<strategy_id>/capital-logs", methods=["GET"])
+def get_strategy_capital_logs_api(strategy_id):
+    """Lazy-loads Capital & Wallet Activity Logs for a strategy only when expanded."""
+    try:
+        user = session.get("username") or "admin"
+        res = get_strategy_capital_logs(strategy_id, username=user)
+        if res is None:
+            return jsonify({"success": False, "error": "Strategy not found"}), 404
+        logs = res.get("capital_logs") or []
+        return jsonify({
+            "success": True,
+            "strategy_id": res.get("strategy_id") or strategy_id,
+            "strategy_name": res.get("strategy_name"),
+            "capital_logs": logs,
+            "count": len(logs),
+        })
+    except Exception as e:
+        logger.error(f"Error fetching capital logs for '{strategy_id}': {e}", exc_info=True)
         return jsonify({"success": False, "error": str(e)}), 500
 
 

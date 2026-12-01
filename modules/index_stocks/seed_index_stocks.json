@@ -2359,13 +2359,6 @@
         "isin_code": "INE600L01024"
       },
       {
-        "symbol": "DUMMYHEG",
-        "company_name": "Dummy HEG Ltd.",
-        "industry": "Capital Goods",
-        "series": "EQ",
-        "isin_code": "DUM545A01024"
-      },
-      {
         "symbol": "EIDPARRY",
         "company_name": "E.I.D. Parry (India) Ltd.",
         "industry": "Fast Moving Consumer Goods",
@@ -2546,6 +2539,13 @@
         "industry": "Capital Goods",
         "series": "EQ",
         "isin_code": "INE545A01024"
+      },
+      {
+        "symbol": "HEGRAPHITE",
+        "company_name": "HEG Ltd.",
+        "industry": "Capital Goods",
+        "series": "BE",
+        "isin_code": "INE0Y9J01020"
       },
       {
         "symbol": "HFCL",
@@ -4818,7 +4818,7 @@
         "symbol": "SIGMAADV",
         "company_name": "SIGMA ADVANCED SYSTEMS LTD.",
         "industry": "Capital Goods",
-        "series": "BE",
+        "series": "EQ",
         "isin_code": "INE933B01012"
       },
       {
@@ -8851,13 +8851,6 @@
         "isin_code": "INE089A01031"
       },
       {
-        "symbol": "DUMMYHEG",
-        "company_name": "Dummy HEG Ltd.",
-        "industry": "Capital Goods",
-        "series": "EQ",
-        "isin_code": "DUM545A01024"
-      },
-      {
         "symbol": "EIDPARRY",
         "company_name": "E.I.D. Parry (India) Ltd.",
         "industry": "Fast Moving Consumer Goods",
@@ -9234,6 +9227,13 @@
         "industry": "Capital Goods",
         "series": "EQ",
         "isin_code": "INE545A01024"
+      },
+      {
+        "symbol": "HEGRAPHITE",
+        "company_name": "HEG Ltd.",
+        "industry": "Capital Goods",
+        "series": "BE",
+        "isin_code": "INE0Y9J01020"
       },
       {
         "symbol": "HFCL",
@@ -11330,7 +11330,7 @@
     "url_symbol": "NIFTY BANK",
     "nse_url": "https://www.nseindia.in/market-data/live-equity-market?symbol=NIFTY%20BANK",
     "csv_filename": "ind_niftybanklist.csv",
-    "official_size": 12,
+    "official_size": 14,
     "category": "Sectoral",
     "icon": "🏦",
     "stocks": [

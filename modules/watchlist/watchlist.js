@@ -334,7 +334,7 @@
                     { key: 'NIFTY_100', name: 'NIFTY 100', official_size: 100 },
                     { key: 'NIFTY_LARGEMIDCAP_250', name: 'NIFTY LARGEMIDCAP 250', official_size: 250 },
                     { key: 'NIFTY_500', name: 'NIFTY 500', official_size: 500 },
-                    { key: 'NIFTY_BANK', name: 'NIFTY BANK', official_size: 12 },
+                    { key: 'NIFTY_BANK', name: 'NIFTY BANK', official_size: 14 },
                     { key: 'NIFTY_FINANCIAL_SERVICES', name: 'NIFTY FINANCIAL SERVICES', official_size: 20 }
                 ];
             }

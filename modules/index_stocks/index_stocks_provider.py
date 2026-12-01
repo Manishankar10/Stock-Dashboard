@@ -131,7 +131,7 @@ INDEX_REGISTRY: Dict[str, Dict[str, Any]] = {
         "url_symbol": "NIFTY BANK",
         "nse_url": "https://www.nseindia.in/market-data/live-equity-market?symbol=NIFTY%20BANK",
         "csv_filename": "ind_niftybanklist.csv",
-        "official_size": 12,
+        "official_size": 14,
         "category": "Sectoral",
         "icon": "🏦",
         "description": "Premier liquid and large capitalized Indian banking stocks"
@@ -404,7 +404,7 @@ class IndexStocksProvider:
                 "icon": reg["icon"],
                 "description": reg["description"],
                 "last_synced": last_synced,
-                "is_rebalanced": total_stocks == reg["official_size"],
+                "is_rebalanced": reg["official_size"] > 0 and reg["official_size"] <= total_stocks <= reg["official_size"] + 10,
                 "last_changes": last_changes
             })
             
@@ -681,39 +681,47 @@ class IndexStocksProvider:
         """Fetches constituents using official NSE archives CSV feed with seed fallback."""
         csv_filename = reg.get("csv_filename")
         official_size = int(reg.get("official_size", 0))
-        url = f"https://archives.nseindia.com/content/indices/{csv_filename}"
+        candidate_urls = (
+            f"https://archives.nseindia.com/content/indices/{csv_filename}",
+            f"https://www.niftyindices.com/IndexConstituent/{csv_filename}",
+        )
 
         stocks = []
-        try:
-            r = requests.get(url, headers=NSE_HEADERS, timeout=10)
-            if r.status_code == 200 and r.text.strip():
-                reader = csv.reader(io.StringIO(r.text))
-                rows = [row for row in reader if row and any(row)]
-                seen = set()
-                
-                for row in rows[1:]:
-                    if len(row) >= 3:
-                        sym = str(row[2]).strip().upper()
-                        cname = str(row[0]).strip()
-                        industry = str(row[1]).strip() if len(row) > 1 else ""
-                        series = str(row[3]).strip() if len(row) > 3 else "EQ"
-                        isin = str(row[4]).strip() if len(row) > 4 else ""
-                        
-                        if sym and not sym.startswith("*") and not cname.startswith("*") and sym not in seen:
-                            seen.add(sym)
-                            stocks.append({
-                                "symbol": sym,
-                                "company_name": cname,
-                                "industry": industry,
-                                "series": series,
-                                "isin_code": isin
-                            })
-                            
-                logger.info(f"Fetched {len(stocks)} stocks from official NSE feed for {reg['name']}")
-            else:
-                logger.warning(f"Official feed returned {r.status_code} for {reg['name']}, falling back to seed.")
-        except Exception as e:
-            logger.warning(f"Network error fetching {reg['name']} from official feed: {e}")
+        for url in candidate_urls:
+            try:
+                hdrs = NSE_HEADERS if "nseindia.com" in url else {"User-Agent": NSE_HEADERS.get("User-Agent", "Mozilla/5.0")}
+                r = requests.get(url, headers=hdrs, timeout=8)
+                if r.status_code == 200 and r.text.strip():
+                    reader = csv.reader(io.StringIO(r.content.decode("utf-8-sig", errors="replace")))
+                    rows = [row for row in reader if row and any(row)]
+                    seen = set()
+
+                    for row in rows[1:]:
+                        if len(row) >= 3:
+                            sym = str(row[2]).strip().upper()
+                            cname = str(row[0]).strip()
+                            industry = str(row[1]).strip() if len(row) > 1 else ""
+                            series = str(row[3]).strip() if len(row) > 3 else "EQ"
+                            isin = str(row[4]).strip() if len(row) > 4 else ""
+
+                            if sym and not sym.startswith("*") and not cname.startswith("*") and sym not in seen:
+                                seen.add(sym)
+                                stocks.append({
+                                    "symbol": sym,
+                                    "company_name": cname,
+                                    "industry": industry,
+                                    "series": series,
+                                    "isin_code": isin
+                                })
+
+                    if stocks:
+                        logger.info(f"Fetched {len(stocks)} stocks from official NSE feed ({url.split('/')[2]}) for {reg['name']}")
+                        break
+                    logger.warning(f"Official feed ({url}) returned empty rows for {reg['name']}.")
+                else:
+                    logger.warning(f"Official feed ({url}) returned {r.status_code} for {reg['name']}.")
+            except Exception as e:
+                logger.warning(f"Network error fetching {reg['name']} from {url}: {e}")
 
         # Fallback to local seed if live fetch failed
         if not stocks:
@@ -725,11 +733,16 @@ class IndexStocksProvider:
             except Exception as e:
                 return [], f"Failed to fetch or load seed data: {e}"
 
-        # Rebalance with official size if requested
+        # Official NSE constituent CSVs can temporarily hold +1..+4 demerger spinoff/dummy entries
+        # sorted alphabetically mid-file; blindly slicing stocks[:official_size] drops tail members (e.g. ECLERX, ZAGGLE).
         if enforce_official_size and official_size > 0:
-            if len(stocks) > official_size:
+            if len(stocks) > official_size + 10:
                 logger.info(f"Rebalancing {reg['name']} from {len(stocks)} down to official size {official_size}")
                 stocks = stocks[:official_size]
+            elif len(stocks) > official_size:
+                logger.info(
+                    f"{reg['name']} has {len(stocks)} official constituents (target {official_size}; retaining temporary demerger/spinoff additions)"
+                )
 
         return stocks, None
 

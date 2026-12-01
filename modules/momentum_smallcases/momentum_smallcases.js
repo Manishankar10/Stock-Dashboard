@@ -21,6 +21,25 @@
     let currentStrategy = null;
     let selectedRunIndex = null;
     let indicesCatalogCache = [];
+    let capitalLogsSectionState = {
+        strategyId: null,
+        expanded: false,
+        loading: false,
+        loaded: false,
+        logs: [],
+        error: null,
+    };
+
+    function resetCapitalLogsState(strategyId = null) {
+        capitalLogsSectionState = {
+            strategyId: strategyId,
+            expanded: false,
+            loading: false,
+            loaded: false,
+            logs: [],
+            error: null,
+        };
+    }
 
     let momentumIndicesCache = [];
     let momentumSummaryCache = {};
@@ -1057,6 +1076,7 @@
     // 3. STRATEGY DETAILS & EXECUTION TIMELINE VIEW
     // =========================================================================
     async function openStrategyDetailView(strategyId, optRunIndex = null, preloadedStrategy = null) {
+        resetCapitalLogsState(strategyId);
         switchMomentumSubView('strategy-detail');
 
         const container = document.getElementById('sd-selected-run-container');
@@ -1470,7 +1490,6 @@
         const rankedStocks = run.ranked_stocks || [];
         const portfolio = run.portfolio_snapshot || {};
         const holdings = portfolio.holdings || currentStrategy.holdings || [];
-        const capitalLogs = currentStrategy.capital_logs || [];
 
         // Header info of selected run
         const isInit = run.run_type === 'INIT';
@@ -1980,14 +1999,24 @@
             }
         }
 
+        if (!capitalLogsSectionState || capitalLogsSectionState.strategyId !== currentStrategy.id) {
+            resetCapitalLogsState(currentStrategy.id);
+        }
+        const isLogsExpanded = Boolean(capitalLogsSectionState.expanded);
+
         html += `
-            <!-- Capital & Wallet Audit Logs -->
-            <div class="msc-card-section" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 18px;">
-                <div class="msc-section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                    <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
-                        <span>📜</span> <span>Capital &amp; Wallet Activity Logs</span>
+            <!-- Capital & Wallet Audit Logs (Collapsed on default; API fetched on expand) -->
+            <div class="msc-card-section" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 18px;">
+                <div class="msc-section-header msc-capital-logs-header" onclick="toggleCapitalLogsAccordion()" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: ${isLogsExpanded ? '12px' : '0'}; flex-wrap: wrap; gap: 8px; cursor: pointer; user-select: none;">
+                    <h4 style="margin: 0; font-size: 14.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span id="sd-capital-logs-chevron" style="font-size: 11px; color: var(--text-secondary); display: inline-block; width: 12px; transition: transform 0.15s ease;">${isLogsExpanded ? '▼' : '▶'}</span>
+                        <span>📜</span>
+                        <span>Capital &amp; Wallet Activity Logs</span>
+                        <span id="sd-capital-logs-status-badge" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); background: var(--bg-subtle); border: 1px solid var(--border-color); padding: 1px 8px; border-radius: 10px;">
+                            ${escapeHtml(getCapitalLogsBadgeText())}
+                        </span>
                     </h4>
-                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;" onclick="event.stopPropagation();">
                         <button type="button" class="btn-sm btn-secondary msc-header-btn" onclick="openTaxLogsModal()" style="padding: 5px 12px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; font-weight: 600; cursor: pointer; border: 1px solid rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.1); color: #f59e0b;" title="View FY P&L tax logs, carried-forward losses, and tax slabs">
                             <span>🧾</span> <span>Tax Logs &amp; Slabs</span>
                         </button>
@@ -1996,25 +2025,51 @@
                         </button>
                     </div>
                 </div>
-                <div class="msc-table-responsive" style="overflow-x: auto; max-height: 240px;">
-                    <table class="msc-indices-table" style="font-size: 12px;">
-                        <thead>
-                            <tr style="position: sticky; top: 0; z-index: 2; background: var(--bg-subtle);">
-                                <th style="min-width: 130px;">DATE / TIME</th>
-                                <th style="min-width: 140px;">EVENT TYPE</th>
-                                <th style="text-align: right; min-width: 100px;">AMOUNT / STEP-UP</th>
-                                <th style="text-align: right; min-width: 90px;">FEES (0.10%)</th>
-                                <th style="text-align: right; min-width: 100px;">WALLET AFTER</th>
-                                <th style="min-width: 250px;">NOTES</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+                <div id="sd-capital-logs-body" style="display: ${isLogsExpanded ? 'block' : 'none'};">
+                    ${isLogsExpanded ? renderCapitalLogsBodyHtml(capitalLogsSectionState) : ''}
+                </div>
+            </div>
         `;
 
-        if (!capitalLogs || capitalLogs.length === 0) {
-            html += `<tr><td colspan="6" style="text-align: center; padding: 20px; color: var(--text-secondary);">No capital logs recorded.</td></tr>`;
+        container.innerHTML = html;
+    }
+
+    function getCapitalLogsBadgeText() {
+        if (!capitalLogsSectionState || capitalLogsSectionState.strategyId !== currentStrategy?.id) {
+            return 'Collapsed · Click to load';
+        }
+        if (capitalLogsSectionState.loading) return 'Loading...';
+        if (capitalLogsSectionState.error) return 'Failed to load';
+        if (capitalLogsSectionState.loaded) {
+            const cnt = (capitalLogsSectionState.logs || []).length;
+            return `${cnt} ${cnt === 1 ? 'log' : 'logs'}`;
+        }
+        return 'Collapsed · Click to load';
+    }
+
+    function renderCapitalLogsBodyHtml(state) {
+        if (state.loading) {
+            return `
+                <div style="text-align: center; padding: 22px; color: var(--text-secondary); font-size: 12.5px;">
+                    <span class="spinning" style="display: inline-block; margin-right: 6px;">⏳</span>
+                    Loading Capital &amp; Wallet Activity Logs...
+                </div>
+            `;
+        }
+        if (state.error) {
+            return `
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 6px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; font-size: 12px;">
+                    <span>Failed to load capital logs: ${escapeHtml(state.error)}</span>
+                    <button type="button" class="btn-secondary" onclick="event.stopPropagation(); retryLoadCapitalLogs()" style="font-size: 11.5px; padding: 4px 10px;">Retry</button>
+                </div>
+            `;
+        }
+        const capitalLogs = Array.isArray(state.logs) ? state.logs : [];
+        let rowsHtml = '';
+        if (capitalLogs.length === 0) {
+            rowsHtml = `<tr><td colspan="6" style="text-align: center; padding: 20px; color: var(--text-secondary);">No capital logs recorded.</td></tr>`;
         } else {
-            capitalLogs.slice().reverse().forEach(log => {
+            rowsHtml = capitalLogs.slice().reverse().map(log => {
                 const logType = String(log.type || 'LOG');
                 let badgeBg = 'var(--bg-subtle)';
                 let badgeBorder = 'var(--border-color)';
@@ -2044,7 +2099,7 @@
                 const logAmtDisplay = rawLogAmt < 0 ? `-₹${formatCurrency(Math.abs(rawLogAmt))}` : `₹${formatCurrency(rawLogAmt)}`;
                 const logAmtColor = rawLogAmt < 0 ? '#ef4444' : 'var(--text-primary)';
                 const logDateStr = log.withdrawal_date ? `${formatDateDisplay(log.withdrawal_date)} · ` : '';
-                html += `
+                return `
                     <tr>
                         <td style="font-size: 11.5px; color: var(--text-secondary);">${logDateStr}${formatDateTimeDisplay(log.timestamp)}</td>
                         <td>
@@ -2058,17 +2113,101 @@
                         <td style="font-size: 12px; color: var(--text-secondary);">${escapeHtml(log.notes || '—')}</td>
                     </tr>
                 `;
-            });
+            }).join('');
         }
 
-        html += `
-                        </tbody>
-                    </table>
-                </div>
+        return `
+            <div class="msc-table-responsive" style="overflow-x: auto; max-height: 240px;">
+                <table class="msc-indices-table" style="font-size: 12px;">
+                    <thead>
+                        <tr style="position: sticky; top: 0; z-index: 2; background: var(--bg-subtle);">
+                            <th style="min-width: 130px;">DATE / TIME</th>
+                            <th style="min-width: 140px;">EVENT TYPE</th>
+                            <th style="text-align: right; min-width: 100px;">AMOUNT / STEP-UP</th>
+                            <th style="text-align: right; min-width: 90px;">FEES (0.10%)</th>
+                            <th style="text-align: right; min-width: 100px;">WALLET AFTER</th>
+                            <th style="min-width: 250px;">NOTES</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                </table>
             </div>
         `;
+    }
 
-        container.innerHTML = html;
+    function refreshCapitalLogsContainerDom() {
+        const bodyEl = document.getElementById('sd-capital-logs-body');
+        const chevronEl = document.getElementById('sd-capital-logs-chevron');
+        const badgeEl = document.getElementById('sd-capital-logs-status-badge');
+        const headerEl = document.querySelector('.msc-capital-logs-header');
+        const expanded = Boolean(capitalLogsSectionState.expanded);
+
+        if (chevronEl) chevronEl.innerText = expanded ? '▼' : '▶';
+        if (headerEl) headerEl.style.marginBottom = expanded ? '12px' : '0';
+        if (badgeEl) badgeEl.innerText = getCapitalLogsBadgeText();
+        if (bodyEl) {
+            bodyEl.style.display = expanded ? 'block' : 'none';
+            if (expanded) {
+                bodyEl.innerHTML = renderCapitalLogsBodyHtml(capitalLogsSectionState);
+            }
+        }
+    }
+
+    async function loadStrategyCapitalLogs(forceReload = false) {
+        if (!currentStrategy || !currentStrategy.id) return;
+        const stratId = currentStrategy.id;
+        if (capitalLogsSectionState.loading) return;
+        if (capitalLogsSectionState.loaded && !forceReload && capitalLogsSectionState.strategyId === stratId) {
+            refreshCapitalLogsContainerDom();
+            return;
+        }
+
+        capitalLogsSectionState.strategyId = stratId;
+        capitalLogsSectionState.loading = true;
+        capitalLogsSectionState.error = null;
+        refreshCapitalLogsContainerDom();
+
+        try {
+            const data = await safeFetchJson(`/api/momentum-smallcases/strategies/${encodeURIComponent(stratId)}/capital-logs`);
+            if (!data || !data.success) {
+                throw new Error((data && data.error) || 'Failed to load capital logs');
+            }
+            if (capitalLogsSectionState.strategyId !== stratId) return;
+            const logs = Array.isArray(data.capital_logs) ? data.capital_logs : [];
+            capitalLogsSectionState.logs = logs;
+            capitalLogsSectionState.loaded = true;
+            if (currentStrategy && currentStrategy.id === stratId) {
+                currentStrategy.capital_logs = logs;
+            }
+        } catch (err) {
+            if (capitalLogsSectionState.strategyId !== stratId) return;
+            capitalLogsSectionState.error = err.message || 'Network error';
+        } finally {
+            if (capitalLogsSectionState.strategyId === stratId) {
+                capitalLogsSectionState.loading = false;
+                refreshCapitalLogsContainerDom();
+            }
+        }
+    }
+
+    function toggleCapitalLogsAccordion() {
+        if (!currentStrategy || !currentStrategy.id) return;
+        if (capitalLogsSectionState.strategyId !== currentStrategy.id) {
+            resetCapitalLogsState(currentStrategy.id);
+        }
+        capitalLogsSectionState.expanded = !capitalLogsSectionState.expanded;
+        refreshCapitalLogsContainerDom();
+        if (capitalLogsSectionState.expanded && !capitalLogsSectionState.loaded && !capitalLogsSectionState.loading) {
+            loadStrategyCapitalLogs(false);
+        }
+    }
+
+    function retryLoadCapitalLogs() {
+        if (!currentStrategy || !currentStrategy.id) return;
+        capitalLogsSectionState.expanded = true;
+        loadStrategyCapitalLogs(true);
     }
 
     function colorForNum(val) {
@@ -8873,6 +9012,8 @@
     window.handleConsolidatedSearch = handleConsolidatedSearch;
 
     // Activity Log Transactions
+    window.toggleCapitalLogsAccordion = toggleCapitalLogsAccordion;
+    window.retryLoadCapitalLogs = retryLoadCapitalLogs;
     window.openLogTransactionsModal = openLogTransactionsModal;
     window.closeLogTransactionsModal = closeLogTransactionsModal;
     window.changeLogTransactionsScope = changeLogTransactionsScope;
