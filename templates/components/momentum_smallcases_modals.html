@@ -1011,7 +1011,7 @@
 
             <!-- 1. Compared Index Universes Deck -->
             <div class="msc-comp-indices-section" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 18px; margin-bottom: 16px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <div class="msc-comp-deck-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
                     <div>
                         <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
                             <span>📑</span> <span>Compared Index Configurations</span>
@@ -1021,9 +1021,22 @@
                             First index values serve as default for newly added indices. You can customize each index individually.
                         </div>
                     </div>
-                    <button type="button" class="btn-secondary" onclick="addComparisonIndexRow()" style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 5px 12px; font-weight: 600; color: #10b981; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.08);">
-                        <span>➕</span> <span>Add Index to Compare</span>
-                    </button>
+                    <div class="msc-comp-deck-actions">
+                        <div class="msc-comp-saved-toolbar">
+                            <select id="mscCompSavedSelect" class="msc-modal-input msc-comp-saved-select" onchange="handleSavedComparisonSelectChange()" title="Select a saved comparison result to load or delete">
+                                <option value="">📂 Saved Results (0)</option>
+                            </select>
+                            <button type="button" id="mscCompLoadSavedBtn" class="btn-secondary msc-comp-load-saved-btn" onclick="loadSelectedSavedComparisonResult()" disabled title="Load selected saved comparison result into chart & table">
+                                <span>📥</span> <span>Load</span>
+                            </button>
+                            <button type="button" id="mscCompDeleteSavedBtn" class="btn-secondary msc-comp-delete-saved-btn" onclick="deleteSelectedSavedComparisonResult()" disabled title="Delete selected saved comparison result">
+                                <span>🗑️</span>
+                            </button>
+                        </div>
+                        <button type="button" class="btn-secondary msc-comp-add-btn" onclick="addComparisonIndexRow()">
+                            <span>➕</span> <span>Add Index to Compare</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Dynamic Index Cards List -->
@@ -1052,37 +1065,37 @@
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
                             Start Date <span style="color: #ef4444;">*</span>
                         </label>
-                        <input type="date" id="mscCompStartDate" class="msc-modal-input" value="2024-01-01" min="2013-01-01" max="2099-12-31" required onchange="handleComparisonStartDateChange(this)" oninput="handleComparisonStartDateChange(this)" style="font-size: 12px; padding: 6px 10px;">
+                        <input type="date" id="mscCompStartDate" class="msc-modal-input" value="2024-01-01" min="2013-01-01" max="2099-12-31" required onchange="handleComparisonStartDateChange(this); onComparisonConfigInputChanged();" oninput="handleComparisonStartDateChange(this); onComparisonConfigInputChanged();" style="font-size: 12px; padding: 6px 10px;">
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
                             Investment Amount (₹) <span style="color: #ef4444;">*</span>
                         </label>
-                        <input type="number" id="mscCompAmount" class="msc-modal-input" value="100000" min="1000" step="10000" required style="font-size: 12px; padding: 6px 10px;">
+                        <input type="number" id="mscCompAmount" class="msc-modal-input" value="100000" min="1000" step="10000" required oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 6px 10px;">
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
                             Step-up Amount (₹)
                         </label>
-                        <input type="number" id="mscCompStepupAmount" class="msc-modal-input" placeholder="0 (Optional)" min="0" step="1000" value="" style="font-size: 12px; padding: 6px 10px;">
+                        <input type="number" id="mscCompStepupAmount" class="msc-modal-input" placeholder="0 (Optional)" min="0" step="1000" value="" oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 6px 10px;">
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;" title="Transaction fee % applied on every BUY and SELL order">
                             Fees (%)
                         </label>
-                        <input type="number" id="mscCompFeePct" class="msc-modal-input" value="0.10" min="0" max="100" step="0.01" placeholder="0.10" style="font-size: 12px; padding: 6px 10px;">
+                        <input type="number" id="mscCompFeePct" class="msc-modal-input" value="0.10" min="0" max="100" step="0.01" placeholder="0.10" oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 6px 10px;">
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">
                             Cutoff / End Date
                         </label>
-                        <input type="date" id="mscCompCutoffDate" class="msc-modal-input" style="font-size: 12px; padding: 6px 10px;">
+                        <input type="date" id="mscCompCutoffDate" class="msc-modal-input" oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 6px 10px;">
                     </div>
                     <div class="msc-form-group" style="margin-bottom: 0;">
                         <label class="msc-form-label" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap;" title="Apply historical Listed Equity (STT Paid) April FY STCG/LTCG tax">
                             Equity Tax
                         </label>
-                        <select id="mscCompApplyTax" class="msc-modal-input" style="font-size: 12px; padding: 6px 10px; cursor: pointer;">
+                        <select id="mscCompApplyTax" class="msc-modal-input" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 6px 10px; cursor: pointer;">
                             <option value="yes" selected>Apply (April FY Tax)</option>
                             <option value="no">Skip (Pre-Tax)</option>
                         </select>

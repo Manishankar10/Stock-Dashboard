@@ -6639,6 +6639,8 @@
     // =========================================================================
     // MULTI-INDEX MOMENTUM COMPARISON ENGINE (SAME GRAPH, DB DATA ONLY)
     // =========================================================================
+    const DEFAULT_COMP_FORMULA = '(50% * 1M price return + 30% * 2M price return + 10% * 5M price return + 10% * 9M price return ) / (1M Price Volatility + 3M Price Volatility)';
+
     const comparisonState = {
         indicesCatalog: [],
         indexRows: [],
@@ -6648,6 +6650,10 @@
         isRunning: false,
         isMinimized: false,
         cachedIndices: {},
+        savedResults: [],
+        selectedSavedId: '',
+        isSavingRowId: null,
+        hasLoadedSavedOrRun: false,
         lastCacheDate: (function() {
             try { return localStorage.getItem('msc_comp_cache_date'); } catch(e) { return null; }
         })()
@@ -6706,6 +6712,217 @@
         });
     }
 
+    function getCurrentComparisonCommonParams() {
+        const startInput = document.getElementById('mscCompStartDate');
+        const amountInput = document.getElementById('mscCompAmount');
+        const stepupInput = document.getElementById('mscCompStepupAmount');
+        const feeInput = document.getElementById('mscCompFeePct');
+        const cutoffInput = document.getElementById('mscCompCutoffDate');
+        const applyTaxInput = document.getElementById('mscCompApplyTax');
+
+        let startDate = (startInput?.value || '2024-01-01').trim().slice(0, 10) || '2024-01-01';
+        const parts = startDate.split('-');
+        if (parts.length === 3 && parseInt(parts[0], 10) < 2013) {
+            startDate = '2013-01-01';
+        }
+        const rawAmt = parseFloat(amountInput?.value);
+        const amount = (Number.isFinite(rawAmt) && rawAmt > 0) ? Math.round(rawAmt * 100) / 100 : 100000;
+        const rawStep = (stepupInput?.value || '').trim();
+        const parsedStep = rawStep === '' ? 0.0 : parseFloat(rawStep);
+        const stepup = (Number.isFinite(parsedStep) && parsedStep >= 0) ? Math.round(parsedStep * 100) / 100 : 0.0;
+        const rawFee = (feeInput?.value || '').trim();
+        const parsedFee = rawFee === '' ? 0.0 : parseFloat(rawFee);
+        const feePct = (Number.isFinite(parsedFee) && parsedFee >= 0 && parsedFee <= 100) ? Math.round(parsedFee * 10000) / 10000 : 0.1;
+        const cutoffDate = (cutoffInput?.value || '').trim().slice(0, 10) || getTodayISTStr();
+        const applyTax = applyTaxInput ? (applyTaxInput.value === 'yes') : true;
+
+        return {
+            start_date: startDate,
+            cutoff_date: cutoffDate,
+            amount_to_invest: amount,
+            stepup_amount: stepup,
+            fee_pct: feePct,
+            apply_tax: applyTax,
+        };
+    }
+
+    function applyComparisonCommonParamsToDOM(common) {
+        if (!common || typeof common !== 'object') return;
+        const startInput = document.getElementById('mscCompStartDate');
+        const amountInput = document.getElementById('mscCompAmount');
+        const stepupInput = document.getElementById('mscCompStepupAmount');
+        const feeInput = document.getElementById('mscCompFeePct');
+        const cutoffInput = document.getElementById('mscCompCutoffDate');
+        const applyTaxInput = document.getElementById('mscCompApplyTax');
+
+        if (startInput && common.start_date) startInput.value = String(common.start_date).slice(0, 10);
+        if (amountInput && common.amount_to_invest != null) amountInput.value = Number(common.amount_to_invest);
+        if (stepupInput) {
+            const st = Number(common.stepup_amount || 0);
+            stepupInput.value = st > 0 ? st : '';
+        }
+        if (feeInput && common.fee_pct != null) {
+            feeInput.value = formatFeePctLabel(common.fee_pct);
+        }
+        if (cutoffInput && common.cutoff_date) cutoffInput.value = String(common.cutoff_date).slice(0, 10);
+        if (applyTaxInput && common.apply_tax != null) {
+            applyTaxInput.value = common.apply_tax ? 'yes' : 'no';
+        }
+    }
+
+    function buildComparisonParamKey(common, row) {
+        const startD = String((common && common.start_date) || '2024-01-01').trim().slice(0, 10) || '2024-01-01';
+        const cutoffD = String((common && common.cutoff_date) || '').trim().slice(0, 10) || getTodayISTStr();
+        const amtNum = Number((common && common.amount_to_invest) || 100000);
+        const stepNum = Number((common && common.stepup_amount) || 0);
+        const feeNum = Number((common && common.fee_pct != null) ? common.fee_pct : 0.1);
+        const applyTax = Boolean(common && common.apply_tax);
+
+        const idxId = String((row && row.index_id) || '').trim().toUpperCase();
+        const stocks = Math.max(1, parseInt((row && row.no_of_stocks) || 12, 10) || 12);
+        const exitReg = Math.max(1, parseInt((row && row.exit_regime_ranking) || 22, 10) || 22);
+        const rebalDay = Math.max(1, Math.min(28, parseInt((row && row.rebalance_day) || 21, 10) || 21));
+        const trimYes = Boolean(row && (row.trim_existing === true || String(row.trim_existing).toLowerCase() === 'yes' || row.trim_existing === 'true' || row.trim_existing === '1' || row.trim_existing === 1));
+        const daysPerMo = Math.max(1, parseInt((row && row.trading_days_per_month) || 21, 10) || 21);
+        const rawFormula = String((row && row.formula) || DEFAULT_COMP_FORMULA).trim() || DEFAULT_COMP_FORMULA;
+        const formulaTok = (rawFormula === DEFAULT_COMP_FORMULA.trim()) ? 'DEFAULT' : rawFormula;
+
+        return [
+            startD,
+            cutoffD,
+            (Number.isFinite(amtNum) && amtNum > 0 ? amtNum : 100000).toFixed(2),
+            (Number.isFinite(stepNum) && stepNum >= 0 ? stepNum : 0).toFixed(2),
+            (Number.isFinite(feeNum) && feeNum >= 0 ? feeNum : 0.1).toFixed(4),
+            applyTax ? 'tax_on' : 'tax_off',
+            idxId,
+            String(stocks),
+            String(exitReg),
+            String(rebalDay),
+            trimYes ? 'yes' : 'no',
+            String(daysPerMo),
+            formulaTok
+        ].join('|');
+    }
+
+    function formatSavedComparisonOptionText(saved, allSaved) {
+        const base = String(saved?.name || saved?.index_id || 'Saved Result');
+        const dupCount = (allSaved || []).filter(x => x && x.name === base).length;
+        if (dupCount <= 1) return base;
+        const c = saved.common || {};
+        const cfg = saved.config || {};
+        const amtLabel = c.amount_to_invest != null ? `₹${formatCurrency(c.amount_to_invest)}` : '';
+        const feeLabel = c.fee_pct != null ? `${formatFeePctLabel(c.fee_pct)}%` : '';
+        const taxLabel = c.apply_tax ? 'Tax' : 'PreTax';
+        const cutParts = String(c.cutoff_date || '').split('-');
+        const cutLabel = cutParts.length === 3 ? `to ${cutParts[1]}/${cutParts[0].slice(-2)}` : '';
+        const rebLabel = cfg.rebalance_day ? `R${cfg.rebalance_day}` : '';
+        const trimLabel = cfg.trim_existing ? 'Trim' : '';
+        const extra = [amtLabel, feeLabel, taxLabel, rebLabel, trimLabel, cutLabel].filter(Boolean).join(' · ');
+        return extra ? `${base} [${extra}]` : base;
+    }
+
+    function renderSavedComparisonDropdown() {
+        const sel = document.getElementById('mscCompSavedSelect');
+        const loadBtn = document.getElementById('mscCompLoadSavedBtn');
+        const delBtn = document.getElementById('mscCompDeleteSavedBtn');
+        const list = Array.isArray(comparisonState.savedResults) ? comparisonState.savedResults : [];
+
+        if (sel) {
+            const prevSelected = comparisonState.selectedSavedId || sel.value || '';
+            let optsHtml = `<option value="">📂 Saved Results (${list.length})</option>`;
+            list.forEach(item => {
+                if (!item || !item.id) return;
+                const label = formatSavedComparisonOptionText(item, list);
+                const c = item.common || {};
+                const prev = item.summary_preview || {};
+                const titleInfo = `${item.name} | Inv: ₹${formatCurrency(c.amount_to_invest || 0)} | Cutoff: ${formatDateDisplay(c.cutoff_date || '')} | Fee: ${formatFeePctLabel(c.fee_pct != null ? c.fee_pct : 0.1)}% | ${c.apply_tax ? 'Equity Tax' : 'Pre-Tax'} | CAGR: ${Number(prev.cagr || 0).toFixed(2)}%`;
+                optsHtml += `<option value="${escapeHtml(item.id)}" title="${escapeHtml(titleInfo)}">${escapeHtml(label)}</option>`;
+            });
+            sel.innerHTML = optsHtml;
+            const stillExists = list.some(x => x && x.id === prevSelected);
+            sel.value = stillExists ? prevSelected : '';
+            comparisonState.selectedSavedId = sel.value;
+        }
+
+        const hasSelection = Boolean(sel && sel.value);
+        if (loadBtn) loadBtn.disabled = !hasSelection;
+        if (delBtn) delBtn.disabled = !hasSelection;
+    }
+
+    function handleSavedComparisonSelectChange() {
+        const sel = document.getElementById('mscCompSavedSelect');
+        comparisonState.selectedSavedId = sel ? sel.value : '';
+        const loadBtn = document.getElementById('mscCompLoadSavedBtn');
+        const delBtn = document.getElementById('mscCompDeleteSavedBtn');
+        const hasSelection = Boolean(comparisonState.selectedSavedId);
+        if (loadBtn) loadBtn.disabled = !hasSelection;
+        if (delBtn) delBtn.disabled = !hasSelection;
+    }
+
+    async function loadSavedComparisonResultsList() {
+        try {
+            const data = await safeFetchJson('/api/momentum-smallcases/compare-indices/saved');
+            if (data && data.success && Array.isArray(data.saved)) {
+                comparisonState.savedResults = data.saved;
+            }
+        } catch (e) {
+            console.warn('Error fetching saved comparison results:', e);
+        }
+        renderSavedComparisonDropdown();
+        refreshComparisonSaveButtonsState();
+    }
+
+    function refreshComparisonSaveButtonsState() {
+        const btns = document.querySelectorAll('.msc-comp-save-btn');
+        if (!btns || btns.length === 0) return;
+        const commonObj = getCurrentComparisonCommonParams();
+        const savedByKey = new Map();
+        (comparisonState.savedResults || []).forEach(s => {
+            if (s && s.param_key) savedByKey.set(s.param_key, s);
+        });
+
+        btns.forEach(btn => {
+            const rowId = btn.getAttribute('data-row-id');
+            const row = (comparisonState.indexRows || []).find(r => r.id === rowId);
+            if (!row) {
+                btn.disabled = true;
+                btn.classList.remove('is-saved');
+                btn.innerHTML = '💾 Save';
+                return;
+            }
+            if (comparisonState.isSavingRowId === rowId) {
+                btn.disabled = true;
+                btn.innerHTML = '⏳ Saving...';
+                return;
+            }
+            const key = buildComparisonParamKey(commonObj, row);
+            const hasLoadedData = Boolean(comparisonState.cachedIndices && comparisonState.cachedIndices[key]);
+            const existingSaved = savedByKey.get(key);
+
+            if (!hasLoadedData) {
+                btn.disabled = true;
+                btn.classList.remove('is-saved');
+                btn.innerHTML = '💾 Save';
+                btn.title = 'Run Comparison first to load data before saving';
+            } else if (existingSaved) {
+                btn.disabled = true;
+                btn.classList.add('is-saved');
+                btn.innerHTML = '✅ Saved';
+                btn.title = `Saved in DB as "${existingSaved.name}"`;
+            } else {
+                btn.disabled = false;
+                btn.classList.remove('is-saved');
+                btn.innerHTML = '💾 Save';
+                btn.title = 'Save this index comparison result for instant reuse';
+            }
+        });
+    }
+
+    function onComparisonConfigInputChanged() {
+        syncComparisonRowsFromDOM();
+        refreshComparisonSaveButtonsState();
+    }
+
     async function loadComparisonIndicesCatalog() {
         if (comparisonState.indicesCatalog && comparisonState.indicesCatalog.length > 0) {
             return comparisonState.indicesCatalog;
@@ -6738,7 +6955,7 @@
         modal.style.display = 'flex';
 
         // Check fresh day rollover: Clear cache once per day when date changes
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getTodayISTStr();
         if (comparisonState.lastCacheDate !== todayStr) {
             console.log(`[Multi-Index Comparison] Fresh day detected (${todayStr} vs previous ${comparisonState.lastCacheDate}). Clearing cache once for today.`);
             comparisonState.cachedIndices = {};
@@ -6758,18 +6975,20 @@
         if (startInput) {
             if (!startInput.value) startInput.value = '2024-01-01';
             startInput.min = '2013-01-01';
-            startInput.max = new Date().toISOString().slice(0, 10);
+            startInput.max = todayStr;
         }
         if (amountInput && !amountInput.value) amountInput.value = '100000';
         if (stepupInput) stepupInput.value = '';
         if (feeInput && feeInput.value === '') feeInput.value = '0.10';
-        if (cutoffInput) {
-            const now = new Date();
-            cutoffInput.value = now.toISOString().split('T')[0];
+        if (cutoffInput && !cutoffInput.value) {
+            cutoffInput.value = todayStr;
         }
 
-        // Fetch catalog
-        await loadComparisonIndicesCatalog();
+        // Fetch catalog & saved comparison results list in parallel
+        await Promise.all([
+            loadComparisonIndicesCatalog(),
+            loadSavedComparisonResultsList(),
+        ]);
 
         // Initialize default 2 rows if empty
         if (!comparisonState.indexRows || comparisonState.indexRows.length === 0) {
@@ -6806,6 +7025,7 @@
         }
 
         renderComparisonIndexRows();
+        refreshComparisonSaveButtonsState();
 
         // If results already exist and user was minimized or re-opened, render chart/summary
         if (comparisonState.simulationResults) {
@@ -6945,6 +7165,11 @@
                 </option>
             `).join('');
 
+            const inCatalog = cat.some(c => c.id === row.index_id);
+            const fallbackSavedOption = (!inCatalog && row.index_id)
+                ? `<option value="${escapeHtml(row.index_id)}" data-name="${escapeHtml(row.index_name || row.index_id)}" data-type="${escapeHtml(row.index_type || 'nifty')}" selected>${escapeHtml(row.index_name || row.index_id)} (Saved)</option>`
+                : '';
+
             return `
                 <div class="msc-comp-row-card" data-row-id="${escapeHtml(row.id)}" style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-left: 4px solid ${color}; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
@@ -6954,7 +7179,10 @@
                             ${isFirst ? '<span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; font-size: 10px; padding: 1px 6px; border-radius: 3px;">Primary / Default Template</span>' : ''}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px;">
-                            <button type="button" class="btn-secondary" onclick="removeComparisonIndexRow('${escapeHtml(row.id)}')" ${comparisonState.indexRows.length <= 1 ? 'disabled style="opacity: 0.4; cursor: not-allowed;"' : ''} style="font-size: 11px; padding: 3px 8px; color: #ef4444; border-color: rgba(239, 68, 68, 0.3);" title="Remove this index from comparison">
+                            <button type="button" class="btn-secondary msc-comp-save-btn" data-row-id="${escapeHtml(row.id)}" onclick="saveComparisonIndexRow('${escapeHtml(row.id)}')" disabled title="Run Comparison first to load data before saving">
+                                💾 Save
+                            </button>
+                            <button type="button" class="btn-secondary" onclick="removeComparisonIndexRow('${escapeHtml(row.id)}')" ${comparisonState.indexRows.length <= 1 ? 'disabled style="opacity: 0.4; cursor: not-allowed;"' : ''} style="height: 26px; font-size: 11px; padding: 0 9px; border-radius: 6px; color: #ef4444; border-color: rgba(239, 68, 68, 0.35); display: inline-flex; align-items: center; gap: 4px;" title="Remove this index from comparison">
                                 🗑️ Remove
                             </button>
                         </div>
@@ -6968,6 +7196,7 @@
                                 Index Universe <span style="color: #ef4444;">*</span>
                             </label>
                             <select class="msc-modal-input msc-comp-universe-select" data-row-id="${escapeHtml(row.id)}" onchange="updateComparisonRowUniverse('${escapeHtml(row.id)}', this)" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
+                                ${fallbackSavedOption}
                                 ${manualOptions ? `<optgroup label="Manual Momentum Indices">${manualOptions}</optgroup>` : ''}
                                 ${benchmarkOptions ? `<optgroup label="Official Benchmark Indices">${benchmarkOptions}</optgroup>` : ''}
                             </select>
@@ -6978,7 +7207,7 @@
                             <label style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">
                                 Top Picks
                             </label>
-                            <input type="number" class="msc-modal-input msc-comp-stocks-input" data-row-id="${escapeHtml(row.id)}" value="${row.no_of_stocks || 12}" min="3" max="50" style="font-size: 12px; padding: 5px 8px;">
+                            <input type="number" class="msc-modal-input msc-comp-stocks-input" data-row-id="${escapeHtml(row.id)}" value="${row.no_of_stocks || 12}" min="3" max="50" oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 5px 8px;">
                         </div>
 
                         <!-- 3. Exit Regime Ranking -->
@@ -6986,7 +7215,7 @@
                             <label style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">
                                 Exit Regime
                             </label>
-                            <input type="number" class="msc-modal-input msc-comp-exit-input" data-row-id="${escapeHtml(row.id)}" value="${row.exit_regime_ranking || 22}" min="3" max="100" style="font-size: 12px; padding: 5px 8px;">
+                            <input type="number" class="msc-modal-input msc-comp-exit-input" data-row-id="${escapeHtml(row.id)}" value="${row.exit_regime_ranking || 22}" min="3" max="100" oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 5px 8px;">
                         </div>
 
                         <!-- 4. Rebalance Day -->
@@ -6994,7 +7223,7 @@
                             <label style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">
                                 Rebalance Day
                             </label>
-                            <input type="number" class="msc-modal-input msc-comp-rebal-input" data-row-id="${escapeHtml(row.id)}" value="${row.rebalance_day || 21}" min="1" max="28" style="font-size: 12px; padding: 5px 8px; cursor: pointer;" title="Rebalance day of month (1 to 28)">
+                            <input type="number" class="msc-modal-input msc-comp-rebal-input" data-row-id="${escapeHtml(row.id)}" value="${row.rebalance_day || 21}" min="1" max="28" oninput="onComparisonConfigInputChanged()" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 5px 8px; cursor: pointer;" title="Rebalance day of month (1 to 28)">
                         </div>
 
                         <!-- 5. Trim Existing Stock -->
@@ -7002,7 +7231,7 @@
                             <label style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">
                                 Trim Existing
                             </label>
-                            <select class="msc-modal-input msc-comp-trim-select" data-row-id="${escapeHtml(row.id)}" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
+                            <select class="msc-modal-input msc-comp-trim-select" data-row-id="${escapeHtml(row.id)}" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
                                 <option value="no" ${String(row.trim_existing).toLowerCase() !== 'yes' ? 'selected' : ''}>No (Default)</option>
                                 <option value="yes" ${String(row.trim_existing).toLowerCase() === 'yes' ? 'selected' : ''}>Yes</option>
                             </select>
@@ -7013,7 +7242,7 @@
                             <label style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">
                                 Days / Month
                             </label>
-                            <select class="msc-modal-input msc-comp-days-select" data-row-id="${escapeHtml(row.id)}" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
+                            <select class="msc-modal-input msc-comp-days-select" data-row-id="${escapeHtml(row.id)}" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
                                 <option value="21" ${Number(row.trading_days_per_month) === 21 ? 'selected' : ''}>21d (Default)</option>
                                 <option value="30" ${Number(row.trading_days_per_month) === 30 ? 'selected' : ''}>30d</option>
                             </select>
@@ -7022,6 +7251,7 @@
                 </div>
             `;
         }).join('');
+        refreshComparisonSaveButtonsState();
     }
 
     function syncComparisonRowsFromDOM() {
@@ -7068,6 +7298,7 @@
             row.index_name = opt.getAttribute('data-name') || opt.text.trim();
             row.index_type = opt.getAttribute('data-type') || 'nifty';
         }
+        onComparisonConfigInputChanged();
     }
 
     function addComparisonIndexRow() {
@@ -7382,7 +7613,141 @@
                 alertToast('Dates prior to 2013 are not available. Minimum start date is 01-01-2013.', 'warning');
             }
         }
+        onComparisonConfigInputChanged();
     };
+
+    function assembleAndRenderComparisonFromCache(commonObj, opts = {}) {
+        const emptyNotice = document.getElementById('mscCompChartEmptyNotice');
+        const transientUnverified = opts.transientUnverified || {};
+        const taxBackendMissingWarn = Boolean(opts.taxBackendMissingWarn);
+        const amount = Number(commonObj.amount_to_invest || 100000);
+        const stepup = Number(commonObj.stepup_amount || 0);
+
+        // Combine all results from browser memory in order of configured index rows
+        const allResults = [];
+        comparisonState.indexRows.forEach((r, idx) => {
+            const key = buildComparisonParamKey(commonObj, r);
+            const cached = comparisonState.cachedIndices?.[key] || transientUnverified[key];
+            if (cached) {
+                const item = JSON.parse(JSON.stringify(cached));
+                item.id = r.id || `idx_${idx + 1}`;
+                item.color = r.color || item.color;
+                const stats = extractTradeStats(item);
+                item.total_buys = stats.total_buys;
+                item.total_sells = stats.total_sells;
+                item.total_trades = stats.total_trades;
+                item.unique_stocks_count = stats.unique_stocks_count;
+                allResults.push(item);
+            }
+        });
+
+        if (allResults.length === 0) {
+            throw new Error('No simulation results could be assembled for the configured indices.');
+        }
+
+        // Build Leaderboard Summary Rows from combined results
+        const allSummary = allResults.map((res, idx) => {
+            const kpis = res.kpis || {};
+            const cfg = res.config || {};
+            const pts = res.points || [];
+            const totalInvested = pts.length > 0 ? pts[pts.length - 1].invested : amount;
+            const finalVal = kpis.current_value || (pts.length > 0 ? pts[pts.length - 1].portfolio_value : totalInvested);
+            const totPnl = kpis.total_return_amount !== undefined ? kpis.total_return_amount : (finalVal - totalInvested);
+            const totPnlPct = kpis.total_return_percent !== undefined ? kpis.total_return_percent : (totalInvested > 0 ? (totPnl / totalInvested) * 100 : 0);
+            const maxDd = kpis.max_drawdown || {};
+            const maxBelow = kpis.max_drilldown_below_investment || {};
+            const tradeStats = extractTradeStats(res);
+
+            res.total_buys = tradeStats.total_buys;
+            res.total_sells = tradeStats.total_sells;
+            res.total_trades = tradeStats.total_trades;
+            res.unique_stocks_count = tradeStats.unique_stocks_count;
+            if (res.kpis) {
+                res.kpis.total_buys = tradeStats.total_buys;
+                res.kpis.total_sells = tradeStats.total_sells;
+                res.kpis.total_trades = tradeStats.total_trades;
+                res.kpis.unique_stocks_count = tradeStats.unique_stocks_count;
+            }
+
+            return {
+                id: res.id || `idx_${idx + 1}`,
+                index_id: res.index_id || '',
+                index_name: res.index_name || 'Index',
+                color: res.color || '#3b82f6',
+                no_of_stocks: cfg.no_of_stocks,
+                exit_regime_ranking: cfg.exit_regime_ranking,
+                rebalance_day: cfg.rebalance_day,
+                trim_existing: cfg.trim_existing,
+                trading_days_per_month: cfg.trading_days_per_month,
+                final_valuation: Math.round(finalVal * 100) / 100,
+                total_invested: Math.round(totalInvested * 100) / 100,
+                stepup_amount: stepup,
+                total_pnl: Math.round(totPnl * 100) / 100,
+                total_pnl_percent: Math.round(totPnlPct * 100) / 100,
+                cagr: Math.round((kpis.cagr !== undefined ? kpis.cagr : totPnlPct) * 100) / 100,
+                max_drawdown_percent: Math.round((maxDd.max_drawdown_percent || 0) * 100) / 100,
+                max_drawdown_amount: Math.round((maxDd.drawdown_amount || 0) * 100) / 100,
+                max_drawdown_peak_date: maxDd.peak_date,
+                max_drawdown_trough_date: maxDd.trough_date,
+                max_below_investment_percent: Math.round((maxBelow.max_deficit_percent || 0) * 100) / 100,
+                max_below_investment_amount: Math.round((maxBelow.max_deficit_amount || 0) * 100) / 100,
+                max_below_investment_date: maxBelow.date,
+                win_rate: Math.round((kpis.win_rate || 0) * 100) / 100,
+                rebalances_count: res.rebalances_count || 0,
+                total_buys: tradeStats.total_buys,
+                total_sells: tradeStats.total_sells,
+                total_trades: tradeStats.total_trades,
+                unique_stocks_count: tradeStats.unique_stocks_count,
+                fees_paid: Math.round((res.total_fees || 0) * 100) / 100,
+                fee_pct: cfg.fee_pct != null ? Number(cfg.fee_pct) : commonObj.fee_pct,
+                apply_tax: res._taxBackendMissing ? null : Boolean(cfg.apply_tax != null ? cfg.apply_tax : commonObj.apply_tax),
+                tax_backend_missing: Boolean(res._taxBackendMissing),
+                taxes_paid: Math.round((res.total_taxes_paid != null ? res.total_taxes_paid : (kpis.total_taxes_paid || 0)) * 100) / 100,
+                pending_tax_liability: Math.round((res.pending_tax_liability != null ? res.pending_tax_liability : (kpis.pending_tax_liability || 0)) * 100) / 100,
+                carry_forward_loss: Math.round((res.carry_forward_loss != null ? res.carry_forward_loss : (kpis.carry_forward_loss || 0)) * 100) / 100
+            };
+        });
+
+        // Sort summary by highest total PnL %
+        allSummary.sort((a, b) => b.total_pnl_percent - a.total_pnl_percent);
+        allSummary.forEach((r, rIdx) => { r.rank = rIdx + 1; });
+
+        const combinedPayload = {
+            success: true,
+            common: commonObj,
+            results: allResults,
+            summary: allSummary
+        };
+
+        comparisonState.simulationResults = combinedPayload;
+        if (emptyNotice) emptyNotice.style.display = 'none';
+
+        // Render Chart.js multi-line canvas
+        renderComparisonMultiLineChart(combinedPayload);
+
+        // Render Leaderboard Summary Table
+        renderComparisonSummaryTable(combinedPayload.summary || []);
+
+        // Automatically select and showcase Rank #1 (or first index)
+        if (combinedPayload.results && combinedPayload.results.length > 0) {
+            selectComparedIndexKPI(0);
+        }
+
+        if (taxBackendMissingWarn) {
+            showComparisonTopError(
+                'Equity Tax is set to Apply, but the running Flask backend returned pre-tax results (older server process in memory). Please restart python app.py and re-run.',
+                'Server Restart Required for Equity Tax'
+            );
+            alertToast('Server restart needed: Equity Tax engine is not active in the running Flask process.', 'warning');
+        } else {
+            hideComparisonTopError();
+        }
+
+        refreshComparisonSaveButtonsState();
+        if (comparisonState.isMinimized) updateIndexComparisonDockUI();
+
+        return { combinedPayload, allResults };
+    }
 
     async function runIndexComparisonSimulation() {
         if (comparisonState.isRunning) return;
@@ -7397,14 +7762,14 @@
         const cutoffInput = document.getElementById('mscCompCutoffDate');
         const applyTaxInput = document.getElementById('mscCompApplyTax');
 
-        let startDate = (startInput?.value || '').trim();
+        let startDate = (startInput?.value || '').trim().slice(0, 10);
         const amount = parseFloat(amountInput?.value || 100000);
         const rawStepup = (stepupInput?.value || '').trim();
         const stepup = rawStepup === '' ? 0.0 : parseFloat(rawStepup);
         const rawFee = (feeInput?.value || '').trim();
         const feePct = rawFee === '' ? 0.0 : parseFloat(rawFee);
-        const cutoffDate = (cutoffInput?.value || '').trim();
-        const compApplyTax = (applyTaxInput?.value || 'no') === 'yes';
+        const cutoffDate = (cutoffInput?.value || '').trim().slice(0, 10) || getTodayISTStr();
+        const compApplyTax = applyTaxInput ? (applyTaxInput.value === 'yes') : true;
 
         if (!startDate) {
             showComparisonTopError('Please choose a valid Start Date.', 'Validation Notice');
@@ -7449,33 +7814,14 @@
         if (comparisonState.isMinimized) updateIndexComparisonDockUI();
         if (runBtn) runBtn.disabled = true;
         if (runIcon) runIcon.innerText = '⏳';
-
-        function getIndexParamKey(common, row) {
-            const trimVal = (row.trim_existing === true || String(row.trim_existing).toLowerCase() === 'yes' || row.trim_existing === 'true') ? 'yes' : 'no';
-            const feeKey = Math.round(Number(common.fee_pct != null ? common.fee_pct : 0.1) * 10000) / 10000;
-            const taxKey = common.apply_tax ? 'tax_on' : 'tax_off';
-            return [
-                common.start_date,
-                common.cutoff_date || '',
-                common.amount_to_invest,
-                common.stepup_amount,
-                feeKey,
-                taxKey,
-                (row.index_id || '').toUpperCase(),
-                row.no_of_stocks,
-                row.exit_regime_ranking,
-                row.rebalance_day,
-                trimVal,
-                row.trading_days_per_month
-            ].join('|');
-        }
+        if (runText) runText.innerText = 'Checking Saved...';
 
         const commonObj = {
             start_date: startDate,
-            amount_to_invest: amount,
-            stepup_amount: stepup,
-            fee_pct: Math.round(feePct * 10000) / 10000,
             cutoff_date: cutoffDate,
+            amount_to_invest: Math.round(amount * 100) / 100,
+            stepup_amount: Math.round(stepup * 100) / 100,
+            fee_pct: Math.round(feePct * 10000) / 10000,
             apply_tax: compApplyTax
         };
 
@@ -7483,38 +7829,92 @@
             comparisonState.cachedIndices = {};
         }
 
-        // Identify which indices are newly added or not yet calculated in browser memory
-        const uncachedRows = comparisonState.indexRows.filter(r => {
-            const key = getIndexParamKey(commonObj, r);
-            return !comparisonState.cachedIndices[key];
-        });
-        const cachedCount = comparisonState.indexRows.length - uncachedRows.length;
+        const rowKeyPairs = comparisonState.indexRows.map(r => ({
+            row: r,
+            key: buildComparisonParamKey(commonObj, r)
+        }));
+        const notInMemPairs = rowKeyPairs.filter(p => !comparisonState.cachedIndices[p.key]);
+        const memCachedCount = rowKeyPairs.length - notInMemPairs.length;
 
-        if (runText) {
-            runText.innerText = (uncachedRows.length > 0 && cachedCount > 0)
-                ? `Simulating (${uncachedRows.length} new)...`
-                : 'Simulating...';
-        }
-        if (emptyNotice) {
-            emptyNotice.style.display = 'flex';
-            const iconSpan = emptyNotice.querySelector('span:first-child');
-            if (iconSpan) iconSpan.innerText = '⏳';
-            if (emptyText) {
-                if (uncachedRows.length > 0 && cachedCount > 0) {
-                    const newNames = uncachedRows.map(r => r.index_name || r.index_id).join(', ');
-                    emptyText.innerText = `Simulating newly added index (${newNames})... Reusing ${cachedCount} results from browser cache.`;
-                } else if (cachedCount > 0 && uncachedRows.length === 0) {
-                    emptyText.innerText = `Re-rendering ${cachedCount} comparison results instantly from browser cache...`;
-                } else {
-                    emptyText.innerText = 'Running multi-index momentum simulation from MongoDB (stock_closing_prices)...';
-                }
-            }
-        }
-
+        let savedLoadedCount = 0;
+        let savedListUpdated = false;
         let taxBackendMissingWarn = false;
         const transientUnverified = {};
+
         try {
-            // Only call backend if there are newly added / uncached index universes
+            // 1. Auto-reuse saved results from DB when exact settings match
+            if (notInMemPairs.length > 0) {
+                try {
+                    const lookupRes = await fetch('/api/momentum-smallcases/compare-indices/saved/lookup', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            param_keys: notInMemPairs.map(p => p.key)
+                        })
+                    });
+                    if (lookupRes.ok) {
+                        const lookupData = await lookupRes.json();
+                        if (lookupData && lookupData.success && lookupData.matches) {
+                            notInMemPairs.forEach(p => {
+                                const matchDoc = lookupData.matches[p.key];
+                                if (matchDoc && matchDoc.result && !comparisonState.cachedIndices[p.key]) {
+                                    comparisonState.cachedIndices[p.key] = matchDoc.result;
+                                    savedLoadedCount++;
+
+                                    const { result: _omit, ...metaOnly } = matchDoc;
+                                    const existIdx = (comparisonState.savedResults || []).findIndex(s => s && s.id === metaOnly.id);
+                                    if (existIdx >= 0) {
+                                        comparisonState.savedResults[existIdx] = metaOnly;
+                                    } else if (metaOnly.id) {
+                                        comparisonState.savedResults = [metaOnly, ...(comparisonState.savedResults || [])];
+                                    }
+                                    savedListUpdated = true;
+                                }
+                            });
+                        }
+                    }
+                } catch (lookupErr) {
+                    console.warn('Saved comparison lookup skipped:', lookupErr);
+                }
+            }
+
+            if (savedListUpdated) {
+                renderSavedComparisonDropdown();
+            }
+
+            // 2. Remaining rows not satisfied by browser memory or saved DB must be simulated
+            const uncachedRows = notInMemPairs
+                .filter(p => !comparisonState.cachedIndices[p.key])
+                .map(p => p.row);
+            const reusedCount = comparisonState.indexRows.length - uncachedRows.length;
+
+            if (runText) {
+                if (uncachedRows.length > 0 && reusedCount > 0) {
+                    runText.innerText = `Simulating (${uncachedRows.length} new)...`;
+                } else if (uncachedRows.length > 0) {
+                    runText.innerText = 'Simulating...';
+                } else {
+                    runText.innerText = 'Loading...';
+                }
+            }
+            if (emptyNotice) {
+                emptyNotice.style.display = 'flex';
+                const iconSpan = emptyNotice.querySelector('span:first-child');
+                if (iconSpan) iconSpan.innerText = '⏳';
+                if (emptyText) {
+                    if (uncachedRows.length > 0 && reusedCount > 0) {
+                        const newNames = uncachedRows.map(r => r.index_name || r.index_id).join(', ');
+                        emptyText.innerText = `Simulating newly added index (${newNames})... Reusing ${reusedCount} results (${savedLoadedCount} saved, ${memCachedCount} cached).`;
+                    } else if (uncachedRows.length === 0 && savedLoadedCount > 0) {
+                        emptyText.innerText = `Loading ${savedLoadedCount} matching comparison result(s) directly from Saved Results...`;
+                    } else if (reusedCount > 0 && uncachedRows.length === 0) {
+                        emptyText.innerText = `Re-rendering ${reusedCount} comparison results instantly from browser cache...`;
+                    } else {
+                        emptyText.innerText = 'Running multi-index momentum simulation from MongoDB (stock_closing_prices)...';
+                    }
+                }
+            }
+
             if (uncachedRows.length > 0) {
                 const res = await fetch('/api/momentum-smallcases/compare-indices', {
                     method: 'POST',
@@ -7557,148 +7957,40 @@
                 if (data.results && Array.isArray(data.results)) {
                     data.results.forEach(item => {
                         if (item && item.config) {
-                            const key = getIndexParamKey(commonObj, item.config);
+                            const key = buildComparisonParamKey(commonObj, item.config);
+                            const matchedRow = uncachedRows.find(r => r.id === item.id);
+                            const rowKey = matchedRow ? buildComparisonParamKey(commonObj, matchedRow) : null;
                             const backendReportedTaxFlag = (item.config.apply_tax != null || (item.kpis && item.kpis.apply_tax != null));
                             if (commonObj.apply_tax && !backendReportedTaxFlag) {
                                 item._taxBackendMissing = true;
                                 taxBackendMissingWarn = true;
                                 transientUnverified[key] = item;
+                                if (rowKey && rowKey !== key) transientUnverified[rowKey] = item;
                             } else {
                                 comparisonState.cachedIndices[key] = item;
+                                if (rowKey && rowKey !== key) comparisonState.cachedIndices[rowKey] = item;
                             }
                         }
                     });
                 }
             }
 
-            // Combine all results from browser memory in order of configured index rows
-            const allResults = [];
-            comparisonState.indexRows.forEach((r, idx) => {
-                const key = getIndexParamKey(commonObj, r);
-                const cached = comparisonState.cachedIndices[key] || transientUnverified[key];
-                if (cached) {
-                    const item = JSON.parse(JSON.stringify(cached));
-                    item.id = r.id || `idx_${idx + 1}`;
-                    item.color = r.color || item.color;
-                    const stats = extractTradeStats(item);
-                    item.total_buys = stats.total_buys;
-                    item.total_sells = stats.total_sells;
-                    item.total_trades = stats.total_trades;
-                    item.unique_stocks_count = stats.unique_stocks_count;
-                    allResults.push(item);
-                }
+            const { allResults } = assembleAndRenderComparisonFromCache(commonObj, {
+                transientUnverified,
+                taxBackendMissingWarn
             });
 
-            if (allResults.length === 0) {
-                throw new Error('No simulation results could be assembled for the configured indices.');
-            }
-
-            // Build Leaderboard Summary Rows from combined results
-            const allSummary = allResults.map((res, idx) => {
-                const kpis = res.kpis || {};
-                const cfg = res.config || {};
-                const pts = res.points || [];
-                const totalInvested = pts.length > 0 ? pts[pts.length - 1].invested : amount;
-                const finalVal = kpis.current_value || (pts.length > 0 ? pts[pts.length - 1].portfolio_value : totalInvested);
-                const totPnl = kpis.total_return_amount !== undefined ? kpis.total_return_amount : (finalVal - totalInvested);
-                const totPnlPct = kpis.total_return_percent !== undefined ? kpis.total_return_percent : (totalInvested > 0 ? (totPnl / totalInvested) * 100 : 0);
-                const maxDd = kpis.max_drawdown || {};
-                const maxBelow = kpis.max_drilldown_below_investment || {};
-                const tradeStats = extractTradeStats(res);
-
-                res.total_buys = tradeStats.total_buys;
-                res.total_sells = tradeStats.total_sells;
-                res.total_trades = tradeStats.total_trades;
-                res.unique_stocks_count = tradeStats.unique_stocks_count;
-                if (res.kpis) {
-                    res.kpis.total_buys = tradeStats.total_buys;
-                    res.kpis.total_sells = tradeStats.total_sells;
-                    res.kpis.total_trades = tradeStats.total_trades;
-                    res.kpis.unique_stocks_count = tradeStats.unique_stocks_count;
-                }
-
-                return {
-                    id: res.id || `idx_${idx + 1}`,
-                    index_id: res.index_id || '',
-                    index_name: res.index_name || 'Index',
-                    color: res.color || '#3b82f6',
-                    no_of_stocks: cfg.no_of_stocks,
-                    exit_regime_ranking: cfg.exit_regime_ranking,
-                    rebalance_day: cfg.rebalance_day,
-                    trim_existing: cfg.trim_existing,
-                    trading_days_per_month: cfg.trading_days_per_month,
-                    final_valuation: Math.round(finalVal * 100) / 100,
-                    total_invested: Math.round(totalInvested * 100) / 100,
-                    stepup_amount: stepup,
-                    total_pnl: Math.round(totPnl * 100) / 100,
-                    total_pnl_percent: Math.round(totPnlPct * 100) / 100,
-                    cagr: Math.round((kpis.cagr !== undefined ? kpis.cagr : totPnlPct) * 100) / 100,
-                    max_drawdown_percent: Math.round((maxDd.max_drawdown_percent || 0) * 100) / 100,
-                    max_drawdown_amount: Math.round((maxDd.drawdown_amount || 0) * 100) / 100,
-                    max_drawdown_peak_date: maxDd.peak_date,
-                    max_drawdown_trough_date: maxDd.trough_date,
-                    max_below_investment_percent: Math.round((maxBelow.max_deficit_percent || 0) * 100) / 100,
-                    max_below_investment_amount: Math.round((maxBelow.max_deficit_amount || 0) * 100) / 100,
-                    max_below_investment_date: maxBelow.date,
-                    win_rate: Math.round((kpis.win_rate || 0) * 100) / 100,
-                    rebalances_count: res.rebalances_count || 0,
-                    total_buys: tradeStats.total_buys,
-                    total_sells: tradeStats.total_sells,
-                    total_trades: tradeStats.total_trades,
-                    unique_stocks_count: tradeStats.unique_stocks_count,
-                    fees_paid: Math.round((res.total_fees || 0) * 100) / 100,
-                    fee_pct: cfg.fee_pct != null ? Number(cfg.fee_pct) : commonObj.fee_pct,
-                    apply_tax: res._taxBackendMissing ? null : Boolean(cfg.apply_tax != null ? cfg.apply_tax : commonObj.apply_tax),
-                    tax_backend_missing: Boolean(res._taxBackendMissing),
-                    taxes_paid: Math.round((res.total_taxes_paid != null ? res.total_taxes_paid : (kpis.total_taxes_paid || 0)) * 100) / 100,
-                    pending_tax_liability: Math.round((res.pending_tax_liability != null ? res.pending_tax_liability : (kpis.pending_tax_liability || 0)) * 100) / 100,
-                    carry_forward_loss: Math.round((res.carry_forward_loss != null ? res.carry_forward_loss : (kpis.carry_forward_loss || 0)) * 100) / 100
-                };
-            });
-
-            // Sort summary by highest total PnL %
-            allSummary.sort((a, b) => b.total_pnl_percent - a.total_pnl_percent);
-            allSummary.forEach((r, rIdx) => { r.rank = rIdx + 1; });
-
-            const combinedPayload = {
-                success: true,
-                common: commonObj,
-                results: allResults,
-                summary: allSummary
-            };
-
-            comparisonState.simulationResults = combinedPayload;
-            if (emptyNotice) emptyNotice.style.display = 'none';
-
-            // Render Chart.js multi-line canvas
-            renderComparisonMultiLineChart(combinedPayload);
-
-            // Render Leaderboard Summary Table
-            renderComparisonSummaryTable(combinedPayload.summary || []);
-
-            // Automatically select and showcase Rank #1 (or first index)
-            if (combinedPayload.results && combinedPayload.results.length > 0) {
-                selectComparedIndexKPI(0);
-            }
-
-            if (taxBackendMissingWarn) {
-                showComparisonTopError(
-                    'Equity Tax is set to Apply, but the running Flask backend returned pre-tax results (older server process in memory). Please restart python app.py and re-run.',
-                    'Server Restart Required for Equity Tax'
-                );
-                alertToast('Server restart needed: Equity Tax engine is not active in the running Flask process.', 'warning');
-            } else {
-                hideComparisonTopError();
-            }
-
-            if (uncachedRows.length > 0 && cachedCount > 0) {
-                alertToast(`Simulated successfully! Reused ${cachedCount} browser-cached index results and computed ${uncachedRows.length} new index.`, 'success');
+            if (uncachedRows.length > 0 && reusedCount > 0) {
+                alertToast(`Done! Reused ${savedLoadedCount} saved + ${memCachedCount} cached index result(s), and simulated ${uncachedRows.length} new.`, 'success');
+            } else if (uncachedRows.length === 0 && savedLoadedCount > 0 && memCachedCount === 0) {
+                alertToast(`Loaded ${allResults.length} matching index comparison result(s) from Saved Results!`, 'success');
+            } else if (uncachedRows.length === 0 && savedLoadedCount > 0 && memCachedCount > 0) {
+                alertToast(`Loaded ${savedLoadedCount} from Saved Results and ${memCachedCount} from browser cache!`, 'success');
             } else if (uncachedRows.length === 0) {
                 alertToast(`Loaded ${allResults.length} index comparison results instantly from browser cache!`, 'success');
             } else {
                 alertToast(`Successfully simulated ${allResults.length} indices from MongoDB Atlas historical quotes!`, 'success');
             }
-            if (comparisonState.isMinimized) updateIndexComparisonDockUI();
 
         } catch (e) {
             console.error('Error during index comparison simulation:', e);
@@ -7721,6 +8013,200 @@
             if (runBtn) runBtn.disabled = false;
             if (runIcon) runIcon.innerText = '▶';
             if (runText) runText.innerText = 'Run Comparison';
+            refreshComparisonSaveButtonsState();
+        }
+    }
+
+    async function saveComparisonIndexRow(rowId) {
+        if (comparisonState.isSavingRowId) return;
+        syncComparisonRowsFromDOM();
+        const row = (comparisonState.indexRows || []).find(r => r.id === rowId);
+        if (!row) return;
+
+        const commonObj = getCurrentComparisonCommonParams();
+        const paramKey = buildComparisonParamKey(commonObj, row);
+        const cachedResult = comparisonState.cachedIndices?.[paramKey];
+        if (!cachedResult) {
+            alertToast('Please load or simulate comparison data for these settings before saving.', 'warning');
+            refreshComparisonSaveButtonsState();
+            return;
+        }
+
+        const alreadySaved = (comparisonState.savedResults || []).find(s => s && s.param_key === paramKey);
+        if (alreadySaved) {
+            refreshComparisonSaveButtonsState();
+            alertToast(`Already saved as "${alreadySaved.name}".`, 'info');
+            return;
+        }
+
+        comparisonState.isSavingRowId = rowId;
+        refreshComparisonSaveButtonsState();
+
+        try {
+            const data = await safeFetchJson('/api/momentum-smallcases/compare-indices/saved', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    common: commonObj,
+                    row,
+                    result: cachedResult
+                })
+            });
+
+            if (!data || !data.success || !data.saved) {
+                throw new Error((data && data.error) || 'Failed to save comparison result.');
+            }
+
+            const savedMeta = data.saved;
+            comparisonState.savedResults = [
+                savedMeta,
+                ...(comparisonState.savedResults || []).filter(s => s && s.id !== savedMeta.id)
+            ];
+            renderSavedComparisonDropdown();
+            alertToast(data.already_existed ? `Already saved as "${savedMeta.name}".` : `Saved result "${savedMeta.name}"!`, 'success');
+        } catch (e) {
+            console.error('Error saving index comparison result:', e);
+            alertToast(`Failed to save comparison result: ${(e && e.message) || 'Unknown error'}`, 'error');
+        } finally {
+            comparisonState.isSavingRowId = null;
+            refreshComparisonSaveButtonsState();
+        }
+    }
+
+    async function loadSelectedSavedComparisonResult() {
+        const sel = document.getElementById('mscCompSavedSelect');
+        const savedId = comparisonState.selectedSavedId || (sel ? sel.value : '');
+        if (!savedId) {
+            alertToast('Please select a saved comparison result to load.', 'warning');
+            return;
+        }
+
+        const loadBtn = document.getElementById('mscCompLoadSavedBtn');
+        const delBtn = document.getElementById('mscCompDeleteSavedBtn');
+        if (loadBtn) {
+            loadBtn.disabled = true;
+            loadBtn.innerHTML = '<span>⏳</span> <span>Loading...</span>';
+        }
+        if (delBtn) delBtn.disabled = true;
+
+        try {
+            hideComparisonTopError();
+            const data = await safeFetchJson(`/api/momentum-smallcases/compare-indices/saved/${encodeURIComponent(savedId)}`);
+            if (!data || !data.success || !data.saved || !data.saved.result) {
+                throw new Error((data && data.error) || 'Failed to load saved comparison result.');
+            }
+
+            const saved = data.saved;
+            const savedCommon = saved.common || {};
+            const savedCfg = saved.config || saved.result.config || {};
+            const currCommon = getCurrentComparisonCommonParams();
+
+            const commonMatchesCurr = (
+                String(currCommon.start_date || '') === String(savedCommon.start_date || '') &&
+                String(currCommon.cutoff_date || '') === String(savedCommon.cutoff_date || '') &&
+                Math.abs(Number(currCommon.amount_to_invest || 0) - Number(savedCommon.amount_to_invest || 0)) < 0.01 &&
+                Math.abs(Number(currCommon.stepup_amount || 0) - Number(savedCommon.stepup_amount || 0)) < 0.01 &&
+                Math.abs(Number(currCommon.fee_pct != null ? currCommon.fee_pct : 0.1) - Number(savedCommon.fee_pct != null ? savedCommon.fee_pct : 0.1)) < 0.0001 &&
+                Boolean(currCommon.apply_tax) === Boolean(savedCommon.apply_tax)
+            );
+
+            if (!comparisonState.cachedIndices) comparisonState.cachedIndices = {};
+            const canonKey = buildComparisonParamKey(savedCommon, savedCfg);
+            comparisonState.cachedIndices[canonKey] = saved.result;
+            if (saved.param_key && saved.param_key !== canonKey) {
+                comparisonState.cachedIndices[saved.param_key] = saved.result;
+            }
+
+            const { result: _omitRes, ...savedMeta } = saved;
+            const existIdx = (comparisonState.savedResults || []).findIndex(s => s && s.id === savedMeta.id);
+            if (existIdx >= 0) {
+                comparisonState.savedResults[existIdx] = savedMeta;
+            } else {
+                comparisonState.savedResults = [savedMeta, ...(comparisonState.savedResults || [])];
+            }
+
+            const buildRowFromSaved = (existingRows) => ({
+                id: `comp_row_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                index_id: savedCfg.index_id || saved.result.index_id || 'NIFTY_50',
+                index_name: savedCfg.index_name || saved.result.index_name || 'Index',
+                index_type: savedCfg.index_type || (savedCfg.index_id && String(savedCfg.index_id).startsWith('MANUAL_') ? 'manual' : 'nifty'),
+                no_of_stocks: parseInt(savedCfg.no_of_stocks, 10) || 12,
+                exit_regime_ranking: parseInt(savedCfg.exit_regime_ranking, 10) || 22,
+                rebalance_day: parseInt(savedCfg.rebalance_day, 10) || 21,
+                trim_existing: (savedCfg.trim_existing === true || String(savedCfg.trim_existing).toLowerCase() === 'yes') ? 'yes' : 'no',
+                trading_days_per_month: parseInt(savedCfg.trading_days_per_month, 10) || 21,
+                formula: savedCfg.formula || DEFAULT_COMP_FORMULA,
+                color: getUniqueComparisonColor(existingRows || [])
+            });
+
+            if (commonMatchesCurr && comparisonState.simulationResults && Array.isArray(comparisonState.indexRows) && comparisonState.indexRows.length > 0) {
+                const alreadyInRows = comparisonState.indexRows.some(r => buildComparisonParamKey(savedCommon, r) === canonKey);
+                if (!alreadyInRows) {
+                    comparisonState.indexRows.push(buildRowFromSaved(comparisonState.indexRows));
+                }
+            } else {
+                applyComparisonCommonParamsToDOM(savedCommon);
+                comparisonState.indexRows = [buildRowFromSaved([])];
+            }
+
+            ensureUniqueComparisonColors(comparisonState.indexRows);
+            renderComparisonIndexRows();
+
+            const effectiveCommon = getCurrentComparisonCommonParams();
+            assembleAndRenderComparisonFromCache(effectiveCommon);
+
+            renderSavedComparisonDropdown();
+            refreshComparisonSaveButtonsState();
+            alertToast(`Loaded saved result "${saved.name}"!`, 'success');
+        } catch (e) {
+            console.error('Error loading saved comparison result:', e);
+            const cleanMsg = (e.message || 'Unknown error').trim();
+            showComparisonTopError(cleanMsg, 'Failed to Load Saved Result');
+            alertToast(`Failed to load saved result: ${cleanMsg}`, 'error');
+        } finally {
+            if (loadBtn) loadBtn.innerHTML = '<span>📥</span> <span>Load</span>';
+            renderSavedComparisonDropdown();
+        }
+    }
+
+    async function deleteSelectedSavedComparisonResult() {
+        const sel = document.getElementById('mscCompSavedSelect');
+        const savedId = comparisonState.selectedSavedId || (sel ? sel.value : '');
+        if (!savedId) {
+            alertToast('Please select a saved comparison result to delete.', 'warning');
+            return;
+        }
+
+        const targetMeta = (comparisonState.savedResults || []).find(s => s && s.id === savedId);
+        const label = targetMeta ? formatSavedComparisonOptionText(targetMeta, comparisonState.savedResults) : 'selected saved result';
+        if (typeof window.confirm === 'function' && !window.confirm(`Delete saved comparison result "${label}"?`)) {
+            return;
+        }
+
+        const loadBtn = document.getElementById('mscCompLoadSavedBtn');
+        const delBtn = document.getElementById('mscCompDeleteSavedBtn');
+        if (loadBtn) loadBtn.disabled = true;
+        if (delBtn) delBtn.disabled = true;
+
+        try {
+            const data = await safeFetchJson(`/api/momentum-smallcases/compare-indices/saved/${encodeURIComponent(savedId)}`, {
+                method: 'DELETE'
+            });
+            if (!data || !data.success) {
+                throw new Error((data && data.error) || 'Failed to delete saved comparison result.');
+            }
+
+            comparisonState.savedResults = (comparisonState.savedResults || []).filter(s => s && s.id !== savedId);
+            if (comparisonState.selectedSavedId === savedId) {
+                comparisonState.selectedSavedId = '';
+            }
+            renderSavedComparisonDropdown();
+            refreshComparisonSaveButtonsState();
+            alertToast(`Deleted saved result "${label}".`, 'info');
+        } catch (e) {
+            console.error('Error deleting saved comparison result:', e);
+            alertToast(`Failed to delete saved result: ${(e && e.message) || 'Unknown error'}`, 'error');
+            renderSavedComparisonDropdown();
         }
     }
 
@@ -8973,6 +9459,11 @@
     window.updateComparisonRowUniverse = updateComparisonRowUniverse;
     window.runIndexComparisonSimulation = runIndexComparisonSimulation;
     window.selectComparedIndexKPI = selectComparedIndexKPI;
+    window.saveComparisonIndexRow = saveComparisonIndexRow;
+    window.loadSelectedSavedComparisonResult = loadSelectedSavedComparisonResult;
+    window.deleteSelectedSavedComparisonResult = deleteSelectedSavedComparisonResult;
+    window.handleSavedComparisonSelectChange = handleSavedComparisonSelectChange;
+    window.onComparisonConfigInputChanged = onComparisonConfigInputChanged;
 
     window.loadMomentumSmallcasesTab = loadMomentumSmallcasesTab;
     window.switchMomentumSubView = switchMomentumSubView;

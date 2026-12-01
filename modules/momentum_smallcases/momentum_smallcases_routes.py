@@ -19,6 +19,11 @@ from modules.momentum_smallcases.momentum_smallcases_store import (
     get_user_strategy,
     get_strategy_capital_logs,
     create_user_strategy,
+    list_saved_comparison_results,
+    save_comparison_result,
+    get_saved_comparison_result,
+    lookup_saved_comparison_results_by_keys,
+    delete_saved_comparison_result,
     update_user_strategy_settings,
     run_strategy_init,
     run_strategy_rebalance,
@@ -732,6 +737,91 @@ def clear_compare_indices_cache_api():
         return jsonify({"success": True, "cleared_count": count, "message": "Comparison simulation cache cleared successfully."})
     except Exception as e:
         logger.error(f"Error clearing comparison cache: {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/compare-indices/saved", methods=["GET"])
+def list_saved_compare_indices_api():
+    """Lists metadata for saved Multi-Index Momentum Comparison results."""
+    try:
+        user = session.get("username") or "admin"
+        saved = list_saved_comparison_results(username=user)
+        return jsonify({
+            "success": True,
+            "saved": saved,
+            "count": len(saved),
+        })
+    except Exception as e:
+        logger.error(f"Error listing saved comparisons: {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/compare-indices/saved", methods=["POST"])
+def save_compare_index_api():
+    """Saves a simulated index comparison result into MongoDB (or JSON fallback)."""
+    try:
+        user = session.get("username") or "admin"
+        body = request.get_json(silent=True) or {}
+        common_cfg = body.get("common") or {}
+        row_cfg = body.get("row") or {}
+        result_obj = body.get("result") or {}
+        res = save_comparison_result(common_cfg, row_cfg, result_obj, username=user)
+        return jsonify({
+            "success": True,
+            "saved": res["saved"],
+            "already_existed": res.get("already_existed", False),
+            "message": f"Saved '{res['saved']['name']}'."
+        }), (200 if res.get("already_existed") else 201)
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception as e:
+        logger.error(f"Error saving comparison result: {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/compare-indices/saved/<saved_id>", methods=["GET"])
+def get_saved_compare_index_api(saved_id):
+    """Retrieves a single saved comparison result record (including chart points & KPIs)."""
+    try:
+        user = session.get("username") or "admin"
+        doc = get_saved_comparison_result(saved_id, username=user)
+        if not doc:
+            return jsonify({"success": False, "error": "Saved comparison result not found"}), 404
+        return jsonify({"success": True, "saved": doc})
+    except Exception as e:
+        logger.error(f"Error fetching saved comparison '{saved_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/compare-indices/saved/<saved_id>", methods=["DELETE"])
+def delete_saved_compare_index_api(saved_id):
+    """Deletes a saved comparison result record by id."""
+    try:
+        user = session.get("username") or "admin"
+        deleted = delete_saved_comparison_result(saved_id, username=user)
+        if not deleted:
+            return jsonify({"success": False, "error": "Saved comparison result not found"}), 404
+        return jsonify({"success": True, "deleted_id": saved_id, "message": "Deleted saved comparison result."})
+    except Exception as e:
+        logger.error(f"Error deleting saved comparison '{saved_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/compare-indices/saved/lookup", methods=["POST"])
+def lookup_saved_compare_indices_api():
+    """Looks up saved comparison results matching any of the supplied canonical param_keys."""
+    try:
+        user = session.get("username") or "admin"
+        body = request.get_json(silent=True) or {}
+        param_keys = body.get("param_keys") or []
+        matches = lookup_saved_comparison_results_by_keys(param_keys, username=user)
+        return jsonify({
+            "success": True,
+            "matches": matches,
+            "count": len(matches),
+        })
+    except Exception as e:
+        logger.error(f"Error looking up saved comparisons: {e}", exc_info=True)
         return jsonify({"success": False, "error": str(e)}), 500
 
 

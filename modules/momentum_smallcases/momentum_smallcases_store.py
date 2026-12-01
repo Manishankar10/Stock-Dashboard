@@ -3295,4 +3295,366 @@ def get_execution_job_status(job_id):
         return dict(job)
 
 
+# ==============================================================================
+# SAVED MULTI-INDEX COMPARISON RESULTS CRUD & SETTING LOOKUP
+# ==============================================================================
+
+SAVED_COMPARISON_RESULTS_COLLECTION = "momentum_smallcase_saved_comparisons"
+
+
+def _saved_comp_file(username=None):
+    user = _safe_user(username)
+    return os.path.join(_DATA_DIR, 'user_data', f'{user}_saved_comparisons.json')
+
+
+def _normalize_comparison_common(common_cfg):
+    from modules.momentum_smallcases.momentum_smallcases_calculator import TRANSACTION_FEE_RATE
+    from modules.momentum_smallcases.equity_tax_calculator import coerce_apply_tax
+
+    c = dict(common_cfg or {}) if isinstance(common_cfg, dict) else {}
+    start_date = str(c.get("start_date") or "2024-01-01").strip()[:10] or "2024-01-01"
+    cutoff_date = str(c.get("cutoff_date") or "").strip()[:10] or now_ist().date().isoformat()
+    try:
+        amount = round(float(c.get("amount_to_invest") or 100000.0), 2)
+    except Exception:
+        amount = 100000.0
+    if amount <= 0:
+        amount = 100000.0
+    try:
+        stepup = max(0.0, round(float(c.get("stepup_amount") or 0.0), 2))
+    except Exception:
+        stepup = 0.0
+    raw_fee = c.get("fee_pct")
+    if raw_fee is None or str(raw_fee).strip() == "":
+        fee_pct = round(TRANSACTION_FEE_RATE * 100.0, 4)
+    else:
+        try:
+            fee_pct = max(0.0, min(100.0, round(float(raw_fee), 4)))
+        except Exception:
+            fee_pct = round(TRANSACTION_FEE_RATE * 100.0, 4)
+    apply_tax = coerce_apply_tax(c.get("apply_tax"), default=False)
+    return {
+        "start_date": start_date,
+        "cutoff_date": cutoff_date,
+        "amount_to_invest": amount,
+        "stepup_amount": stepup,
+        "fee_pct": fee_pct,
+        "apply_tax": apply_tax,
+    }
+
+
+def _normalize_comparison_row_cfg(row_cfg, common_norm=None):
+    from modules.momentum_smallcases.momentum_smallcases_calculator import DEFAULT_FORMULA
+
+    r = dict(row_cfg or {}) if isinstance(row_cfg, dict) else {}
+    index_id = str(r.get("index_id") or "").strip()
+    index_name = str(r.get("index_name") or index_id or "Index").strip()
+    index_type = str(r.get("index_type") or ("manual" if index_id.startswith("midx_") else "nifty")).strip().lower()
+    try:
+        no_of_stocks = max(1, int(r.get("no_of_stocks") or 12))
+    except Exception:
+        no_of_stocks = 12
+    try:
+        exit_regime = max(1, int(r.get("exit_regime_ranking") or 22))
+    except Exception:
+        exit_regime = 22
+    try:
+        rebalance_day = max(1, min(28, int(r.get("rebalance_day") or 21)))
+    except Exception:
+        rebalance_day = 21
+    trim_existing = r.get("trim_existing") in (True, "yes", "true", "1", "Yes", "YES")
+    try:
+        trading_days = max(1, int(r.get("trading_days_per_month") or 21))
+    except Exception:
+        trading_days = 21
+    raw_formula = str(r.get("formula") or DEFAULT_FORMULA).strip() or DEFAULT_FORMULA
+    out = {
+        "index_id": index_id,
+        "index_name": index_name,
+        "index_type": index_type,
+        "no_of_stocks": no_of_stocks,
+        "exit_regime_ranking": exit_regime,
+        "rebalance_day": rebalance_day,
+        "trim_existing": trim_existing,
+        "trading_days_per_month": trading_days,
+        "formula": raw_formula,
+    }
+    if common_norm:
+        out["fee_pct"] = common_norm["fee_pct"]
+        out["apply_tax"] = common_norm["apply_tax"]
+    return out
+
+
+def build_comparison_param_key(common_cfg, row_cfg):
+    """Builds canonical settings key used for deduplicating and auto-loading saved comparison results."""
+    from modules.momentum_smallcases.momentum_smallcases_calculator import DEFAULT_FORMULA
+
+    c = _normalize_comparison_common(common_cfg)
+    r = _normalize_comparison_row_cfg(row_cfg, common_norm=c)
+    formula_token = "DEFAULT" if r["formula"] == DEFAULT_FORMULA.strip() else r["formula"]
+    return "|".join([
+        c["start_date"],
+        c["cutoff_date"],
+        f"{c['amount_to_invest']:.2f}",
+        f"{c['stepup_amount']:.2f}",
+        f"{c['fee_pct']:.4f}",
+        "tax_on" if c["apply_tax"] else "tax_off",
+        r["index_id"].upper(),
+        str(r["no_of_stocks"]),
+        str(r["exit_regime_ranking"]),
+        str(r["rebalance_day"]),
+        "yes" if r["trim_existing"] else "no",
+        str(r["trading_days_per_month"]),
+        formula_token,
+    ])
+
+
+def build_saved_comparison_name(common_cfg, row_cfg, result_obj=None):
+    """Formats saved entry label as '{indexname}-{MM/YY}-top:{toppicks}-exit:{exit regime}-{daypermonth}d'."""
+    c = _normalize_comparison_common(common_cfg)
+    r = _normalize_comparison_row_cfg(row_cfg, common_norm=c)
+    res_name = str((result_obj or {}).get("index_name") or "").strip()
+    idx_name = r["index_name"] or res_name or r["index_id"] or "Index"
+    sd = _parse_store_date(c["start_date"])
+    mm_yy = sd.strftime("%m/%y") if sd else c["start_date"]
+    return f"{idx_name}-{mm_yy}-top:{r['no_of_stocks']}-exit:{r['exit_regime_ranking']}-{r['trading_days_per_month']}d"
+
+
+def _slim_comparison_result_for_storage(result_obj, common_norm, row_norm):
+    """
+    Strips heavy per-point holdings/transactions/changes and tax_logs arrays so each saved
+    index comparison uses ~10-35 KB instead of ~350 KB while preserving full chart/KPI parity.
+    """
+    src = dict(result_obj or {})
+    slim_points = []
+    for pt in (src.get("points") or []):
+        if not isinstance(pt, dict):
+            continue
+        slim_points.append({
+            k: v for k, v in pt.items()
+            if k not in ("holdings", "transactions", "changes")
+        })
+    cfg = dict(src.get("config") or {})
+    cfg.update(row_norm)
+    kpis = dict(src.get("kpis") or {})
+    return {
+        "index_id": src.get("index_id") or row_norm["index_id"],
+        "index_name": src.get("index_name") or row_norm["index_name"],
+        "index_type": src.get("index_type") or row_norm["index_type"],
+        "color": src.get("color") or "#3b82f6",
+        "config": cfg,
+        "points": slim_points,
+        "kpis": kpis,
+        "rebalances_count": int(src.get("rebalances_count") or 0),
+        "total_buys": int(src.get("total_buys") or kpis.get("total_buys") or 0),
+        "total_sells": int(src.get("total_sells") or kpis.get("total_sells") or 0),
+        "total_trades": int(src.get("total_trades") or kpis.get("total_trades") or 0),
+        "unique_stocks_count": int(src.get("unique_stocks_count") or kpis.get("unique_stocks_count") or 0),
+        "unique_stocks": list(src.get("unique_stocks") or kpis.get("unique_stocks") or []),
+        "constituents_count": int(src.get("constituents_count") or 0),
+        "total_fees": round(float(src.get("total_fees") or kpis.get("total_fees") or 0.0), 2),
+        "total_taxes_paid": round(float(src.get("total_taxes_paid") or kpis.get("total_taxes_paid") or 0.0), 2),
+        "pending_tax_liability": round(float(src.get("pending_tax_liability") or kpis.get("pending_tax_liability") or 0.0), 2),
+        "carry_forward_loss": round(float(src.get("carry_forward_loss") or kpis.get("carry_forward_loss") or 0.0), 2),
+    }
+
+
+def _load_saved_comp_json(username=None):
+    path = _saved_comp_file(username)
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return raw if isinstance(raw, list) else []
+    except Exception as e:
+        logger.warning(f"Failed loading saved comparisons JSON {path}: {e}")
+        return []
+
+
+def _save_saved_comp_json(items, username=None):
+    path = _saved_comp_file(username)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=2)
+
+
+def _strip_saved_doc_meta(doc):
+    if not isinstance(doc, dict):
+        return None
+    return {k: v for k, v in doc.items() if k not in ("_id", "username", "result")}
+
+
+def list_saved_comparison_results(username=None):
+    """Lists lightweight metadata for saved Multi-Index Comparison results (without heavy points)."""
+    user = _resolve_username(username)
+    safe_u = _safe_user(user)
+    try:
+        import db_store
+        if db_store.db is not None and safe_u:
+            col = db_store.db[SAVED_COMPARISON_RESULTS_COLLECTION]
+            docs = list(col.find({"username": safe_u}, {"_id": 0, "result": 0}).sort("updated_at", -1))
+            return [d for d in docs if isinstance(d, dict)]
+    except Exception as e:
+        logger.warning(f"MongoDB list_saved_comparison_results fallback for {user}: {e}")
+
+    items = _load_saved_comp_json(user)
+    items.sort(key=lambda x: str(x.get("updated_at") or x.get("created_at") or ""), reverse=True)
+    return [_strip_saved_doc_meta(x) for x in items if isinstance(x, dict)]
+
+
+def save_comparison_result(common_cfg, row_cfg, result_obj, username=None):
+    """Saves (or updates by canonical param_key) a single simulated index comparison result."""
+    if not isinstance(result_obj, dict) or not (result_obj.get("points") or result_obj.get("kpis")):
+        raise ValueError("Cannot save empty index comparison result. Please run comparison first.")
+
+    user = _resolve_username(username)
+    safe_u = _safe_user(user)
+    common_norm = _normalize_comparison_common(common_cfg)
+    row_norm = _normalize_comparison_row_cfg(row_cfg, common_norm=common_norm)
+    if not row_norm["index_id"]:
+        raise ValueError("Index ID is required to save comparison result.")
+
+    param_key = build_comparison_param_key(common_norm, row_norm)
+    display_name = build_saved_comparison_name(common_norm, row_norm, result_obj=result_obj)
+    slim_result = _slim_comparison_result_for_storage(result_obj, common_norm, row_norm)
+    kpis = slim_result.get("kpis") or {}
+    pts = slim_result.get("points") or []
+    total_inv = float(pts[-1].get("invested", common_norm["amount_to_invest"])) if pts else common_norm["amount_to_invest"]
+    final_val = float(kpis.get("current_value") if kpis.get("current_value") is not None else (pts[-1].get("portfolio_value", total_inv) if pts else total_inv))
+
+    now_iso = now_ist().isoformat()
+    doc_payload = {
+        "username": safe_u,
+        "name": display_name,
+        "param_key": param_key,
+        "common": common_norm,
+        "config": row_norm,
+        "summary_preview": {
+            "cagr": round(float(kpis.get("cagr") or 0.0), 2),
+            "total_return_percent": round(float(kpis.get("total_return_percent") or 0.0), 2),
+            "final_valuation": round(final_val, 2),
+            "total_invested": round(total_inv, 2),
+            "win_rate": round(float(kpis.get("win_rate") or 0.0), 2),
+            "total_fees": slim_result["total_fees"],
+            "total_taxes_paid": slim_result["total_taxes_paid"],
+            "total_buys": slim_result["total_buys"],
+            "total_sells": slim_result["total_sells"],
+            "points_count": len(pts),
+        },
+        "result": slim_result,
+        "updated_at": now_iso,
+    }
+
+    already_existed = False
+    try:
+        import db_store
+        if db_store.db is not None and safe_u:
+            col = db_store.db[SAVED_COMPARISON_RESULTS_COLLECTION]
+            existing = col.find_one({"username": safe_u, "param_key": param_key}, {"_id": 0, "id": 1, "created_at": 1})
+            if existing and existing.get("id"):
+                already_existed = True
+                saved_id = existing["id"]
+                doc_payload["id"] = saved_id
+                doc_payload["created_at"] = existing.get("created_at") or now_iso
+            else:
+                saved_id = f"comp_save_{uuid.uuid4().hex[:10]}"
+                doc_payload["id"] = saved_id
+                doc_payload["created_at"] = now_iso
+            col.replace_one({"username": safe_u, "param_key": param_key}, dict(doc_payload), upsert=True)
+            return {"saved": _strip_saved_doc_meta(doc_payload), "already_existed": already_existed}
+    except Exception as e:
+        logger.warning(f"MongoDB save_comparison_result fallback for {user}: {e}")
+
+    items = _load_saved_comp_json(user)
+    existing = next((x for x in items if isinstance(x, dict) and x.get("param_key") == param_key), None)
+    if existing and existing.get("id"):
+        already_existed = True
+        doc_payload["id"] = existing["id"]
+        doc_payload["created_at"] = existing.get("created_at") or now_iso
+        items = [doc_payload if (isinstance(x, dict) and x.get("id") == existing["id"]) else x for x in items]
+    else:
+        doc_payload["id"] = f"comp_save_{uuid.uuid4().hex[:10]}"
+        doc_payload["created_at"] = now_iso
+        items.insert(0, doc_payload)
+    _save_saved_comp_json(items, user)
+    return {"saved": _strip_saved_doc_meta(doc_payload), "already_existed": already_existed}
+
+
+def get_saved_comparison_result(saved_id, username=None):
+    """Fetches a full saved comparison result record (including slimmed chart points & KPIs) by id."""
+    user = _resolve_username(username)
+    safe_u = _safe_user(user)
+    sid = str(saved_id or "").strip()
+    if not sid:
+        return None
+    try:
+        import db_store
+        if db_store.db is not None and safe_u:
+            col = db_store.db[SAVED_COMPARISON_RESULTS_COLLECTION]
+            doc = col.find_one({"username": safe_u, "id": sid}, {"_id": 0, "username": 0})
+            if doc:
+                return doc
+    except Exception as e:
+        logger.warning(f"MongoDB get_saved_comparison_result fallback for {user}/{sid}: {e}")
+
+    items = _load_saved_comp_json(user)
+    found = next((x for x in items if isinstance(x, dict) and x.get("id") == sid), None)
+    if found:
+        return {k: v for k, v in found.items() if k not in ("_id", "username")}
+    return None
+
+
+def lookup_saved_comparison_results_by_keys(param_keys, username=None):
+    """Fetches saved comparison records matching any canonical param_key in param_keys."""
+    clean_keys = [str(k).strip() for k in (param_keys or []) if str(k or "").strip()]
+    if not clean_keys:
+        return {}
+    user = _resolve_username(username)
+    safe_u = _safe_user(user)
+    matches = {}
+    try:
+        import db_store
+        if db_store.db is not None and safe_u:
+            col = db_store.db[SAVED_COMPARISON_RESULTS_COLLECTION]
+            for doc in col.find({"username": safe_u, "param_key": {"$in": clean_keys}}, {"_id": 0, "username": 0}):
+                pk = doc.get("param_key")
+                if pk:
+                    matches[pk] = doc
+            return matches
+    except Exception as e:
+        logger.warning(f"MongoDB lookup_saved_comparison_results_by_keys fallback for {user}: {e}")
+
+    key_set = set(clean_keys)
+    for item in _load_saved_comp_json(user):
+        if isinstance(item, dict) and item.get("param_key") in key_set:
+            matches[item["param_key"]] = {k: v for k, v in item.items() if k not in ("_id", "username")}
+    return matches
+
+
+def delete_saved_comparison_result(saved_id, username=None):
+    """Deletes a saved comparison result by id for the current user."""
+    user = _resolve_username(username)
+    safe_u = _safe_user(user)
+    sid = str(saved_id or "").strip()
+    if not sid:
+        return False
+    try:
+        import db_store
+        if db_store.db is not None and safe_u:
+            col = db_store.db[SAVED_COMPARISON_RESULTS_COLLECTION]
+            res = col.delete_one({"username": safe_u, "id": sid})
+            return res.deleted_count > 0
+    except Exception as e:
+        logger.warning(f"MongoDB delete_saved_comparison_result fallback for {user}/{sid}: {e}")
+
+    items = _load_saved_comp_json(user)
+    new_items = [x for x in items if not (isinstance(x, dict) and x.get("id") == sid)]
+    if len(new_items) == len(items):
+        return False
+    _save_saved_comp_json(new_items, user)
+    return True
+
+
+
 
