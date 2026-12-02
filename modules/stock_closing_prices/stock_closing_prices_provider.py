@@ -111,6 +111,8 @@ def compute_stock_monthly_prices(prices: List[Dict[str, Any]]) -> List[Dict[str,
 class StockClosingPricesProvider:
     def __init__(self):
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
+        self._telemetry_loaded: bool = False
         self._is_syncing: bool = False
         self._progress: str = "Ready"
         self._percent: int = 0
@@ -123,9 +125,17 @@ class StockClosingPricesProvider:
         self._last_synced_display: str = "Never"
         self._latest_trading_date: str = ""
         self._status_cache: Dict[str, Any] = {}
+        # Defer DB telemetry load until first status/sync endpoint hit
 
-        # Restore telemetry from DB / file if available
-        self._load_telemetry_cache()
+    def _ensure_telemetry_loaded(self) -> None:
+        """Lazily load cached sync telemetry from DB or disk once on first status/sync hit."""
+        if self._telemetry_loaded:
+            return
+        with self._load_lock:
+            if self._telemetry_loaded:
+                return
+            self._load_telemetry_cache()
+            self._telemetry_loaded = True
 
     def _load_telemetry_cache(self):
         """Loads cached sync telemetry from DB or disk."""
@@ -349,6 +359,7 @@ class StockClosingPricesProvider:
 
     def get_sync_status(self) -> Dict[str, Any]:
         """Telemetry status for Admin Exchange Datasets & Feed Synchronization table."""
+        self._ensure_telemetry_loaded()
         market_closed, market_msg = self.is_market_closed()
         target_market_date = self.get_latest_market_trading_date()
 
@@ -440,6 +451,7 @@ class StockClosingPricesProvider:
         """
         if db_store.db is None:
             return {"success": False, "error": "MongoDB Atlas is not connected."}
+        self._ensure_telemetry_loaded()
         
         with self._lock:
             if self._is_syncing:
@@ -593,6 +605,7 @@ class StockClosingPricesProvider:
         scope: 'index' (official 750 stocks), 'custom' (manual/exited tracked stocks), or 'all'.
         Enforces 'take only when market closed' unless explicit administrative force is set.
         """
+        self._ensure_telemetry_loaded()
         sc = str(scope or "index").strip().lower()
         if sc not in ("index", "custom", "all"):
             sc = "index"
@@ -1169,16 +1182,10 @@ class StockClosingPricesProvider:
     def ensure_initialized(self):
         """
         Called on application initialization.
-        Verifies existing stock closing prices dataset and loads telemetry.
-        Automatic sync on boot is completely disabled — synchronization is purely manual
-        via the Admin Settings "Sync Pending Closes" button.
+        Automatic sync and heavy DB scans on boot are disabled — telemetry and status checks
+        load lazily on first Admin/API access, and synchronization is purely manual.
         """
-        try:
-            summary = db_store.load_stock_closing_prices_db(summary_only=True)
-            count = len(summary) if summary else 0
-            logger.info(f"stock_closing_prices verified on init: {count} constituent stocks loaded in DB (Auto-sync disabled, manual sync only).")
-        except Exception as e:
-            logger.warning(f"Error in ensure_initialized: {e}")
+        logger.info("stock_closing_prices initialized lazily (Auto-sync disabled, manual sync only).")
 
 
 # Singleton instance

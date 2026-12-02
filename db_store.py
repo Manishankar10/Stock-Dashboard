@@ -1,6 +1,7 @@
 import os
 import json
 import math
+import threading
 from datetime import date as _iso_date
 from modules.common.ist_datetime import format_ist_display, now_ist
 
@@ -2604,19 +2605,17 @@ def save_equity_tax_slabs_db(slabs):
     return {"success": True, "count": len(cleaned)}
 
 
+_EQUITY_TAX_SLABS_SEED_LOCK = threading.Lock()
+_EQUITY_TAX_SLABS_SEED_CHECKED = False
+
+
 def ensure_equity_tax_slabs_seeded_db():
     """Ensures MongoDB 'equity_tax_slabs' and SQLite contain the default Listed Equity (STT Paid) slabs."""
     seed_rows = _read_equity_tax_slabs_seed()
     if not seed_rows:
         return 0
-    existing = []
-    if db is not None:
-        try:
-            col = db["equity_tax_slabs"]
-            existing = list(col.find({"category_code": "LISTED_EQUITY_STT"}, {"_id": 1, "rule_id": 1}))
-        except Exception as e:
-            print(f"MongoDB check equity_tax_slabs error: {e}")
-    existing_ids = {str(d.get("rule_id") or d.get("_id") or "") for d in existing}
+    seed_ids = [str(r.get("rule_id") or "") for r in seed_rows if r.get("rule_id")]
+    existing_ids = _get_doc_keys("equity_tax_slabs", "equity_tax_slabs", "rule_id", expected_keys=seed_ids)
     missing = [r for r in seed_rows if r.get("rule_id") not in existing_ids]
     if missing:
         res = save_equity_tax_slabs_db(missing)
@@ -2630,6 +2629,16 @@ def load_equity_tax_slabs_db(category_code="LISTED_EQUITY_STT", include_inactive
     from MongoDB collection 'equity_tax_slabs' (with SQLite and seed JSON fallback).
     Sorted chronologically by effective_from ascending.
     """
+    global _EQUITY_TAX_SLABS_SEED_CHECKED
+    if auto_seed and not _EQUITY_TAX_SLABS_SEED_CHECKED and (not category_code or category_code == "LISTED_EQUITY_STT"):
+        with _EQUITY_TAX_SLABS_SEED_LOCK:
+            if not _EQUITY_TAX_SLABS_SEED_CHECKED:
+                try:
+                    ensure_equity_tax_slabs_seeded_db()
+                except Exception as e:
+                    print(f"Lazy seed equity_tax_slabs warning: {e}")
+                _EQUITY_TAX_SLABS_SEED_CHECKED = True
+
     query = {}
     if category_code:
         query["category_code"] = str(category_code).strip()

@@ -78,11 +78,7 @@ def init_store(fetcher=None, data_dir=None):
         _fetcher = fetcher
     if data_dir:
         _DATA_DIR = data_dir
-    try:
-        import db_store
-        db_store.ensure_equity_tax_slabs_seeded_db()
-    except Exception as e:
-        logger.debug(f"Equity tax slabs seed check skipped: {e}")
+    # equity_tax_slabs are lazily verified/seeded on first load_equity_tax_slabs_db() read
 
 
 def _resolve_username(username=None):

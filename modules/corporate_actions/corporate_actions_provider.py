@@ -81,7 +81,9 @@ def _simplify_company_name(name: str) -> str:
 class CorporateActionsProvider:
     def __init__(self, data_dir: str = "."):
         self.data_dir = data_dir
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+        self._load_lock = threading.Lock()
+        self._data_loaded: bool = False
         self._cache_data: Optional[Dict[str, List[Dict[str, Any]]]] = None
         self._last_fetch_time: float = 0
         self._last_updated_iso: Optional[str] = None
@@ -95,9 +97,17 @@ class CorporateActionsProvider:
         self._refresh_progress = ""
         self._refresh_percent = 0
         self._refresh_error = None
+        # Defer DB/seed load (~340 KB) until first endpoint hit
 
-        # Initialize from MongoDB Atlas / SQLite
-        self._init_data_from_db()
+    def ensure_loaded(self) -> None:
+        """Lazily load corporate actions from DB or disk/seed once on first endpoint hit."""
+        if self._data_loaded:
+            return
+        with self._load_lock:
+            if self._data_loaded:
+                return
+            self._init_data_from_db()
+            self._data_loaded = True
 
     def _init_data_from_db(self):
         try:
@@ -377,12 +387,11 @@ class CorporateActionsProvider:
         force_refresh: bool = False,
     ) -> Dict[str, Any]:
         """Return categorized corporate actions, marked with upcoming / past status and user filters."""
+        self.ensure_loaded()
         portfolio_clean = {clean_symbol(s) for s in (portfolio_symbols or set()) if s}
         watchlist_clean = {clean_symbol(s) for s in (watchlist_symbols or set()) if s}
 
         with self._lock:
-            if self._cache_data is None:
-                self._init_data_from_db()
             raw_categories = self._cache_data or self._load_seed()
 
         today_iso = date.today().strftime("%Y-%m-%d")
@@ -451,6 +460,7 @@ class CorporateActionsProvider:
 
     def start_admin_background_refresh(self, force_full: bool = False, *args, **kwargs) -> Dict[str, Any]:
         """Initiate background refresh from official NSE & BSE by Admin."""
+        self.ensure_loaded()
         with self._lock:
             if self._is_refreshing:
                 return {
@@ -534,6 +544,7 @@ class CorporateActionsProvider:
 
     def get_refresh_status(self) -> Dict[str, Any]:
         """Return the current refresh status, counts, and last updated timestamps."""
+        self.ensure_loaded()
         with self._lock:
             data = self._cache_data or {}
             counts = {k: len(v) for k, v in data.items() if isinstance(v, list)}
