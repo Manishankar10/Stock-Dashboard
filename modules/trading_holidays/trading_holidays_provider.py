@@ -62,11 +62,11 @@ class TradingHolidaysProvider:
     def _ensure_initial_db_seed(self):
         """Populates database with official holidays (2012-2026) if missing."""
         try:
-            existing = db_store.load_trading_holidays_db() or []
             if os.path.exists(SEED_FILE_PATH):
                 with open(SEED_FILE_PATH, "r", encoding="utf-8") as f:
                     seed_data = json.load(f)
-                existing_ids = {h.get("holiday_id") for h in existing if isinstance(h, dict) and h.get("holiday_id")}
+                seed_ids = [h.get("holiday_id") for h in seed_data if isinstance(h, dict) and h.get("holiday_id")]
+                existing_ids = db_store.get_trading_holiday_ids_db(expected_ids=seed_ids)
                 missing = [h for h in seed_data if h.get("holiday_id") not in existing_ids]
                 if missing:
                     now_display = format_ist_date(datetime.datetime.now(datetime.timezone.utc).isoformat())

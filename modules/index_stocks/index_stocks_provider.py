@@ -326,16 +326,17 @@ class IndexStocksProvider:
         return updated
 
     def _ensure_initial_db_seed(self):
-        """Pre-populates MongoDB and SQLite on initial boot if empty."""
+        """Pre-populates MongoDB and SQLite on initial boot if any registered index is missing."""
         try:
-            stored = db_store.load_index_constituents_db()
-            if not stored or len(stored) < len(INDEX_REGISTRY):
+            expected_keys = list(INDEX_REGISTRY.keys())
+            stored_keys = db_store.get_index_constituents_keys_db(expected_keys=expected_keys)
+            if not stored_keys or len(stored_keys) < len(expected_keys) or any(k not in stored_keys for k in expected_keys):
                 if os.path.exists(SEED_FILE_PATH):
                     with open(SEED_FILE_PATH, "r", encoding="utf-8") as f:
                         seed_data = json.load(f)
                     now_str = format_ist_display(datetime.datetime.now(datetime.timezone.utc).isoformat())
                     for k, val in seed_data.items():
-                        if not stored or k not in stored:
+                        if k not in stored_keys:
                             db_store.save_index_constituents_db(
                                 index_key=k,
                                 index_name=val.get("name", k),
@@ -350,7 +351,7 @@ class IndexStocksProvider:
                                     "rebalanced": False
                                 }
                             )
-                    logger.info("Successfully seeded all 10 indices into DB store.")
+                    logger.info("Successfully seeded missing indices into DB store.")
         except Exception as e:
             logger.warning(f"Error ensuring initial index stocks DB seed: {e}")
 

@@ -60,8 +60,15 @@ def _get_user_dependencies():
         "load_user_momentum_smallcases": load_user_momentum_smallcases,
         "save_user_momentum_smallcases": save_user_momentum_smallcases,
         "get_user_watchlist_file": get_user_watchlist_file,
-        "get_user_portfolio_file": get_user_portfolio_file
+        "get_user_portfolio_file": get_user_portfolio_file,
     }
+
+
+def _init_user_stores(username):
+    """Lazily initialize/warm user watchlists and portfolios on login or registration."""
+    deps = _get_user_dependencies()
+    deps["load_data"](username)
+    deps["load_portfolios"](username)
 
 @auth_admin_bp.route("/login")
 def login_page():
@@ -102,6 +109,9 @@ def api_login():
     users[username]["login_count"] = users[username].get("login_count", 0) + 1
     save_users(users)
 
+    # Lazily initialize/warm logged-in user's watchlist & portfolio stores
+    _init_user_stores(username)
+
     log_login_event(username, "Success")
     is_admin = users[username].get("is_admin", False) or users[username].get("role") == "admin"
     return jsonify({"success": True, "message": "Logged in successfully!", "username": username, "is_admin": is_admin})
@@ -141,8 +151,7 @@ def api_register():
     save_users(users)
 
     # Initialize user-specific watchlist & portfolio files
-    _get_user_dependencies()["load_data"](safe_username)
-    _get_user_dependencies()["load_portfolios"](safe_username)
+    _init_user_stores(safe_username)
 
     session.permanent = True
     session["username"] = safe_username

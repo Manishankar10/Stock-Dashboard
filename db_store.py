@@ -1585,6 +1585,56 @@ def save_transactions_deals_db(deals, last_updated_iso=None, last_updated_displa
 # INDEX STOCKS & CONSTITUENTS (NIFTY 50, 100, 500, BANK, FIN, MID, SML, MICRO)
 # ==============================================================================
 
+def _get_mongo_doc_keys(collection_name, fallback_field, expected_keys=None):
+    """
+    Returns set of existing document IDs in a MongoDB collection without fetching full docs/arrays.
+    Uses a zero-payload count_documents() fast path when expected_keys all exist.
+    Returns None if MongoDB is unavailable or fails.
+    """
+    if db is None:
+        return None
+    try:
+        col = db[collection_name]
+        if expected_keys:
+            unique_keys = [str(k) for k in set(expected_keys) if k]
+            if unique_keys and col.count_documents({"_id": {"$in": unique_keys}}) == len(unique_keys):
+                return set(unique_keys)
+        docs = col.find({}, {"_id": 1, fallback_field: 1})
+        return {
+            str(d.get(fallback_field) or d.get("_id"))
+            for d in docs
+            if d.get("_id") or d.get(fallback_field)
+        }
+    except Exception as e:
+        print(f"MongoDB _get_mongo_doc_keys({collection_name}) error: {e}")
+        return None
+
+
+def _get_doc_keys(collection_name, sqlite_table, key_column, expected_keys=None):
+    """Returns set of existing document/row keys via Mongo _id/count or SQLite key column."""
+    mongo_keys = _get_mongo_doc_keys(collection_name, key_column, expected_keys=expected_keys)
+    if mongo_keys is not None:
+        return mongo_keys
+
+    conn = None
+    try:
+        _init_sqlite_db()
+        conn = sqlite3.connect(_SQLITE_DB_PATH)
+        rows = conn.execute(f"SELECT {key_column} FROM {sqlite_table}").fetchall()
+        return {str(r[0]) for r in rows if r and r[0]}
+    except Exception as e:
+        print(f"SQLite _get_doc_keys({sqlite_table}) error: {e}")
+    finally:
+        if conn:
+            conn.close()
+    return set()
+
+
+def get_index_constituents_keys_db(expected_keys=None):
+    """Lightweight check returning existing index keys without fetching full stock arrays."""
+    return _get_doc_keys("index_constituents", "index_constituents", "index_key", expected_keys=expected_keys)
+
+
 def load_index_constituents_db(index_key=None):
     """
     Load index constituents from database:
@@ -1878,6 +1928,11 @@ def load_index_rebalance_audit(limit=10):
 # ==============================================================================
 # OFFICIAL TRADING HOLIDAYS (15 YEARS: 2012 - 2026)
 # ==============================================================================
+
+def get_trading_holiday_ids_db(expected_ids=None):
+    """Lightweight check returning existing holiday_ids without fetching all 285 holiday docs."""
+    return _get_doc_keys("trading_holidays", "trading_holidays", "holiday_id", expected_keys=expected_ids)
+
 
 def load_trading_holidays_db(year=None):
     """

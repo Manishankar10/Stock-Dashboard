@@ -76,9 +76,6 @@ def ensure_default_admin(init_user_fn=None):
             else:
                 record["plain_password"] = f"{uname}123"
             changed = True
-        
-        if init_user_fn:
-            init_user_fn(uname)
 
     if changed:
         save_users(users)
