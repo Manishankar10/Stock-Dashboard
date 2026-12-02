@@ -2031,6 +2031,35 @@ button.btn-secondary.msc-comp-save-btn.is-saved:hover {
     }
 }
 
+/* Inline button spinner & disabled states for Ranked Stocks Excel download */
+@keyframes mscBtnSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.msc-btn-spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: mscBtnSpin 0.75s linear infinite;
+    flex-shrink: 0;
+}
+
+button#mscDownloadRankedExcelBtn:disabled,
+button.btn-secondary.msc-header-btn:disabled {
+    opacity: 0.65 !important;
+    cursor: not-allowed !important;
+    box-shadow: none !important;
+}
+
+select#mscRankedExportScope:disabled {
+    opacity: 0.6 !important;
+    cursor: not-allowed !important;
+}
+
 
 
 

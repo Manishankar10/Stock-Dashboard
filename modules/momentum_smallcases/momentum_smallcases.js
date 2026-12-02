@@ -45,6 +45,7 @@
     let momentumSummaryCache = {};
     let currentViewingIndex = null;
     let isSubmitting = false;
+    let isDownloadingRankedExcel = false;
 
     // =========================================================================
     // MODAL TELEPORTATION HELPER
@@ -1647,12 +1648,14 @@
                         </div>
                     </div>
                     <div style="display: inline-flex; align-items: center; gap: 6px; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 6px; padding: 2px 4px;">
-                        <select id="mscRankedExportScope" style="font-size: 11px; font-weight: 700; background: var(--bg-card); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.4); border-radius: 4px; padding: 3px 6px; cursor: pointer; outline: none;" title="Choose whether to download the Current run or All runs as separate tabs">
+                        <select id="mscRankedExportScope" ${isDownloadingRankedExcel ? 'disabled' : ''} style="font-size: 11px; font-weight: 700; background: var(--bg-card); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.4); border-radius: 4px; padding: 3px 6px; cursor: pointer; outline: none;" title="Choose whether to download the Current run or All runs as separate tabs">
                             <option value="current" selected>Current</option>
                             <option value="all">All</option>
                         </select>
-                        <button type="button" class="btn-secondary msc-header-btn" onclick="downloadAllRankedStocksExcel()" style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 5px 12px; font-weight: 600; border-radius: 4px; background: #3b82f6; color: #ffffff; border: none; cursor: pointer; transition: all 0.15s ease;" title="Download Excel covering ranked stocks (.xlsx)">
-                            <span>📥</span> <span>Download Ranked Stocks (.xlsx)</span>
+                        <button type="button" id="mscDownloadRankedExcelBtn" class="btn-secondary msc-header-btn" onclick="downloadAllRankedStocksExcel(this)" ${isDownloadingRankedExcel ? 'disabled' : ''} style="display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 5px 12px; font-weight: 600; border-radius: 4px; background: #3b82f6; color: #ffffff; border: none; cursor: pointer; transition: all 0.15s ease;" title="Download Excel covering ranked stocks (.xlsx)">
+                            ${isDownloadingRankedExcel
+                                ? '<span class="msc-btn-spinner" aria-hidden="true"></span><span>Downloading...</span>'
+                                : '<span>📥</span> <span>Download Ranked Stocks (.xlsx)</span>'}
                         </button>
                     </div>
                 </div>
@@ -3625,14 +3628,28 @@
     // =========================================================================
     // 5a. EXCEL EXPORT FOR ALL / CURRENT RANKED STOCKS
     // =========================================================================
-    async function downloadAllRankedStocksExcel() {
+    async function downloadAllRankedStocksExcel(btnEl) {
         if (!currentStrategy) {
             alertToast('Please select a momentum smallcase strategy first.', 'error');
             return;
         }
+        if (isDownloadingRankedExcel) return;
+
+        const btn = btnEl || document.getElementById('mscDownloadRankedExcelBtn');
+        const scopeSelect = document.getElementById('mscRankedExportScope');
+        if (btn && btn.disabled) return;
+
+        const origBtnHtml = btn ? btn.innerHTML : '<span>📥</span> <span>Download Ranked Stocks (.xlsx)</span>';
+        isDownloadingRankedExcel = true;
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="msc-btn-spinner" aria-hidden="true"></span><span>Downloading...</span>';
+        }
+        if (scopeSelect) {
+            scopeSelect.disabled = true;
+        }
 
         const runIdx = (selectedRunIndex != null) ? selectedRunIndex : (currentStrategy.runs ? currentStrategy.runs.length - 1 : 0);
-        const scopeSelect = document.getElementById('mscRankedExportScope');
         const scope = (scopeSelect ? scopeSelect.value : 'current') || 'current';
         const url = `/api/momentum-smallcases/strategies/${encodeURIComponent(currentStrategy.id)}/runs/${encodeURIComponent(runIdx)}/export-ranked-excel?scope=${encodeURIComponent(scope)}`;
 
@@ -3665,6 +3682,17 @@
             setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
         } catch (err) {
             alertToast('Error downloading Excel: ' + (err.message || err), 'error');
+        } finally {
+            isDownloadingRankedExcel = false;
+            const activeBtn = document.getElementById('mscDownloadRankedExcelBtn') || btn;
+            const activeScope = document.getElementById('mscRankedExportScope') || scopeSelect;
+            if (activeBtn) {
+                activeBtn.disabled = false;
+                activeBtn.innerHTML = origBtnHtml;
+            }
+            if (activeScope) {
+                activeScope.disabled = false;
+            }
         }
     }
 
@@ -6825,14 +6853,22 @@
         const sel = document.getElementById('mscCompSavedSelect');
         const loadBtn = document.getElementById('mscCompLoadSavedBtn');
         const delBtn = document.getElementById('mscCompDeleteSavedBtn');
-        const list = Array.isArray(comparisonState.savedResults) ? comparisonState.savedResults : [];
+        const allSaved = Array.isArray(comparisonState.savedResults) ? comparisonState.savedResults : [];
+        const loadedSavedIds = new Set(
+            (comparisonState.indexRows || [])
+                .map(r => r && r.loadedSavedId)
+                .filter(Boolean)
+        );
+        const list = allSaved.filter(item => item && item.id && !loadedSavedIds.has(item.id));
 
         if (sel) {
             const prevSelected = comparisonState.selectedSavedId || sel.value || '';
-            let optsHtml = `<option value="">📂 Saved Results (${list.length})</option>`;
+            const defaultOptionLabel = (list.length === 0 && allSaved.length > 0)
+                ? `📂 All Saved Loaded (${allSaved.length})`
+                : `📂 Saved Results (${list.length})`;
+            let optsHtml = `<option value="">${escapeHtml(defaultOptionLabel)}</option>`;
             list.forEach(item => {
-                if (!item || !item.id) return;
-                const label = formatSavedComparisonOptionText(item, list);
+                const label = formatSavedComparisonOptionText(item, allSaved);
                 const c = item.common || {};
                 const prev = item.summary_preview || {};
                 const titleInfo = `${item.name} | Inv: ₹${formatCurrency(c.amount_to_invest || 0)} | Cutoff: ${formatDateDisplay(c.cutoff_date || '')} | Fee: ${formatFeePctLabel(c.fee_pct != null ? c.fee_pct : 0.1)}% | ${c.apply_tax ? 'Equity Tax' : 'Pre-Tax'} | CAGR: ${Number(prev.cagr || 0).toFixed(2)}%`;
@@ -7169,6 +7205,7 @@
             const fallbackSavedOption = (!inCatalog && row.index_id)
                 ? `<option value="${escapeHtml(row.index_id)}" data-name="${escapeHtml(row.index_name || row.index_id)}" data-type="${escapeHtml(row.index_type || 'nifty')}" selected>${escapeHtml(row.index_name || row.index_id)} (Saved)</option>`
                 : '';
+            const canRemoveRow = comparisonState.indexRows.length > 1 || Boolean(row.loadedSavedId || comparisonState.simulationResults);
 
             return `
                 <div class="msc-comp-row-card" data-row-id="${escapeHtml(row.id)}" style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-left: 4px solid ${color}; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
@@ -7182,7 +7219,7 @@
                             <button type="button" class="btn-secondary msc-comp-save-btn" data-row-id="${escapeHtml(row.id)}" onclick="saveComparisonIndexRow('${escapeHtml(row.id)}')" disabled title="Run Comparison first to load data before saving">
                                 💾 Save
                             </button>
-                            <button type="button" class="btn-secondary" onclick="removeComparisonIndexRow('${escapeHtml(row.id)}')" ${comparisonState.indexRows.length <= 1 ? 'disabled style="opacity: 0.4; cursor: not-allowed;"' : ''} style="height: 26px; font-size: 11px; padding: 0 9px; border-radius: 6px; color: #ef4444; border-color: rgba(239, 68, 68, 0.35); display: inline-flex; align-items: center; gap: 4px;" title="Remove this index from comparison">
+                            <button type="button" class="btn-secondary" onclick="removeComparisonIndexRow('${escapeHtml(row.id)}')" ${!canRemoveRow ? 'disabled' : ''} style="height: 26px; font-size: 11px; padding: 0 9px; border-radius: 6px; color: #ef4444; border-color: rgba(239, 68, 68, 0.35); display: inline-flex; align-items: center; gap: 4px; ${!canRemoveRow ? 'opacity: 0.4; cursor: not-allowed;' : ''}" title="${comparisonState.indexRows.length <= 1 ? (canRemoveRow ? 'Remove loaded result and reset card' : 'At least one index is required for comparison') : 'Remove this index from comparison'}">
                                 🗑️ Remove
                             </button>
                         </div>
@@ -7528,18 +7565,33 @@
     }
 
     function removeComparisonIndexRow(rowId) {
-        if (comparisonState.indexRows.length <= 1) {
+        const removedRow = comparisonState.indexRows.find(r => r.id === rowId);
+        const canClearSingleLoaded = comparisonState.indexRows.length <= 1 && Boolean(removedRow?.loadedSavedId || comparisonState.simulationResults);
+        if (comparisonState.indexRows.length <= 1 && !canClearSingleLoaded) {
             alertToast('At least one index is required for comparison.', 'warning');
             return;
         }
 
         // Get index name before removing
-        const removedRow = comparisonState.indexRows.find(r => r.id === rowId);
         const removedName = removedRow?.index_name || 'Index';
 
         syncComparisonRowsFromDOM();
-        comparisonState.indexRows = comparisonState.indexRows.filter(r => r.id !== rowId);
-        renderComparisonIndexRows();
+        if (canClearSingleLoaded && removedRow) {
+            delete removedRow.loadedSavedId;
+            const cat = comparisonState.indicesCatalog || [];
+            const defIdx = cat[0] || { id: 'NIFTY_50', name: 'NIFTY 50', type: 'nifty' };
+            removedRow.index_id = defIdx.id;
+            removedRow.index_name = defIdx.name;
+            removedRow.index_type = defIdx.type || 'nifty';
+            removedRow.no_of_stocks = 12;
+            removedRow.exit_regime_ranking = 22;
+            removedRow.rebalance_day = 21;
+            removedRow.trim_existing = 'no';
+            removedRow.trading_days_per_month = 21;
+            removedRow.formula = DEFAULT_COMP_FORMULA;
+        } else {
+            comparisonState.indexRows = comparisonState.indexRows.filter(r => r.id !== rowId);
+        }
 
         // If simulation results are currently active, remove line from graph and update details
         if (comparisonState.simulationResults) {
@@ -7557,7 +7609,8 @@
 
             const remainingResults = comparisonState.simulationResults.results || [];
 
-            if (remainingResults.length > 0) {
+            if (remainingResults.length > 0 && !canClearSingleLoaded) {
+                renderComparisonIndexRows();
                 // Re-render Chart.js multi-line canvas with remaining index lines
                 renderComparisonMultiLineChart(comparisonState.simulationResults);
 
@@ -7571,6 +7624,7 @@
             } else {
                 // No simulation results remaining
                 comparisonState.simulationResults = null;
+                renderComparisonIndexRows();
                 if (comparisonState.chartInstance) {
                     comparisonState.chartInstance.destroy();
                     comparisonState.chartInstance = null;
@@ -7592,8 +7646,11 @@
                 alertToast(`Removed '${removedName}'.`, 'info');
             }
         } else {
+            renderComparisonIndexRows();
             alertToast(`Removed '${removedName}' from comparison configuration.`, 'info');
         }
+
+        renderSavedComparisonDropdown();
 
         // Keep floating dock in sync if minimized
         if (comparisonState.isMinimized) {
@@ -7859,6 +7916,7 @@
                                 const matchDoc = lookupData.matches[p.key];
                                 if (matchDoc && matchDoc.result && !comparisonState.cachedIndices[p.key]) {
                                     comparisonState.cachedIndices[p.key] = matchDoc.result;
+                                    p.row.loadedSavedId = matchDoc.id || null;
                                     savedLoadedCount++;
 
                                     const { result: _omit, ...metaOnly } = matchDoc;
@@ -7878,15 +7936,25 @@
                 }
             }
 
-            if (savedListUpdated) {
-                renderSavedComparisonDropdown();
-            }
-
             // 2. Remaining rows not satisfied by browser memory or saved DB must be simulated
             const uncachedRows = notInMemPairs
                 .filter(p => !comparisonState.cachedIndices[p.key])
                 .map(p => p.row);
             const reusedCount = comparisonState.indexRows.length - uncachedRows.length;
+
+            // Any row freshly simulated with different settings no longer represents a prior loadedSavedId
+            if (uncachedRows.length > 0) {
+                uncachedRows.forEach(r => {
+                    if (r && r.loadedSavedId) {
+                        delete r.loadedSavedId;
+                        savedListUpdated = true;
+                    }
+                });
+            }
+
+            if (savedListUpdated) {
+                renderSavedComparisonDropdown();
+            }
 
             if (runText) {
                 if (uncachedRows.length > 0 && reusedCount > 0) {
@@ -7979,6 +8047,8 @@
                 transientUnverified,
                 taxBackendMissingWarn
             });
+            renderComparisonIndexRows();
+            renderSavedComparisonDropdown();
 
             if (uncachedRows.length > 0 && reusedCount > 0) {
                 alertToast(`Done! Reused ${savedLoadedCount} saved + ${memCachedCount} cached index result(s), and simulated ${uncachedRows.length} new.`, 'success');
@@ -8127,6 +8197,7 @@
 
             const buildRowFromSaved = (existingRows) => ({
                 id: `comp_row_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                loadedSavedId: saved.id,
                 index_id: savedCfg.index_id || saved.result.index_id || 'NIFTY_50',
                 index_name: savedCfg.index_name || saved.result.index_name || 'Index',
                 index_type: savedCfg.index_type || (savedCfg.index_id && String(savedCfg.index_id).startsWith('MANUAL_') ? 'manual' : 'nifty'),
@@ -8140,8 +8211,10 @@
             });
 
             if (commonMatchesCurr && comparisonState.simulationResults && Array.isArray(comparisonState.indexRows) && comparisonState.indexRows.length > 0) {
-                const alreadyInRows = comparisonState.indexRows.some(r => buildComparisonParamKey(savedCommon, r) === canonKey);
-                if (!alreadyInRows) {
+                const existingMatchRow = comparisonState.indexRows.find(r => buildComparisonParamKey(savedCommon, r) === canonKey);
+                if (existingMatchRow) {
+                    existingMatchRow.loadedSavedId = saved.id;
+                } else {
                     comparisonState.indexRows.push(buildRowFromSaved(comparisonState.indexRows));
                 }
             } else {
@@ -8155,6 +8228,7 @@
             const effectiveCommon = getCurrentComparisonCommonParams();
             assembleAndRenderComparisonFromCache(effectiveCommon);
 
+            comparisonState.selectedSavedId = '';
             renderSavedComparisonDropdown();
             refreshComparisonSaveButtonsState();
             alertToast(`Loaded saved result "${saved.name}"!`, 'success');
@@ -8609,7 +8683,8 @@
         if (legendContainer) {
             legendContainer.innerHTML = results.map((res, idx) => `
                 <button type="button" class="msc-comp-pill" data-idx="${idx}" onclick="${selectFnName}(${idx})" style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 4px 10px; border-radius: 20px; background: rgba(15, 23, 42, 0.6); border: 1.5px solid ${res.color}; color: var(--text-primary); cursor: pointer; transition: all 0.15s ease;">
-                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${res.color};"></span>
+                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${res.color}; flex-shrink: 0;"></span>
+                    <span style="font-weight: 700; color: ${res.color};">#${idx + 1}</span>
                     <strong>${escapeHtml(res.index_name || res.name)}</strong>
                 </button>
             `).join('');
@@ -8618,7 +8693,8 @@
         if (selectorContainer) {
             selectorContainer.innerHTML = results.map((res, idx) => `
                 <button type="button" class="msc-comp-select-pill" id="${pillPrefix}_${idx}" data-idx="${idx}" onclick="${selectFnName}(${idx})" style="display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 4px 12px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-color); color: var(--text-secondary); cursor: pointer; transition: all 0.15s ease;">
-                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${res.color};"></span>
+                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${res.color}; flex-shrink: 0;"></span>
+                    <span style="font-weight: 700; color: ${res.color};">#${idx + 1}</span>
                     <span>${escapeHtml(res.index_name || res.name)}</span>
                 </button>
             `).join('');
