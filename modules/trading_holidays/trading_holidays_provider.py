@@ -45,6 +45,8 @@ class TradingHolidaysProvider:
         self._error: Optional[str] = None
         self._last_result: Optional[Dict[str, Any]] = None
         self._last_synced_display: str = "Never"
+        self._seed_lock = threading.Lock()
+        self._seeded: bool = False
 
         # Load persisted telemetry if available
         if os.path.exists(TELEMETRY_FILE_PATH):
@@ -57,7 +59,16 @@ class TradingHolidaysProvider:
                 pass
 
         # Pre-seed DB with official holiday history (2012-2026) if any seed entries are missing
-        self._ensure_initial_db_seed()
+        # DB seed check runs lazily via ensure_seeded() on first holiday API/service access.
+
+    def ensure_seeded(self):
+        """Ensure official holidays (2012-2026) are seeded in DB before first read/sync."""
+        if self._seeded:
+            return
+        with self._seed_lock:
+            if self._seeded:
+                return
+            self._ensure_initial_db_seed()
 
     def _ensure_initial_db_seed(self):
         """Populates database with official holidays (2012-2026) if missing."""
@@ -72,11 +83,13 @@ class TradingHolidaysProvider:
                     now_display = format_ist_date(datetime.datetime.now(datetime.timezone.utc).isoformat())
                     db_store.save_trading_holidays_db(missing, last_synced_display=now_display)
                     logger.info(f"Seeded {len(missing)} missing official trading holidays (2012-2026) into DB.")
+            self._seeded = True
         except Exception as e:
             logger.warning(f"Error ensuring trading holidays DB seed: {e}")
 
     def get_all_holidays(self, year: Optional[int] = None) -> List[Dict[str, Any]]:
         """Returns list of official trading holidays sorted chronologically."""
+        self.ensure_seeded()
         return db_store.load_trading_holidays_db(year=year) or []
 
     def get_next_holiday(self) -> Optional[Dict[str, Any]]:
@@ -120,6 +133,7 @@ class TradingHolidaysProvider:
 
     def get_sync_status(self) -> Dict[str, Any]:
         """Telemetry status for Admin Exchange Datasets & Feed Synchronization table."""
+        self.ensure_seeded()
         telemetry = db_store.get_trading_holidays_telemetry_db()
         next_h = self.get_next_holiday()
 
@@ -147,6 +161,7 @@ class TradingHolidaysProvider:
 
     def start_background_sync(self, only_if_not_exists: bool = False, force: bool = False) -> Dict[str, Any]:
         """Triggers background sync for current year trading holidays."""
+        self.ensure_seeded()
         with self._lock:
             if self._is_syncing:
                 return {"success": False, "message": "Trading holiday sync is already in progress."}

@@ -9,7 +9,7 @@ from threading import Lock
 from urllib.parse import urljoin, urlparse
 
 import requests
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 from modules.app_config import get_app_setting
 
 
@@ -88,7 +88,7 @@ def _read_source(url):
 
 
 def _extract_html_text(body):
-    soup = BeautifulSoup(body, "html.parser")
+    soup = parse_html(body)
     for node in soup(["script", "style", "noscript", "svg", "nav", "footer", "header"]):
         node.decompose()
     return " ".join(soup.get_text(" ", strip=True).split())[:MAX_TEXT_CHARS]

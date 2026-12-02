@@ -11,8 +11,15 @@ import time
 from urllib.parse import quote, urljoin, urlparse
 
 import requests
-from bs4 import BeautifulSoup
-from openpyxl import load_workbook
+from modules.common.html_utils import parse_html
+
+
+def _load_xlsx_workbook(content: bytes):
+    """Lazily import openpyxl and open an in-memory workbook read-only."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    return load_workbook(BytesIO(content), read_only=True, data_only=True)
 
 
 AMFI_NAV_PAGE = "https://www.amfiindia.com/net-asset-value/nav-download"
@@ -52,7 +59,7 @@ def _discover_report_url(label="Complete NAV Report", old=False):
     except requests.RequestException as exc:
         raise AMFIError("AMFI's NAV download page could not be reached.") from exc
 
-    soup = BeautifulSoup(_decode(response), "html.parser")
+    soup = parse_html(_decode(response))
     candidates = []
     for element in soup.find_all(["a", "button", "input"]):
         text = " ".join([
@@ -272,7 +279,7 @@ def _parse_history_rows(text):
     for fields in field_rows:
         add_row(fields)
     if not result and "<tr" in (text or "").lower():
-        soup = BeautifulSoup(text, "html.parser")
+        soup = parse_html(text)
         for row in soup.find_all("tr"):
             add_row([cell.get_text(" ", strip=True) for cell in row.find_all(["td", "th"])])
     return result
@@ -451,7 +458,7 @@ def _fetch_groww_portfolio(scheme_name):
                 pass
 
         if not holdings:
-            soup = BeautifulSoup(page.text, "html.parser")
+            soup = parse_html(page.text)
             holdings_table = None
             for t in soup.find_all("table"):
                 rows = t.find_all("tr")
@@ -532,7 +539,7 @@ def _fetch_hdfc_fund_facts(scheme):
         return {"source_url": url, "source_name": "HDFC Mutual Fund", "unavailable": True}
 
     raw = response.text
-    soup = BeautifulSoup(raw, "html.parser")
+    soup = parse_html(raw)
     text = soup.get_text(" ", strip=True)
 
     def value(pattern, source=raw):
@@ -586,7 +593,7 @@ def _fetch_motilal_fund_facts(scheme):
         return {"source_url": url, "source_name": "Motilal Oswal AMC", "unavailable": True}
 
     raw = response.text
-    soup = BeautifulSoup(raw, "html.parser")
+    soup = parse_html(raw)
     text = soup.get_text(" ", strip=True)
 
     def value(pattern, source=raw):
@@ -706,7 +713,7 @@ def _fetch_angel_one_fund_facts(scheme):
     if not matched_response:
         return {"source_url": candidate_urls[0], "source_name": "Angel One", "unavailable": True}
 
-    soup = BeautifulSoup(matched_response.text, "html.parser")
+    soup = parse_html(matched_response.text)
     text = soup.get_text(" ", strip=True)
 
     def find(pattern, source=text):
@@ -775,7 +782,7 @@ def _hdfc_official_portfolio(base_name):
     try:
         listing = requests.get(listing_url, headers=HEADERS, timeout=TIMEOUT)
         listing.raise_for_status()
-        soup = BeautifulSoup(listing.text, "html.parser")
+        soup = parse_html(listing.text)
         target = re.sub(r"[^a-z0-9]", "", base_name.lower())
         candidates = []
         for anchor in soup.find_all("a", href=True):
@@ -789,7 +796,7 @@ def _hdfc_official_portfolio(base_name):
         label, file_url = candidates[0]
         book_response = requests.get(file_url, headers=HEADERS, timeout=TIMEOUT)
         book_response.raise_for_status()
-        book = load_workbook(BytesIO(book_response.content), read_only=True, data_only=True)
+        book = _load_xlsx_workbook(book_response.content)
     except Exception:
         return [], [], None
     holdings = []
@@ -856,7 +863,7 @@ def _motilal_official_portfolio(raw, page_url):
     try:
         response = requests.get(file_url, headers=HEADERS, timeout=TIMEOUT)
         response.raise_for_status()
-        book = load_workbook(BytesIO(response.content), read_only=True, data_only=True)
+        book = _load_xlsx_workbook(response.content)
     except Exception:
         return [], [], None
     holdings = []
@@ -884,7 +891,7 @@ def _follow_history_frames(client, response, headers, depth=0, timeout=None):
     """Follow AMFI's legacy frameset wrapper to its actual history report."""
     if depth >= 3:
         return {}
-    soup = BeautifulSoup(_decode(response), "html.parser")
+    soup = parse_html(_decode(response))
     for frame in soup.find_all(["frame", "iframe"]):
         source = str(frame.get("src") or "").strip()
         if not source or source.startswith(("#", "about:", "javascript:")):
@@ -922,7 +929,7 @@ def _fetch_history_from_amfi_form(start_date, end_date, headers, amc_name=None, 
     except requests.RequestException:
         return None
 
-    soup = BeautifulSoup(_decode(page), "html.parser")
+    soup = parse_html(_decode(page))
     forms = []
     for form in soup.find_all("form"):
         heading = form.find_previous(["h2", "h3", "h4"])

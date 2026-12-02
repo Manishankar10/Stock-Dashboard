@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +264,7 @@ def get_all_investors_from_db() -> Dict[str, Any]:
 
 def _parse_investor_index_table(html: str, category: str) -> List[Dict[str, Any]]:
     """Parse the directory table of superstar investors from HTML."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_html(html)
     tbl = soup.find("table")
     if not tbl:
         return []
@@ -1398,7 +1398,7 @@ def get_peoples_sync_status() -> Dict[str, Any]:
 
 def _parse_holding_table(html: str) -> Tuple[List[str], Dict[str, Dict[str, Any]]]:
     """Extract quarters and stock rows from a superstar portfolio page."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = parse_html(html)
     tbl = soup.find("table")
     if not tbl:
         return [], {}
@@ -1478,7 +1478,7 @@ def _fetch_custom_query_portfolio(query_term: str, target_id: Optional[str] = No
         if r.status_code != 200:
             return {"error": "Could not retrieve records for this entity.", "stocks": [], "quarters": []}
 
-        soup = BeautifulSoup(r.text, "html.parser")
+        soup = parse_html(r.text)
         tbl = soup.find("table")
         if not tbl:
             return {"error": "No holdings found for this query.", "stocks": [], "quarters": []}
@@ -1640,7 +1640,7 @@ def fetch_investor_portfolio(investor_id: str, slug: str) -> Dict[str, Any]:
 
     investor_info: Dict[str, Any] = {"id": investor_id, "slug": slug}
     if html_latest:
-        soup = BeautifulSoup(html_latest, "html.parser")
+        soup = parse_html(html_latest)
         h1 = soup.find("h1")
         if h1:
             clean_title = re.sub(r"['’]s\s*portfolio.*$", "", h1.text.strip(), flags=re.IGNORECASE).strip()

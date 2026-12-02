@@ -570,8 +570,8 @@ def get_official_trading_holidays(force_refresh=False):
             return set(_HOLIDAYS_CACHE)
 
     try:
-        from db_store import load_trading_holidays_db
-        holidays_list = load_trading_holidays_db() or []
+        from modules.trading_holidays.trading_holidays_provider import trading_holidays_provider
+        holidays_list = trading_holidays_provider.get_all_holidays()
         holidays_set = set()
         for h in holidays_list:
             d_str = h.get("date")

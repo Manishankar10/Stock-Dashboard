@@ -13,7 +13,7 @@ import re
 from threading import Lock
 import time
 
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 import requests
 
 logger = logging.getLogger("broker_research_provider")
@@ -225,7 +225,7 @@ def fetch_trendlyne_reports(symbol):
         if not r_page or r_page.status_code != 200:
             return []
 
-        soup = BeautifulSoup(r_page.text, "html.parser")
+        soup = parse_html(r_page.text)
         rows = soup.find_all("tr")
 
         cutoff_date = datetime.now() - timedelta(days=240)  # ~8 months filter
@@ -327,7 +327,7 @@ def fetch_screener_bse_documents(symbol):
         if not r or r.status_code != 200:
             return []
 
-        soup = BeautifulSoup(r.text, "html.parser")
+        soup = parse_html(r.text)
         sec = soup.find("section", id="documents")
         if not sec:
             return []
@@ -957,7 +957,7 @@ def _get_icici_catalog(force_refresh=False):
         if not r or r.status_code != 200:
             return []
 
-        soup = BeautifulSoup(r.text, "html.parser")
+        soup = parse_html(r.text)
         tables = soup.find_all("table", class_="tablePositionalinvesting")
         if not tables:
             return []

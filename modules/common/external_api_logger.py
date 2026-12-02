@@ -20,6 +20,7 @@ EXTERNAL_LOGS_INDEX = os.path.join(APP_DATA_DIR, "external_api_logs.json")
 
 # In-memory buffer to keep recent logs cached for fast queries
 _LOGS_CACHE = []
+_LOGS_LOADED = False
 _LOGS_LOCK = threading.Lock()
 _INSTALLED = False
 
@@ -323,6 +324,7 @@ def record_external_call(
             logger.warning(f"Failed to write individual log file {individual_file_path}: {e}")
 
         # 2. Update thread-safe in-memory cache and master index JSON file
+        _init_logs_cache()
         with _LOGS_LOCK:
             _LOGS_CACHE.insert(0, log_record)
             if len(_LOGS_CACHE) > MAX_INDEXED_LOGS:
@@ -491,7 +493,6 @@ def install_external_api_logger(app=None):
         return
 
     _ensure_dirs()
-    _init_logs_cache()
 
     # 1. Patch requests.Session.request
     try:
@@ -537,19 +538,22 @@ def install_external_api_logger(app=None):
 
 
 def _init_logs_cache():
-    """Load existing logs from index file or disk into cache on startup."""
-    global _LOGS_CACHE
+    """Load existing logs from index file or disk into cache lazily."""
+    global _LOGS_CACHE, _LOGS_LOADED
     with _LOGS_LOCK:
-        if _LOGS_CACHE:
+        if _LOGS_LOADED or _LOGS_CACHE:
+            _LOGS_LOADED = True
             return
 
         if os.path.exists(EXTERNAL_LOGS_INDEX):
             try:
                 with open(EXTERNAL_LOGS_INDEX, "r", encoding="utf-8") as f:
                     _LOGS_CACHE = json.load(f)
+                    _LOGS_LOADED = True
                     return
             except Exception:
                 _LOGS_CACHE = []
+                _LOGS_LOADED = True
 
         # Fallback: scan disk folder if index is missing
         if os.path.exists(EXTERNAL_LOGS_DIR):
@@ -569,8 +573,10 @@ def _init_logs_cache():
                     except Exception:
                         pass
                 _LOGS_CACHE = loaded
+                _LOGS_LOADED = True
             except Exception:
                 _LOGS_CACHE = []
+                _LOGS_LOADED = True
 
 
 def get_external_api_logs_paginated(
@@ -722,7 +728,7 @@ def delete_all_external_api_logs():
     Deletes all individual log JSON files in app_data/external_api_logs/,
     clears app_data/external_api_logs.json, and resets in-memory cache.
     """
-    global _LOGS_CACHE
+    global _LOGS_CACHE, _LOGS_LOADED
     deleted_files = 0
 
     with _LOGS_LOCK:
@@ -746,6 +752,7 @@ def delete_all_external_api_logs():
 
         # 3. Reset in-memory cache
         _LOGS_CACHE = []
+        _LOGS_LOADED = True
 
     logger.info(f"Deleted {deleted_files} external API log files.")
     return {

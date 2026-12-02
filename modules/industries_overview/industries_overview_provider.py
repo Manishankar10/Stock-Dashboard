@@ -13,7 +13,7 @@ import requests
 import urllib3.util.connection as urllib3_cn
 from urllib3.util.retry import Retry
 from requests.adapters import HTTPAdapter
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 
 def _enforce_ipv4():
     """Force IPv4 socket resolution globally to eliminate [Errno 101] Network is unreachable."""
@@ -491,7 +491,7 @@ class IndustriesOverviewProvider:
             return []
 
         try:
-            soup = BeautifulSoup(r.text, 'html.parser')
+            soup = parse_html(r.text)
             stocks = _parse_stocks_table_rows(soup)
 
             total_pages = 1
@@ -519,7 +519,7 @@ class IndustriesOverviewProvider:
                         p_url = f"{target_url}?page={p}"
                         pr = session.get(p_url, timeout=(4, 8))
                         if pr.status_code == 200:
-                            psoup = BeautifulSoup(pr.text, 'html.parser')
+                            psoup = parse_html(pr.text)
                             stocks.extend(_parse_stocks_table_rows(psoup))
                     except Exception as pe:
                         print(f"Warning: failed page {p} of {clean_path}: {pe}")
@@ -582,7 +582,7 @@ class IndustriesOverviewProvider:
             if r.status_code != 200:
                 raise Exception(f"Failed to fetch screener market page: HTTP {r.status_code}")
 
-            soup = BeautifulSoup(r.text, 'html.parser')
+            soup = parse_html(r.text)
             table = soup.find('table')
             if not table:
                 raise Exception("Table not found on market page")
@@ -736,7 +736,7 @@ class IndustriesOverviewProvider:
         if r.status_code != 200:
             raise Exception(f"Failed to fetch screener market page: HTTP {r.status_code}")
 
-        soup = BeautifulSoup(r.text, 'html.parser')
+        soup = parse_html(r.text)
         table = soup.find('table')
         if not table:
             raise Exception("Table not found on market page")

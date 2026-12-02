@@ -1,5 +1,5 @@
 import requests
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 import re
 import time
 from modules.common.ist_datetime import format_ist_standard, format_ist_display
@@ -38,7 +38,7 @@ def fetch_live_bullion_rates(force_refresh=False):
     try:
         r_gold = requests.get('https://www.goodreturns.in/gold-rates/', headers=headers, timeout=8)
         if r_gold.status_code == 200:
-            soup = BeautifulSoup(r_gold.text, 'html.parser')
+            soup = parse_html(r_gold.text)
             table = soup.find('table')
             if table:
                 for tr in table.find_all('tr'):
@@ -61,7 +61,7 @@ def fetch_live_bullion_rates(force_refresh=False):
     try:
         r_silver = requests.get('https://www.goodreturns.in/silver-rates/', headers=headers, timeout=8)
         if r_silver.status_code == 200:
-            soup_s = BeautifulSoup(r_silver.text, 'html.parser')
+            soup_s = parse_html(r_silver.text)
             table_s = soup_s.find('table')
             if table_s:
                 for tr in table_s.find_all('tr'):

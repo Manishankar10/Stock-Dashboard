@@ -7,7 +7,7 @@ import requests
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor
 from flask import Blueprint, request, jsonify, session, render_template
@@ -313,7 +313,7 @@ def fetch_fii_dii_data(force_refresh=False):
         url = 'https://economictimes.indiatimes.com/markets/fii-dii-activity'
         r = requests.get(url, headers=headers, timeout=6)
         if r.status_code == 200:
-            soup = BeautifulSoup(r.text, 'html.parser')
+            soup = parse_html(r.text)
             tables = soup.find_all('table')
             dates = []
             if len(tables) >= 4:
@@ -700,7 +700,7 @@ def fetch_live_gold_silver_rates(force_refresh=False):
     try:
         resp = requests.get(url, headers=headers, timeout=8)
         resp.raise_for_status()
-        soup = BeautifulSoup(resp.content, 'html.parser')
+        soup = parse_html(resp.content)
 
         result = {
             "date": "",

@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 from modules.common.ist_datetime import format_ist_display, now_ist
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +260,7 @@ class QuarterlyResultsProvider:
 
         try:
             r = s.get("https://www.screener.in/login/", timeout=10)
-            soup = BeautifulSoup(r.text, "html.parser")
+            soup = parse_html(r.text)
             csrf_inp = soup.find("input", {"name": "csrfmiddlewaretoken"})
             if not csrf_inp:
                 logger.warning("CSRF token not found on Screener login page.")
@@ -606,7 +606,7 @@ class QuarterlyResultsProvider:
                     logger.warning(f"Failed to fetch {url}: HTTP {resp.status_code if resp else 'None'}")
                     break
 
-                soup = BeautifulSoup(resp.text, "html.parser")
+                soup = parse_html(resp.text)
                 tables = soup.find_all("table")
                 if not tables:
                     logger.info(f"No tables on page {page}. Ending pagination.")

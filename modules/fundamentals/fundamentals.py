@@ -27,7 +27,7 @@ except ImportError:
 import requests
 import time
 import re
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 
 fundamentals_bp = Blueprint("fundamentals", __name__, template_folder=".")
 
@@ -383,7 +383,7 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
             return None
 
         # Re-parse soup from the successfully fetched working URL response
-        soup = BeautifulSoup(r.text, "html.parser")
+        soup = parse_html(r.text)
         h1 = soup.find("h1")
         name = h1.text.strip() if h1 else base_sym
 
@@ -411,7 +411,7 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
                     try:
                         std_res = requests.get(f"https://www.screener.in/company/{base_sym}/", headers=headers, timeout=8)
                         if std_res.status_code == 200:
-                            soup = BeautifulSoup(std_res.text, "html.parser")
+                            soup = parse_html(std_res.text)
                             final_url = f"https://www.screener.in/company/{base_sym}/"
                     except Exception:
                         pass
@@ -558,7 +558,7 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
                 std_url = f"https://www.screener.in/company/{base_sym}/"
                 std_res = requests.get(std_url, headers=headers, timeout=8)
                 if std_res.status_code == 200:
-                    soup = BeautifulSoup(std_res.text, "html.parser")
+                    soup = parse_html(std_res.text)
                     final_url = std_url
                     actual_mode = "standalone"
                     has_consolidated = False
@@ -577,7 +577,7 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
             try:
                 p_res = future_peers.result()
                 if p_res and p_res.status_code == 200:
-                    p_soup = BeautifulSoup(p_res.text, "html.parser")
+                    p_soup = parse_html(p_res.text)
                     p_tbl = p_soup.find("table")
                     if p_tbl:
                         trs = p_tbl.find_all("tr")
@@ -599,7 +599,7 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
             try:
                 p_res = requests.get(f"https://www.screener.in/api/company/{warehouse_id}/peers/", headers=headers, timeout=6)
                 if p_res.status_code == 200:
-                    p_soup = BeautifulSoup(p_res.text, "html.parser")
+                    p_soup = parse_html(p_res.text)
                     p_tbl = p_soup.find("table")
                     if p_tbl:
                         trs = p_tbl.find_all("tr")

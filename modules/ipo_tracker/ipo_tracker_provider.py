@@ -19,7 +19,7 @@ import time
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-from bs4 import BeautifulSoup
+from modules.common.html_utils import parse_html
 from db_store import db as _mongo_db
 
 try:
@@ -262,7 +262,7 @@ def _fetch_from_investorgain():
     if not resp or resp.status_code != 200 or not resp.text:
         return None
 
-    soup = BeautifulSoup(resp.text, "html.parser")
+    soup = parse_html(resp.text)
     table = soup.find("table", id="reportTable") or soup.find("table")
     if not table:
         return None
@@ -395,7 +395,7 @@ def _fetch_from_ipowatch():
     if not resp or resp.status_code != 200 or not resp.text:
         return None
 
-    soup = BeautifulSoup(resp.text, "html.parser")
+    soup = parse_html(resp.text)
     tables = soup.find_all("table")
     if not tables:
         return None
@@ -470,7 +470,7 @@ def _fetch_from_ipoji():
     if not resp or resp.status_code != 200 or not resp.text:
         return None
 
-    soup = BeautifulSoup(resp.text, "html.parser")
+    soup = parse_html(resp.text)
     table = soup.find("table")
     if not table:
         return None
