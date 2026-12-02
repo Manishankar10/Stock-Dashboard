@@ -245,6 +245,8 @@ class ShareholdingProvider:
         self.batches_dir.mkdir(parents=True, exist_ok=True)
 
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
+        self._data_loaded: bool = False
         self._cache_records: List[Dict[str, Any]] = []
         self._last_synced: float = 0
         self._last_synced_display: str = ""
@@ -257,9 +259,17 @@ class ShareholdingProvider:
         self._total_batches: int = 0
         self._refresh_error: Optional[str] = None
         self._last_refresh_result: Optional[Dict[str, Any]] = None
+        # Defer heavy DB/disk loading (~2.5-4.2 MB) until first endpoint hit
 
-        # Load initial records from DB or disk if present
-        self._load_from_disk()
+    def ensure_loaded(self) -> None:
+        """Lazily load stored shareholding patterns from DB or disk once on first endpoint hit."""
+        if self._data_loaded:
+            return
+        with self._load_lock:
+            if self._data_loaded:
+                return
+            self._load_from_disk()
+            self._data_loaded = True
 
     def _load_from_disk(self) -> None:
         """Load stored shareholding patterns from DB (MongoDB/SQLite) or fallback JSON."""
@@ -439,6 +449,7 @@ class ShareholdingProvider:
 
     def get_status(self) -> Dict[str, Any]:
         """Return provider status including last synced time, batch progress, and count of records done."""
+        self.ensure_loaded()
         now = time.time()
         elapsed = now - self._last_synced if self._last_synced > 0 else 999999
         remaining = max(0, int(CACHE_TTL_SECONDS - elapsed))
@@ -477,6 +488,7 @@ class ShareholdingProvider:
 
     def start_background_refresh(self, force: bool = False, force_full: bool = False) -> Dict[str, Any]:
         """Start sync in an isolated background thread so HTTP client never times out (504/502)."""
+        self.ensure_loaded()
         now = time.time()
         with self._lock:
             if self._is_refreshing:
@@ -535,6 +547,7 @@ class ShareholdingProvider:
         download XBRL files into temp folder, and incrementally update the DB after each batch.
         Tracks every count of records done with real-time progress.
         """
+        self.ensure_loaded()
         now = time.time()
         with self._lock:
             if not is_worker:
@@ -1011,6 +1024,7 @@ class ShareholdingProvider:
 
     def get_two_quarters_info(self) -> Tuple[str, Tuple[str, str]]:
         """Determine the top two comparative quarters across cached records dynamically."""
+        self.ensure_loaded()
         import collections
         q_pairs = collections.Counter()
         with self._lock:
@@ -1200,6 +1214,7 @@ class ShareholdingProvider:
                 "matches": [],
             }
 
+        self.ensure_loaded()
         with self._lock:
             recs = list(self._cache_records)
 
@@ -1240,6 +1255,7 @@ class ShareholdingProvider:
         watchlist_symbols: Optional[Set[str]] = None,
     ) -> Dict[str, Any]:
         """Query, filter, and paginate shareholding records without hitting external networks."""
+        self.ensure_loaded()
         with self._lock:
             records = list(self._cache_records)
             status_meta = self.get_status()

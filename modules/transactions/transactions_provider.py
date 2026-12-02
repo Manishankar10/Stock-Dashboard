@@ -11,7 +11,7 @@ import os
 from modules.common.ist_datetime import format_ist_display, now_ist
 from pathlib import Path
 import re
-from threading import Lock, Thread
+from threading import Lock, RLock, Thread
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -112,10 +112,12 @@ class TransactionsProvider:
         self.data_dir = Path(data_dir).resolve()
         self.storage_file = self.data_dir / "app_data" / "transactions_deals.json"
         self._lock = Lock()
+        self._load_lock = Lock()
+        self._data_loaded: bool = False
         self._cache_deals: List[Dict[str, Any]] = []
         self._last_fetch_time: float = 0
         # Admin Sync Tracking
-        self._admin_sync_lock = Lock()
+        self._admin_sync_lock = RLock()
         self._admin_is_syncing: bool = False
         self._admin_sync_progress: str = "Idle"
         self._admin_sync_percent: int = 0
@@ -125,21 +127,42 @@ class TransactionsProvider:
         self._admin_chunk_index: int = 0
         self._admin_total_chunks: int = 0
         self._last_synced_display: Optional[str] = None
-        self._load_stored_deals()
-        self._ensure_recent_deals_background()
+        # Defer heavy DB/disk loading (~8+ MB) until first endpoint hit
+
+    def ensure_loaded(self, trigger_background_refresh: bool = True) -> None:
+        """Lazily load stored deals from DB/disk once on first endpoint hit."""
+        if self._data_loaded:
+            return
+        should_bg_refresh = False
+        with self._load_lock:
+            if self._data_loaded:
+                return
+            self._load_stored_deals_locked()
+            self._data_loaded = True
+            should_bg_refresh = trigger_background_refresh
+        if should_bg_refresh:
+            self._ensure_recent_deals_background()
 
     def _load_stored_deals(self):
+        """Reload persisted deals from Database (MongoDB Atlas & SQLite) safely."""
+        with self._load_lock:
+            self._load_stored_deals_locked()
+            self._data_loaded = True
+
+    def _load_stored_deals_locked(self):
         """Load persisted deals from Database (MongoDB Atlas & SQLite) with JSON storage fallback."""
         loaded = False
+        loaded_deals: List[Dict[str, Any]] = []
+        loaded_fetch_time: float = self._last_fetch_time
         try:
             from db_store import load_transactions_deals_db
             res = load_transactions_deals_db(fallback_filepath=self.storage_file)
             deals = res.get("deals", [])
             if isinstance(deals, list) and deals:
-                self._cache_deals = deals
+                loaded_deals = deals
                 loaded = True
-                if self._last_fetch_time == 0:
-                    self._last_fetch_time = time.time()
+                if loaded_fetch_time == 0:
+                    loaded_fetch_time = time.time()
         except Exception as e:
             print(f"[TransactionsProvider] Warning loading from DB: {e}")
 
@@ -148,35 +171,36 @@ class TransactionsProvider:
                 with open(self.storage_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     if isinstance(data, list):
-                        self._cache_deals = data
+                        loaded_deals = data
                         loaded = True
-                        if self._last_fetch_time == 0:
+                        if loaded_fetch_time == 0:
                             try:
-                                self._last_fetch_time = os.path.getmtime(self.storage_file)
+                                loaded_fetch_time = os.path.getmtime(self.storage_file)
                             except Exception:
-                                self._last_fetch_time = time.time()
+                                loaded_fetch_time = time.time()
             except Exception as e:
                 print(f"[TransactionsProvider] Warning loading storage file {self.storage_file}: {e}")
 
         # Bundled seed fallback if neither DB nor storage file was found (e.g. fresh production deployment)
         seed_file = Path(__file__).resolve().parent / "seed_transactions.json"
-        if not loaded and len(self._cache_deals) == 0 and seed_file.exists():
+        should_persist = False
+        if not loaded and len(loaded_deals) == 0 and seed_file.exists():
             try:
                 with open(seed_file, "r", encoding="utf-8") as f:
                     seed_data = json.load(f)
                     if isinstance(seed_data, list) and seed_data:
                         print(f"[TransactionsProvider] Loaded {len(seed_data)} seed deals from {seed_file.name}")
-                        self._cache_deals = seed_data
+                        loaded_deals = seed_data
                         loaded = True
-                        if self._last_fetch_time == 0:
-                            self._last_fetch_time = time.time()
-                        self._persist_deals()
+                        if loaded_fetch_time == 0:
+                            loaded_fetch_time = time.time()
+                        should_persist = True
             except Exception as e:
                 print(f"[TransactionsProvider] Warning loading seed file {seed_file}: {e}")
 
-        # Sanitize and repair any legacy truncated dates in _cache_deals
+        # Sanitize and repair any legacy truncated dates in loaded_deals
         repaired = False
-        for deal in self._cache_deals:
+        for deal in loaded_deals:
             raw_d = deal.get("date")
             disp_d = deal.get("date_display")
             if not raw_d or not re.match(r"^\d{4}-\d{2}-\d{2}$", str(raw_d)):
@@ -189,11 +213,16 @@ class TransactionsProvider:
                 deal["date_display"] = parse_date_to_display(raw_d)
                 repaired = True
 
-        if repaired:
+        with self._lock:
+            self._cache_deals = loaded_deals
+            if loaded_fetch_time:
+                self._last_fetch_time = loaded_fetch_time
+
+        if should_persist or repaired:
             try:
                 self._persist_deals()
             except Exception as ex:
-                print(f"[TransactionsProvider] Warning auto-repairing dates: {ex}")
+                print(f"[TransactionsProvider] Warning persisting repaired/seeded deals: {ex}")
 
     def _persist_deals(self):
         """Save accumulated deals strictly to Database (MongoDB Atlas & SQLite) and backup storage file."""
@@ -699,6 +728,7 @@ class TransactionsProvider:
                 "matches": []
             }
 
+        self.ensure_loaded()
         with self._lock:
             all_deals = list(self._cache_deals)
 
@@ -742,8 +772,10 @@ class TransactionsProvider:
     ) -> Dict[str, Any]:
         """Query, filter, and compute KPIs for deals matching criteria."""
         # User constraint: "dont load data from provider when refresh in transactions page. just load data from our database."
-        if force_refresh or not self._cache_deals:
+        if force_refresh:
             self._load_stored_deals()
+        else:
+            self.ensure_loaded()
 
         official_called = False
 
@@ -751,7 +783,9 @@ class TransactionsProvider:
         time_since_last = now - self._last_fetch_time if self._last_fetch_time > 0 else 0
         cooldown_remaining = max(0, int(CACHE_TTL - time_since_last)) if self._last_fetch_time > 0 else 0
 
-        deals = list(self._cache_deals)
+        with self._lock:
+            base_deals = list(self._cache_deals)
+        deals = list(base_deals)
 
         # 1. Filter by Deal Type Tab
         deal_type_lower = str(deal_type or "all").lower().strip()
@@ -827,7 +861,7 @@ class TransactionsProvider:
         net_value = buy_value - sell_value
 
         # Count per deal type across the filtered set (before tab-type filter for badges)
-        all_for_tabs = list(self._cache_deals)
+        all_for_tabs = list(base_deals)
         # Apply scope and date to tab counters as well so badges reflect active filters
         if scope_lower == "portfolio" and portfolio_symbols is not None:
             p_syms = {clean_symbol(s) for s in portfolio_symbols}
@@ -851,7 +885,7 @@ class TransactionsProvider:
 
         # Available dates in dataset for date picker defaults
         dates_available = sorted(
-            {d.get("date") for d in self._cache_deals if d.get("date") and len(str(d.get("date"))) == 10 and str(d.get("date"))[:4].isdigit()},
+            {d.get("date") for d in base_deals if d.get("date") and len(str(d.get("date"))) == 10 and str(d.get("date"))[:4].isdigit()},
             reverse=True
         )
         latest_date = dates_available[0] if dates_available else date.today().strftime("%Y-%m-%d")
@@ -906,6 +940,7 @@ class TransactionsProvider:
 
     def get_sync_status(self) -> Dict[str, Any]:
         """Return live synchronization status, chunk progress, and deal metrics for Admin."""
+        self.ensure_loaded(trigger_background_refresh=False)
         with self._admin_sync_lock:
             is_syncing = self._admin_is_syncing
             prog = self._admin_sync_progress
@@ -963,6 +998,7 @@ class TransactionsProvider:
 
     def start_admin_background_sync(self, force_full: bool = False, custom_start: Optional[str] = None) -> Dict[str, Any]:
         """Initiate background chunked sync of market transactions from June 2026 or from August 2026."""
+        self.ensure_loaded(trigger_background_refresh=False)
         with self._admin_sync_lock:
             if self._admin_is_syncing:
                 return {
@@ -1122,6 +1158,7 @@ class TransactionsProvider:
 
     def sync_recent_deals(self, days: int = 25) -> int:
         """Incrementally sync recent deals from the last N days up to today into the database."""
+        self.ensure_loaded(trigger_background_refresh=False)
         today = date.today()
         start_d = today - timedelta(days=days)
         session = self._create_nse_session()

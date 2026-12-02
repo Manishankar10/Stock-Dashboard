@@ -189,6 +189,8 @@ class QuarterlyResultsProvider:
     def __init__(self, data_dir: str = "."):
         self.data_dir = data_dir
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
+        self._data_loaded: bool = False
         self._cache_data: Optional[List[Dict[str, Any]]] = None
         self._last_fetch_time: float = 0
         self._is_updating: bool = False
@@ -205,7 +207,19 @@ class QuarterlyResultsProvider:
         self._admin_refresh_error: Optional[str] = None
         self._admin_is_refreshing: bool = False
         self._admin_lock = threading.Lock()
+        # Defer heavy DB/disk loading (~5+ MB) until first endpoint hit
 
+    def ensure_loaded(self) -> None:
+        """Lazily load stored quarterly results from DB or disk cache once on first endpoint hit."""
+        if self._data_loaded:
+            return
+        with self._load_lock:
+            if self._data_loaded:
+                return
+            self._load_initial_data()
+            self._data_loaded = True
+
+    def _load_initial_data(self) -> None:
         # 1. First attempt to load existing records from Database (MongoDB Atlas / SQLite)
         db_payload = None
         try:
@@ -215,18 +229,20 @@ class QuarterlyResultsProvider:
             logger.warning(f"QuarterlyResults: Could not load from DB: {e}")
 
         if db_payload and isinstance(db_payload.get("data"), list) and len(db_payload["data"]) > 0:
-            self._cache_data = db_payload["data"]
-            self._last_updated_iso = db_payload.get("last_updated") or datetime.now().isoformat()
-            self._last_updated_display = format_ist_display(db_payload.get("last_updated_display"))
-            self._last_fetch_time = time.time()
+            with self._lock:
+                self._cache_data = db_payload["data"]
+                self._last_updated_iso = db_payload.get("last_updated") or datetime.now().isoformat()
+                self._last_updated_display = format_ist_display(db_payload.get("last_updated_display"))
+                self._last_fetch_time = time.time()
             logger.info(f"QuarterlyResults: Loaded {len(self._cache_data)} existing records from database.")
         else:
             # 2. Fallback to existing disk cache if available and seed DB
             cached = self._load_disk_cache()
             if cached:
-                self._cache_data = cached
-                self._last_updated_iso = datetime.now().isoformat(timespec="seconds")
-                self._last_updated_display = format_ist_display()
+                with self._lock:
+                    self._cache_data = cached
+                    self._last_updated_iso = datetime.now().isoformat(timespec="seconds")
+                    self._last_updated_display = format_ist_display()
                 logger.info(f"QuarterlyResults: Loaded {len(cached)} existing records from disk cache. Persisting to database...")
                 try:
                     from db_store import save_quarterly_results_db
@@ -536,6 +552,7 @@ class QuarterlyResultsProvider:
         When force_full=False (routine 15m background refresh), fetches pages until
         two consecutive pages yield 0 new records.
         """
+        self.ensure_loaded()
         with self._lock:
             if self._is_updating:
                 return list(self._cache_data or [])
@@ -689,6 +706,7 @@ class QuarterlyResultsProvider:
 
     def get_refresh_status(self) -> Dict[str, Any]:
         """Return live synchronization status for Admin."""
+        self.ensure_loaded()
         total_records = len(self._cache_data or [])
         raw_disp = getattr(self, "_last_updated_display", None) or getattr(self, "_last_updated_iso", None)
         disp_val = format_ist_display(raw_disp) if (raw_disp and raw_disp != "Never") else "Never"
@@ -706,6 +724,7 @@ class QuarterlyResultsProvider:
 
     def start_admin_background_refresh(self, force_full: bool = True, *args, **kwargs) -> Dict[str, Any]:
         """Initiate background refresh of quarterly results by Admin."""
+        self.ensure_loaded()
         with getattr(self, "_admin_lock", threading.Lock()):
             if getattr(self, "_admin_is_refreshing", False):
                 return {
@@ -821,11 +840,20 @@ class QuarterlyResultsProvider:
         try:
             from modules.shareholding import get_provider as get_shp_provider
             shp_prov = get_shp_provider()
-            if shp_prov and hasattr(shp_prov, "_cache_records") and shp_prov._cache_records:
-                for r in shp_prov._cache_records:
-                    sym = clean_symbol(r.get("symbol"))
-                    if sym:
-                        shp_map[sym] = r
+            if shp_prov:
+                if hasattr(shp_prov, "ensure_loaded"):
+                    shp_prov.ensure_loaded()
+                if hasattr(shp_prov, "_cache_records") and shp_prov._cache_records:
+                    shp_lock = getattr(shp_prov, "_lock", None)
+                    if shp_lock:
+                        with shp_lock:
+                            shp_records = list(shp_prov._cache_records)
+                    else:
+                        shp_records = list(shp_prov._cache_records)
+                    for r in shp_records:
+                        sym = clean_symbol(r.get("symbol"))
+                        if sym:
+                            shp_map[sym] = r
         except Exception:
             pass
 
@@ -1292,6 +1320,7 @@ class QuarterlyResultsProvider:
                 "matches": [],
             }
 
+        self.ensure_loaded()
         with self._lock:
             recs = list(self._cache_data or [])
 
@@ -1337,6 +1366,7 @@ class QuarterlyResultsProvider:
         - 15 minutes have passed since last update
         - Refresh button is clicked (force_refresh = True)
         """
+        self.ensure_loaded()
         now = time.time()
         needs_parse = False
 
