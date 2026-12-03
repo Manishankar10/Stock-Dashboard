@@ -20,7 +20,7 @@ from modules.momentum_smallcases.momentum_smallcases_store import (
 )
 from modules.momentum_smallcases.momentum_smallcases_calculator import (
     calculate_stock_momentum_metrics,
-    is_in_trading_hours_now,
+    format_trading_days_label,
     parse_date_fast,
     prewarm_stock_prices_cache,
     rank_and_evaluate_universe,
@@ -41,7 +41,7 @@ def _enrich_ranked_stocks_with_windows(strategy, run, all_stocks, prewarm=True):
         return [dict(s) for s in all_stocks]
 
     td = (strategy or {}).get("trading_days_per_month", 30)
-    in_trading = is_in_trading_hours_now() if (exec_date == date.today()) else False
+    in_trading = False
 
     missing_syms = [
         str(s.get("symbol") or "").strip().upper()
@@ -53,7 +53,7 @@ def _enrich_ranked_stocks_with_windows(strategy, run, all_stocks, prewarm=True):
         return [dict(s) for s in all_stocks]
 
     if prewarm:
-        win_min = (exec_date - timedelta(days=450)).isoformat()
+        win_min = (exec_date - timedelta(days=460)).isoformat()
         win_max = exec_date.isoformat()
         prewarm_stock_prices_cache(missing_syms, min_date=win_min, max_date=win_max)
 
@@ -351,6 +351,7 @@ def populate_ranked_stocks_worksheet(ws, strategy, run, all_stocks, sheet_title=
     formula_str = run.get("formula_used") or strategy.get("formula") or "Standard Momentum"
     no_of_stocks = strategy.get("no_of_stocks", 12)
     exit_regime = strategy.get("exit_regime_ranking", 15)
+    lookback_label = format_trading_days_label(strategy.get("trading_days_per_month", 30), default=30, short=False)
 
     # Column specifications: (title, align, width, is_detail_col)
     columns_spec = [
@@ -389,7 +390,7 @@ def populate_ranked_stocks_worksheet(ws, strategy, run, all_stocks, sheet_title=
         (1, 36, font_title, f"CAPITAL DESK  ·  {strat_name.upper()}  ·  RANKED STOCKS"),
         (2, 20, font_meta, f"Milestone: {run_title}  |  Executed Date: {exec_date}  |  Index Universe: {index_name}  |  Eligible Stocks Evaluated: {len(all_stocks)}"),
         (3, 20, font_formula, f"Momentum Formula: {formula_str}"),
-        (4, 20, font_meta, f"Portfolio Allocation Rules: Top {no_of_stocks} Picks (Green / Top Selection)  |  Exit Regime: Rank <= {exit_regime} (Dark Yellow / Safe Holding)  |  Ranks > {exit_regime} (Excluded)"),
+        (4, 20, font_meta, f"Portfolio Allocation Rules: Top {no_of_stocks} Picks (Green / Top Selection)  |  Exit Regime: Rank <= {exit_regime} (Dark Yellow / Safe Holding)  |  Lookback: {lookback_label}  |  Ranks > {exit_regime} (Excluded)"),
     ]
     for r_idx, r_height, r_font, r_val in meta_rows:
         ws.merge_cells(f"A{r_idx}:{last_col_letter}{r_idx}")
@@ -595,7 +596,7 @@ def export_ranked_stocks_to_bytes(strategy_id, run_index=None, username=None, sc
                 ]
                 run_dates = [d for d in run_dates if d is not None]
                 if run_dates:
-                    win_min = (min(run_dates) - timedelta(days=450)).isoformat()
+                    win_min = (min(run_dates) - timedelta(days=460)).isoformat()
                     win_max = max(run_dates).isoformat()
                     prewarm_stock_prices_cache(list(prewarm_syms), min_date=win_min, max_date=win_max)
 

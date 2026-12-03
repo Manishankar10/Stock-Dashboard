@@ -27,6 +27,7 @@ from modules.momentum_smallcases.momentum_smallcases_calculator import (
     execute_init_run,
     execute_rebalance_run,
     filter_constituents_for_window,
+    normalize_trading_days_mode,
     parse_date_fast,
 )
 from modules.momentum_smallcases.momentum_smallcases_store import (
@@ -143,7 +144,7 @@ def _make_sim_cache_key(start_d, cutoff_d, amount_to_invest, stepup_amount, idx_
     exit_regime = int(idx_cfg.get("exit_regime_ranking") or 22)
     rebal_day = int(idx_cfg.get("rebalance_day") or 21)
     trim_existing = idx_cfg.get("trim_existing") in (True, "yes", "true", "1")
-    trading_days = int(idx_cfg.get("trading_days_per_month") or 21)
+    trading_days = normalize_trading_days_mode(idx_cfg.get("trading_days_per_month"), default=21)
     formula_str = str(idx_cfg.get("formula") or DEFAULT_FORMULA).strip()
     return (
         start_d.isoformat(),
@@ -223,7 +224,7 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
 
         if all_symbols_to_warm:
             import datetime as _dt
-            earliest_needed = (start_d - _dt.timedelta(days=400)).isoformat()
+            earliest_needed = (start_d - _dt.timedelta(days=460)).isoformat()
             cutoff_needed = cutoff_d.isoformat()
             prewarm_stock_prices_cache(all_symbols_to_warm, min_date=earliest_needed, max_date=cutoff_needed)
 
@@ -250,7 +251,7 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
             rebal_day = int(idx_cfg.get("rebalance_day") or 21)
             rebal_day = max(1, min(28, rebal_day))
             trim_existing = idx_cfg.get("trim_existing") in (True, "yes", "true", "1")
-            trading_days_per_month = int(idx_cfg.get("trading_days_per_month") or 21)
+            trading_days_per_month = normalize_trading_days_mode(idx_cfg.get("trading_days_per_month"), default=21)
             formula_str = (idx_cfg.get("formula") or DEFAULT_FORMULA).strip()
 
             constituents = all_constituents_by_index.get(idx_id) or []

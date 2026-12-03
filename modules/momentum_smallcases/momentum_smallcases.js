@@ -18,6 +18,26 @@
         if (Array.isArray(s.runs)) return s.runs.length;
         return Number(s.runs_count || 0);
     }
+
+    function normalizeTradingDaysValue(val, fallback = 21) {
+        if (typeof val === 'string') {
+            const s = val.trim().toLowerCase();
+            if (['calendar', 'cal', 'cal30', 'calendar_30', 'cal_30', '30cal', '30_calendar', '30 calendar days', 'calendar30'].includes(s)) {
+                return 'calendar';
+            }
+            if (s === '21' || s === '21d') return 21;
+            if (s === '30' || s === '30d') return 30;
+        }
+        const n = parseInt(val, 10);
+        if (n === 21) return 21;
+        if (n === 30) return 30;
+        return fallback;
+    }
+
+    function formatTradingDaysBadge(val, fallback = 21) {
+        const mode = normalizeTradingDaysValue(val, fallback);
+        return mode === 'calendar' ? '30cal' : `${mode}d`;
+    }
     let currentStrategy = null;
     let selectedRunIndex = null;
     let indicesCatalogCache = [];
@@ -708,7 +728,7 @@
                             <span style="color: #eab308; font-weight: 700;">Exit &le; ${s.exit_regime_ranking}</span>
                         </div>
                         <div style="font-size: 10.5px; color: var(--text-secondary); margin-top: 3px;">
-                            Trim: <strong style="color: ${s.trim_existing === false ? '#eab308' : 'var(--text-primary)'};">${s.trim_existing === false ? 'No' : 'Yes'}</strong> &bull; <strong>${s.trading_days_per_month || 30}d/mo</strong> &bull; Tax: <strong style="color: ${s.apply_tax === false ? '#94a3b8' : '#10b981'};">${s.apply_tax === false ? 'Skip' : 'On'}</strong>
+                            Trim: <strong style="color: ${s.trim_existing === false ? '#eab308' : 'var(--text-primary)'};">${s.trim_existing === false ? 'No' : 'Yes'}</strong> &bull; <strong>${formatTradingDaysBadge(s.trading_days_per_month, 30)}/mo</strong> &bull; Tax: <strong style="color: ${s.apply_tax === false ? '#94a3b8' : '#10b981'};">${s.apply_tax === false ? 'Skip' : 'On'}</strong>
                         </div>
                     </td>
                     <td>
@@ -957,7 +977,7 @@
         const rebalDay = parseInt(document.getElementById('stratRebalDayInput')?.value, 10);
         const amount = parseFloat(document.getElementById('stratAmountInput')?.value);
         const trimExisting = (document.getElementById('stratTrimExistingSelect')?.value || 'no') === 'yes';
-        const tradingDaysPerMonth = parseInt(document.getElementById('stratTradingDaysPerMonthSelect')?.value || '21', 10);
+        const tradingDaysPerMonth = normalizeTradingDaysValue(document.getElementById('stratTradingDaysPerMonthSelect')?.value, 21);
         const applyTax = (document.getElementById('stratApplyTaxSelect')?.value || 'yes') !== 'no';
         const formula = (document.getElementById('stratFormulaInput')?.value || '').trim();
 
@@ -1152,7 +1172,7 @@
             }
             const tdEl = document.getElementById('sd-trading-days');
             if (tdEl) {
-                tdEl.innerText = `${s.trading_days_per_month || 30}d`;
+                tdEl.innerText = formatTradingDaysBadge(s.trading_days_per_month, 30);
             }
             const maxAllocEl = document.getElementById('sd-max-alloc');
             if (maxAllocEl) {
@@ -1523,7 +1543,7 @@
                         ${wdrTypeBadge}
                     </div>
                     <div style="font-size: 12.5px; color: var(--text-secondary); margin-top: 4px;">
-                        ${dateNote} ${isWithdrawal ? `&bull; Withdrawn: <strong style="color: #3b82f6;">₹${formatCurrency(run.total_withdrawn_amount || 0)}</strong> &bull; Realized P&L: <strong style="color: ${(run.total_withdrawn_pnl || 0) >= 0 ? '#10b981' : '#ef4444'};">${(run.total_withdrawn_pnl || 0) >= 0 ? '+' : ''}₹${formatCurrency(run.total_withdrawn_pnl || 0)}</strong>` : `&bull; Universe eligible stocks: <strong>${run.eligible_stocks_count || rankedStocks.length}</strong> &bull; Trim Overweight: <strong>${(currentStrategy && currentStrategy.trim_existing === false) ? 'No' : 'Yes'}</strong> &bull; Days/Mo: <strong>${(currentStrategy && currentStrategy.trading_days_per_month) || 30}d</strong>`}
+                        ${dateNote} ${isWithdrawal ? `&bull; Withdrawn: <strong style="color: #3b82f6;">₹${formatCurrency(run.total_withdrawn_amount || 0)}</strong> &bull; Realized P&L: <strong style="color: ${(run.total_withdrawn_pnl || 0) >= 0 ? '#10b981' : '#ef4444'};">${(run.total_withdrawn_pnl || 0) >= 0 ? '+' : ''}₹${formatCurrency(run.total_withdrawn_pnl || 0)}</strong>` : `&bull; Universe eligible stocks: <strong>${run.eligible_stocks_count || rankedStocks.length}</strong> &bull; Trim Overweight: <strong>${(currentStrategy && currentStrategy.trim_existing === false) ? 'No' : 'Yes'}</strong> &bull; Days/Mo: <strong>${formatTradingDaysBadge(currentStrategy && currentStrategy.trading_days_per_month, 30)}</strong>`}
                     </div>
                 </div>
                 <div class="msc-run-summary-metrics" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
@@ -3257,6 +3277,10 @@
         if (trimSel) {
             trimSel.value = (currentStrategy.trim_existing === false) ? 'no' : 'yes';
         }
+        const tdSel = document.getElementById('formulaTradingDaysSelect');
+        if (tdSel) {
+            tdSel.value = String(normalizeTradingDaysValue(currentStrategy.trading_days_per_month, 30));
+        }
         const taxSel = document.getElementById('formulaApplyTaxSelect');
         if (taxSel) {
             taxSel.value = (currentStrategy.apply_tax === false) ? 'no' : 'yes';
@@ -3285,6 +3309,7 @@
         }
 
         const trimVal = (document.getElementById('formulaTrimExistingSelect')?.value === 'no') ? false : true;
+        const tdVal = normalizeTradingDaysValue(document.getElementById('formulaTradingDaysSelect')?.value, 21);
         const applyTaxVal = (document.getElementById('formulaApplyTaxSelect')?.value === 'no') ? false : true;
 
         const btn = document.getElementById('formulaSaveSubmitBtn');
@@ -3308,6 +3333,7 @@
                 body: JSON.stringify({
                     formula: formula,
                     trim_existing: trimVal,
+                    trading_days_per_month: tdVal,
                     apply_tax: applyTaxVal
                 })
             });
@@ -3327,6 +3353,7 @@
             } else {
                 currentStrategy.formula = formula;
                 currentStrategy.trim_existing = trimVal;
+                currentStrategy.trading_days_per_month = tdVal;
                 currentStrategy.apply_tax = applyTaxVal;
             }
 
@@ -3336,6 +3363,10 @@
             if (trimEl) {
                 trimEl.innerText = (currentStrategy.trim_existing === false) ? 'No' : 'Yes';
                 trimEl.style.color = (currentStrategy.trim_existing === false) ? '#eab308' : 'var(--text-primary)';
+            }
+            const tdEl = document.getElementById('sd-trading-days');
+            if (tdEl) {
+                tdEl.innerText = formatTradingDaysBadge(currentStrategy.trading_days_per_month, 30);
             }
             const taxChipEl = document.getElementById('sd-apply-tax');
             if (taxChipEl) {
@@ -6811,7 +6842,7 @@
         const exitReg = Math.max(1, parseInt((row && row.exit_regime_ranking) || 22, 10) || 22);
         const rebalDay = Math.max(1, Math.min(28, parseInt((row && row.rebalance_day) || 21, 10) || 21));
         const trimYes = Boolean(row && (row.trim_existing === true || String(row.trim_existing).toLowerCase() === 'yes' || row.trim_existing === 'true' || row.trim_existing === '1' || row.trim_existing === 1));
-        const daysPerMo = Math.max(1, parseInt((row && row.trading_days_per_month) || 21, 10) || 21);
+        const daysPerMo = normalizeTradingDaysValue(row && row.trading_days_per_month, 21);
         const rawFormula = String((row && row.formula) || DEFAULT_COMP_FORMULA).trim() || DEFAULT_COMP_FORMULA;
         const formulaTok = (rawFormula === DEFAULT_COMP_FORMULA.trim()) ? 'DEFAULT' : rawFormula;
 
@@ -7280,8 +7311,9 @@
                                 Days / Month
                             </label>
                             <select class="msc-modal-input msc-comp-days-select" data-row-id="${escapeHtml(row.id)}" onchange="onComparisonConfigInputChanged()" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
-                                <option value="21" ${Number(row.trading_days_per_month) === 21 ? 'selected' : ''}>21d (Default)</option>
-                                <option value="30" ${Number(row.trading_days_per_month) === 30 ? 'selected' : ''}>30d</option>
+                                <option value="21" ${normalizeTradingDaysValue(row.trading_days_per_month, 21) === 21 ? 'selected' : ''}>21 Trading Days (Default)</option>
+                                <option value="30" ${normalizeTradingDaysValue(row.trading_days_per_month, 21) === 30 ? 'selected' : ''}>30 Trading Days</option>
+                                <option value="calendar" ${normalizeTradingDaysValue(row.trading_days_per_month, 21) === 'calendar' ? 'selected' : ''}>30 Calendar Days</option>
                             </select>
                         </div>
                     </div>
@@ -7322,7 +7354,7 @@
             if (trimSel) row.trim_existing = trimSel.value === 'yes';
 
             const daysSel = card.querySelector('.msc-comp-days-select');
-            if (daysSel) row.trading_days_per_month = parseInt(daysSel.value, 10) || 21;
+            if (daysSel) row.trading_days_per_month = normalizeTradingDaysValue(daysSel.value, 21);
         });
     }
 
@@ -7347,7 +7379,7 @@
         const defExit = first.exit_regime_ranking || 22;
         const defRebal = first.rebalance_day || 21;
         const defTrim = (first.trim_existing === true || String(first.trim_existing).toLowerCase() === 'yes') ? 'yes' : 'no';
-        const defDays = Number(first.trading_days_per_month) || 21;
+        const defDays = normalizeTradingDaysValue(first.trading_days_per_month, 21);
 
         // 2. Pick next unused universe from catalog
         const cat = comparisonState.indicesCatalog || [];
@@ -8205,7 +8237,7 @@
                 exit_regime_ranking: parseInt(savedCfg.exit_regime_ranking, 10) || 22,
                 rebalance_day: parseInt(savedCfg.rebalance_day, 10) || 21,
                 trim_existing: (savedCfg.trim_existing === true || String(savedCfg.trim_existing).toLowerCase() === 'yes') ? 'yes' : 'no',
-                trading_days_per_month: parseInt(savedCfg.trading_days_per_month, 10) || 21,
+                trading_days_per_month: normalizeTradingDaysValue(savedCfg.trading_days_per_month, 21),
                 formula: savedCfg.formula || DEFAULT_COMP_FORMULA,
                 color: getUniqueComparisonColor(existingRows || [])
             });
@@ -8739,7 +8771,7 @@
         if (dotEl) dotEl.style.background = sel.color;
         if (badgeEl) {
             const subPrefix = cfg.index_label ? `${cfg.index_label} • ` : '';
-            badgeEl.innerText = `${subPrefix}${cfg.no_of_stocks || 12} Picks • Exit ≤ ${cfg.exit_regime_ranking || 22} • Rebal ${cfg.rebalance_day || 1}th • Trim: ${cfg.trim_existing ? 'Yes' : 'No'} • ${cfg.trading_days_per_month || 21}d/mo`;
+            badgeEl.innerText = `${subPrefix}${cfg.no_of_stocks || 12} Picks • Exit ≤ ${cfg.exit_regime_ranking || 22} • Rebal ${cfg.rebalance_day || 1}th • Trim: ${cfg.trim_existing ? 'Yes' : 'No'} • ${formatTradingDaysBadge(cfg.trading_days_per_month, 21)}/mo`;
             badgeEl.style.color = sel.color;
             badgeEl.style.background = `${sel.color}22`;
         }
@@ -8899,7 +8931,7 @@
                             Exit &le; ${row.exit_regime_ranking} &bull;
                             ${row.rebalance_day}th rebal &bull;
                             Trim: ${row.trim_existing ? 'Yes' : 'No'} &bull;
-                            ${row.trading_days_per_month}d
+                            ${formatTradingDaysBadge(row.trading_days_per_month, 21)}
                         </div>
                     </td>
                     <td style="text-align: right; font-family: monospace; font-weight: 700; color: var(--text-primary);">
@@ -9139,7 +9171,7 @@
                 exit_regime_ranking: strat.exit_regime_ranking,
                 rebalance_day: strat.rebalance_day,
                 trim_existing: strat.trim_existing !== false,
-                trading_days_per_month: strat.trading_days_per_month || 21
+                trading_days_per_month: normalizeTradingDaysValue(strat.trading_days_per_month, 21)
             },
             kpis: {
                 current_value: Math.round(finalVal * 100) / 100,

@@ -1658,11 +1658,9 @@ def create_user_strategy(
     trim_val = _coerce_trim_existing(trim_existing, default=False)
     apply_tax_val = coerce_apply_tax(apply_tax, default=True)
 
-    # Parse trading_days_per_month (21 or 30, default 21)
-    try:
-        td_val = 30 if int(trading_days_per_month) == 30 else 21
-    except Exception:
-        td_val = 21
+    # Parse trading_days_per_month (21, 30, or 'calendar', default 21)
+    from modules.momentum_smallcases.momentum_smallcases_calculator import normalize_trading_days_mode
+    td_val = normalize_trading_days_mode(trading_days_per_month, default=21)
 
     # Identify index name & type without loading full index stock arrays or user strategies
     index_name, index_type = _resolve_index_metadata(index_id, username=username)
@@ -1776,12 +1774,10 @@ def update_user_strategy_settings(strategy_id, formula=None, trim_existing=None,
         set_fields["apply_tax"] = coerced_tax
 
     if trading_days_per_month is not None:
-        try:
-            td = 21 if int(trading_days_per_month) == 21 else 30
-            target["trading_days_per_month"] = td
-            set_fields["trading_days_per_month"] = td
-        except Exception:
-            pass
+        from modules.momentum_smallcases.momentum_smallcases_calculator import normalize_trading_days_mode
+        td = normalize_trading_days_mode(trading_days_per_month, default=21)
+        target["trading_days_per_month"] = td
+        set_fields["trading_days_per_month"] = td
 
     now_iso = datetime.now().isoformat()
     target["updated_at"] = now_iso
@@ -1848,13 +1844,13 @@ def run_strategy_init(strategy_id, username=None, _target_ref=None, _preloaded_c
     if not constituents:
         raise ValueError(f"Index '{target.get('index_name')}' contains 0 constituent stocks. Please add stocks in Manual Indices.")
 
-    # 1.1 Pre-warm daily quotes in parallel for constituents active on exec_date (~450d lookback)
+    # 1.1 Pre-warm daily quotes in parallel for constituents active on exec_date (~460d lookback covering T-1 450d)
     if _save_cache:
         from modules.momentum_smallcases.momentum_smallcases_calculator import filter_constituents_for_window
         active_constituents = filter_constituents_for_window(constituents, exec_date)
         symbols_to_warm = _extract_strategy_symbols(target, active_constituents)
         if symbols_to_warm:
-            win_min = (exec_date - timedelta(days=450)).isoformat()
+            win_min = (exec_date - timedelta(days=460)).isoformat()
             win_max = exec_date.isoformat()
             _prewarm_symbols_for_window(
                 symbols_to_warm,
@@ -2042,14 +2038,14 @@ def run_strategy_rebalance(
     if not constituents:
         raise ValueError("No constituents found for index")
 
-    # Standalone rebalance windowed pre-warming (~450d lookback up to exec_date)
+    # Standalone rebalance windowed pre-warming (~460d lookback covering T-1 450d)
     # Pre-filter by membership date first so historically exited stocks don't slow down DB prewarm
     if save_cache:
         from modules.momentum_smallcases.momentum_smallcases_calculator import filter_constituents_for_window
         active_constituents = filter_constituents_for_window(constituents, exec_date)
         symbols_to_warm = _extract_strategy_symbols(target, active_constituents)
         if symbols_to_warm:
-            win_min = (exec_date - timedelta(days=450)).isoformat()
+            win_min = (exec_date - timedelta(days=460)).isoformat()
             win_max = exec_date.isoformat()
             _prewarm_symbols_for_window(
                 symbols_to_warm,
@@ -2660,7 +2656,7 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
             f"Cutoff date cannot be in the future (today is {today_d.strftime('%d/%m/%Y')})."
         )
 
-    # 0. Pre-load constituents & holidays ONCE, and pre-warm daily quotes for [earliest needed date - 450d .. cutoff_d]
+    # 0. Pre-load constituents & holidays ONCE, and pre-warm daily quotes for [earliest needed date - 460d .. cutoff_d]
     constituents = get_strategy_index_constituents(
         target["index_id"],
         target.get("index_type", "manual"),
@@ -2676,7 +2672,7 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
             base_d = _parse_store_date(target.get("next_rebalance_date"), fallback=cutoff_d)
         else:
             base_d = cutoff_d
-        win_min = (base_d - timedelta(days=450)).isoformat()
+        win_min = (base_d - timedelta(days=460)).isoformat()
         win_max = cutoff_d.isoformat()
         logger.info(f"Pre-warming {len(symbols_to_warm)} universe stock quotes ({win_min} to {win_max}) for batch rebalance...")
         _prewarm_symbols_for_window(
@@ -3340,7 +3336,7 @@ def _normalize_comparison_common(common_cfg):
 
 
 def _normalize_comparison_row_cfg(row_cfg, common_norm=None):
-    from modules.momentum_smallcases.momentum_smallcases_calculator import DEFAULT_FORMULA
+    from modules.momentum_smallcases.momentum_smallcases_calculator import DEFAULT_FORMULA, normalize_trading_days_mode
 
     r = dict(row_cfg or {}) if isinstance(row_cfg, dict) else {}
     index_id = str(r.get("index_id") or "").strip()
@@ -3359,10 +3355,7 @@ def _normalize_comparison_row_cfg(row_cfg, common_norm=None):
     except Exception:
         rebalance_day = 21
     trim_existing = r.get("trim_existing") in (True, "yes", "true", "1", "Yes", "YES")
-    try:
-        trading_days = max(1, int(r.get("trading_days_per_month") or 21))
-    except Exception:
-        trading_days = 21
+    trading_days = normalize_trading_days_mode(r.get("trading_days_per_month"), default=21)
     raw_formula = str(r.get("formula") or DEFAULT_FORMULA).strip() or DEFAULT_FORMULA
     out = {
         "index_id": index_id,
@@ -3406,14 +3399,17 @@ def build_comparison_param_key(common_cfg, row_cfg):
 
 
 def build_saved_comparison_name(common_cfg, row_cfg, result_obj=None):
-    """Formats saved entry label as '{indexname}-{MM/YY}-top:{toppicks}-exit:{exit regime}-{daypermonth}d'."""
+    """Formats saved entry label as '{indexname}-{MM/YY}-top:{toppicks}-exit:{exit regime}-{daypermonth}'."""
+    from modules.momentum_smallcases.momentum_smallcases_calculator import format_trading_days_label
+
     c = _normalize_comparison_common(common_cfg)
     r = _normalize_comparison_row_cfg(row_cfg, common_norm=c)
     res_name = str((result_obj or {}).get("index_name") or "").strip()
     idx_name = r["index_name"] or res_name or r["index_id"] or "Index"
     sd = _parse_store_date(c["start_date"])
     mm_yy = sd.strftime("%m/%y") if sd else c["start_date"]
-    return f"{idx_name}-{mm_yy}-top:{r['no_of_stocks']}-exit:{r['exit_regime_ranking']}-{r['trading_days_per_month']}d"
+    td_token = format_trading_days_label(r["trading_days_per_month"], default=21, short=True)
+    return f"{idx_name}-{mm_yy}-top:{r['no_of_stocks']}-exit:{r['exit_regime_ranking']}-{td_token}"
 
 
 def _slim_comparison_result_for_storage(result_obj, common_norm, row_norm):

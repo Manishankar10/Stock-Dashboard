@@ -311,7 +311,7 @@ def _get_cached_db_arrays(fetch_sym, target_cutoff_date=None, min_date=None):
     if min_date:
         lb_min = str(min_date)[:10]
     else:
-        lb_min = (cutoff_d - timedelta(days=400)).isoformat() if cutoff_d else cutoff_str
+        lb_min = (cutoff_d - timedelta(days=450)).isoformat() if cutoff_d else cutoff_str
 
     with _db_cache_lock:
         if fetch_sym not in _db_prices_cache:
@@ -356,7 +356,7 @@ def get_stock_closing_prices_from_db(symbol, target_cutoff_str=None):
             cached_range = _db_prices_range_cache.get(fetch_sym)
             if target_cutoff_str:
                 c_dt = parse_date_fast(target_cutoff_str)
-                lb_min = (c_dt - timedelta(days=400)).isoformat() if c_dt else str(target_cutoff_str)[:10]
+                lb_min = (c_dt - timedelta(days=450)).isoformat() if c_dt else str(target_cutoff_str)[:10]
                 range_ok = (cached_range is None) or _is_range_covered(cached_range, lb_min, str(target_cutoff_str)[:10])
             else:
                 range_ok = (cached_range is None) or (cached_range == (None, None))
@@ -799,34 +799,89 @@ def _fmt_date_price_point(dt_obj, price):
     return f"{dt_obj.strftime('%d/%m')} - {p_str}"
 
 
+def normalize_trading_days_mode(val, default=21):
+    """
+    Normalizes momentum lookback mode:
+    - 21 -> strict 21 trading bars per month
+    - 30 -> strict 30 trading bars per month
+    - 'calendar' -> whole previous calendar month(s) lookback (30 calendar days)
+    """
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in ("calendar", "cal", "cal30", "calendar_30", "cal_30", "30cal", "30_calendar", "30 calendar days", "calendar30"):
+            return "calendar"
+        if s in ("21", "21d"):
+            return 21
+        if s in ("30", "30d"):
+            return 30
+    try:
+        iv = int(val)
+        if iv == 21:
+            return 21
+        if iv == 30:
+            return 30
+    except Exception:
+        pass
+    return default
+
+
+def format_trading_days_label(val, default=21, short=False):
+    """Formats normalized lookback mode for UI/Excel/saved names."""
+    mode = normalize_trading_days_mode(val, default=default)
+    if mode == "calendar":
+        return "30cal" if short else "30 Calendar Days"
+    return f"{mode}d" if short else f"{mode} Trading Days"
+
+
 def calculate_stock_momentum_metrics(symbol, target_date, in_trading_hours=False, trading_days_per_month=30, db_only=False, include_windows=False):
     """
     Calculates 1M, 2M, 5M, 9M price returns and 1M, 3M volatilities for a stock
-    at target_date according to the user's trading hours rules:
-    - If in trading hours, use previous day's close (T-1 close).
-    - Else use today's / target_date's close.
-    Gracefully computes metrics even if history is shorter than 9 months.
-    trading_days_per_month: 21 or 30 days (default 30).
+    on Init/Rebalance target_date:
+    - Strictly excludes target_date itself: uses bars strictly before target_date (up to T-1 close).
+      This ensures same-day mid-market rebalancing (e.g., Dec 3 using Dec 2 close), post-market
+      rebalancing, and historical backtests use consistent T-1 closing prices for both ranking
+      calculations and portfolio execution.
+    - trading_days_per_month:
+        * 21 -> strictly N * 21 trading bars back from T-1 bar
+        * 30 -> strictly N * 30 trading bars back from T-1 bar
+        * 'calendar' -> whole previous calendar month(s) anchored from target_date
+          (e.g., Oct 24 rebalance -> Sep 24 to Oct 23 for 1M; Nov 23 moved from Nov 21 -> Oct 23 to Nov 20),
+          snapping holiday/weekend start dates to nearest prior close (<=).
+    Gracefully clamps to index 0 if stock history is shorter than requested window.
     """
-    series = fetch_stock_daily_series(symbol, target_cutoff_date=target_date, db_only=db_only)
+    target_d = parse_date_fast(target_date) if target_date else None
+    if target_d is not None:
+        calc_cutoff = target_d - timedelta(days=1)
+    elif in_trading_hours:
+        calc_cutoff = now_ist().date() - timedelta(days=1)
+    else:
+        calc_cutoff = None
+
+    series = fetch_stock_daily_series(symbol, target_cutoff_date=calc_cutoff, db_only=db_only)
     if not series:
         return None
 
-    # Apply trading hours price rule
-    eval_series = series[:-1] if (in_trading_hours and len(series) >= 2) else series
+    eval_series = series
     if not eval_series or len(eval_series) < 2:
         return None
 
     first_d_sample = eval_series[0][0]
     if isinstance(first_d_sample, date) and not isinstance(first_d_sample, datetime):
-        dates = [d for d, _ in eval_series]
-        prices = [float(p) for _, p in eval_series]
+        if target_d is not None:
+            pairs = [(d, float(p)) for d, p in eval_series if d < target_d]
+            dates = [d for d, _ in pairs]
+            prices = [p for _, p in pairs]
+        else:
+            dates = [d for d, _ in eval_series]
+            prices = [float(p) for _, p in eval_series]
     else:
         dates = []
         prices = []
         for d, p in eval_series:
             d_obj = parse_date_fast(d)
             if d_obj is not None:
+                if target_d is not None and d_obj >= target_d:
+                    continue
                 dates.append(d_obj)
                 prices.append(float(p))
 
@@ -836,36 +891,39 @@ def calculate_stock_momentum_metrics(symbol, target_date, in_trading_hours=False
 
     curr_date = dates[-1]
     curr_price = prices[-1]
+    anchor_date = parse_date_fast(target_date, fallback=curr_date) or curr_date
 
-    # Trading days per month (21 or 30 days)
-    td = 21 if int(trading_days_per_month or 30) == 21 else 30
+    # Normalize lookback mode: 21 trading days, 30 trading days, or 'calendar' (30 calendar days)
+    mode = normalize_trading_days_mode(trading_days_per_month, default=30)
+    td = 21 if mode == 21 else 30
 
     # Determine whether the series consists of monthly average bars or daily bars
     span_days = (dates[-1] - dates[0]).days
     avg_step = span_days / float(n - 1)
     is_monthly = (avg_step >= 20.0)
 
-    def _get_lookback_index(months_back, td_days):
+    def _get_lookback_index(months_back):
         if is_monthly:
             # On pure monthly series, 1 month = 1 bar back
             return max(0, n - (months_back + 1))
-        # On daily or mixed series, compute target calendar date
-        y = curr_date.year
-        m = curr_date.month - months_back
-        while m <= 0:
-            y -= 1
-            m += 12
-        max_d = calendar.monthrange(y, m)[1]
-        target_d = date(y, m, min(curr_date.day, max_d))
-        pos = bisect.bisect_right(dates, target_d) - 1
-        if pos >= 0:
-            return pos
-        return max(0, n - (td_days + 1))
+        if mode == "calendar":
+            # Whole calendar months back from anchor_date (e.g. Nov 21 -> Oct 21 for 1M, Sep 21 for 2M)
+            y = anchor_date.year
+            m = anchor_date.month - months_back
+            while m <= 0:
+                y -= 1
+                m += 12
+            max_d = calendar.monthrange(y, m)[1]
+            target_d = date(y, m, min(anchor_date.day, max_d))
+            pos = bisect.bisect_right(dates, target_d) - 1
+            return pos if pos >= 0 else 0
+        # Strict trading-bar lookback: 21*months_back or 30*months_back trading sessions back
+        return max(0, (n - 1) - (months_back * td))
 
-    idx_1m = _get_lookback_index(1, td)
-    idx_2m = _get_lookback_index(2, 2 * td)
-    idx_5m = _get_lookback_index(5, 5 * td)
-    idx_9m = _get_lookback_index(9, 9 * td)
+    idx_1m = _get_lookback_index(1)
+    idx_2m = _get_lookback_index(2)
+    idx_5m = _get_lookback_index(5)
+    idx_9m = _get_lookback_index(9)
 
     p_1m = prices[idx_1m]
     p_2m = prices[idx_2m]
@@ -890,6 +948,28 @@ def calculate_stock_momentum_metrics(symbol, target_date, in_trading_hours=False
             vol_1m_start_idx = max(0, n - 1 - m_lookback_1)
         if m_lookback_3 >= 2:
             vol_3m_start_idx = max(0, n - 1 - m_lookback_3)
+    elif mode == "calendar":
+        idx_3m_cal = _get_lookback_index(3)
+        days_3m = max(0, (n - 1) - idx_3m_cal)
+        days_1m = max(0, (n - 1) - idx_1m)
+        if days_3m > 1:
+            all_rets_3m = [(prices[j] - prices[j - 1]) / prices[j - 1] for j in range(idx_3m_cal + 1, n) if prices[j - 1] > 0]
+            if days_1m > 1:
+                if idx_1m >= idx_3m_cal and all(prices[j] > 0 for j in range(idx_1m, n - 1)):
+                    daily_rets_1m = all_rets_3m[-days_1m:]
+                else:
+                    daily_rets_1m = [(prices[j] - prices[j - 1]) / prices[j - 1] for j in range(idx_1m + 1, n) if prices[j - 1] > 0]
+                vol_1m = _calc_annualized_volatility(daily_rets_1m, 252, 15.0)
+                if len(daily_rets_1m) > 1:
+                    vol_1m_start_idx = idx_1m
+            else:
+                vol_1m = 15.0
+            vol_3m = _calc_annualized_volatility(all_rets_3m, 252, 18.0)
+            if len(all_rets_3m) > 1:
+                vol_3m_start_idx = idx_3m_cal
+        else:
+            vol_1m = 15.0
+            vol_3m = 18.0
     else:
         days_3m = min(3 * td, n - 1)
         days_1m = min(td, n - 1)
@@ -1183,7 +1263,8 @@ def rank_and_evaluate_universe(stock_items, target_date, formula_str, no_of_stoc
             return [], 0, date_info
         return [], 0
 
-    in_trading_hours = is_in_trading_hours_now() if (target_date == date.today()) else False
+    # Strict < target_date evaluation applies at all times (up to T-1 close)
+    in_trading_hours = False
 
     calculated_stocks = []
     failed_symbols = []
@@ -1204,7 +1285,7 @@ def rank_and_evaluate_universe(stock_items, target_date, formula_str, no_of_stoc
     # Pre-warm DB stock closing prices into memory cache for requested target_date window
     if target_date:
         td_obj = parse_date_fast(target_date, fallback=target_date)
-        win_min = (td_obj - timedelta(days=450)).isoformat()
+        win_min = (td_obj - timedelta(days=460)).isoformat()
         win_max = td_obj.isoformat()
         prewarm_stock_prices_cache(eligible_symbols, min_date=win_min, max_date=win_max)
     else:
@@ -1495,7 +1576,9 @@ def execute_rebalance_run(ranked_stocks, previous_holdings, previous_wallet, ste
                 exit_price = round(float(univ_stk["price"]), 2)
             else:
                 try:
-                    series = fetch_stock_daily_series(sym, target_cutoff_date=target_date, db_only=True)
+                    t_d = parse_date_fast(target_date) if target_date else None
+                    exit_cutoff = (t_d - timedelta(days=1)) if t_d is not None else target_date
+                    series = fetch_stock_daily_series(sym, target_cutoff_date=exit_cutoff, db_only=True)
                     if series:
                         exit_price = round(float(series[-1][1]), 2)
                 except Exception as e:
