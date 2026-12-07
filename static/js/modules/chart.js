@@ -155,6 +155,449 @@
             }
         }, { capture: true, passive: true });
 
+        // =========================================================
+        // NATURAL NO. (DEGREES) INDICATOR CONFIG & FORMULA ENGINE
+        // =========================================================
+        const NATURAL_NO_DEGREES = [45, 90, 135, 180, 225, 270, 315, 360];
+        const NATURAL_NO_MAJOR_DEGREES = new Set([90, 180, 360]);
+        const NATURAL_NO_SETTINGS_STORAGE_KEY = 'capital_desk_natural_no_settings';
+
+        let _naturalNoSettingsCache = null;
+        let _naturalNoSettingsSnapshot = null;
+        let _naturalNoEnabledSnapshot = false;
+        let _naturalNoFocusDegree = null;
+        let renderedNaturalNoLines = [];
+        let hoveredNaturalNoLineKey = null;
+        let _natNoTouchStart = null;
+        let _natNoLastTap = null;
+
+        function getDefaultNaturalNoSettings() {
+            const degrees = {};
+            NATURAL_NO_DEGREES.forEach(deg => {
+                const isMajor = NATURAL_NO_MAJOR_DEGREES.has(deg);
+                degrees[deg] = {
+                    visible: true,
+                    color: '#94a3b8',
+                    opacity: isMajor ? 100 : 50,
+                    lineWidth: isMajor ? 2 : 1
+                };
+            });
+            return {
+                showLabels: true,
+                degrees
+            };
+        }
+
+        function normalizeNaturalNoSettings(raw) {
+            const defaults = getDefaultNaturalNoSettings();
+            if (!raw || typeof raw !== 'object') return defaults;
+            const normalized = {
+                showLabels: raw.showLabels !== false,
+                degrees: {}
+            };
+            const rawDegrees = (raw.degrees && typeof raw.degrees === 'object') ? raw.degrees : {};
+            NATURAL_NO_DEGREES.forEach(deg => {
+                const def = defaults.degrees[deg];
+                const src = rawDegrees[deg] || rawDegrees[String(deg)] || {};
+                const color = (typeof src.color === 'string' && /^#([0-9A-F]{3}|[0-9A-F]{6})$/i.test(src.color.trim()))
+                    ? src.color.trim()
+                    : def.color;
+                const opacityNum = Number(src.opacity);
+                const opacity = isFinite(opacityNum) ? Math.max(0, Math.min(100, Math.round(opacityNum))) : def.opacity;
+                const widthNum = Number(src.lineWidth);
+                const lineWidth = isFinite(widthNum) ? Math.max(1, Math.min(10, Math.round(widthNum))) : def.lineWidth;
+                normalized.degrees[deg] = {
+                    visible: src.visible !== undefined ? !!src.visible : def.visible,
+                    color,
+                    opacity,
+                    lineWidth
+                };
+            });
+            return normalized;
+        }
+
+        function getNaturalNoSettings() {
+            if (_naturalNoSettingsCache) return _naturalNoSettingsCache;
+            try {
+                const savedAll = localStorage.getItem('capital_desk_chart_indicators');
+                if (savedAll) {
+                    const parsedAll = JSON.parse(savedAll);
+                    if (parsedAll && parsedAll.naturalNoSettings) {
+                        _naturalNoSettingsCache = normalizeNaturalNoSettings(parsedAll.naturalNoSettings);
+                        return _naturalNoSettingsCache;
+                    }
+                }
+            } catch(e) {}
+            try {
+                const savedNat = localStorage.getItem(NATURAL_NO_SETTINGS_STORAGE_KEY);
+                if (savedNat) {
+                    _naturalNoSettingsCache = normalizeNaturalNoSettings(JSON.parse(savedNat));
+                    return _naturalNoSettingsCache;
+                }
+            } catch(e) {}
+            _naturalNoSettingsCache = getDefaultNaturalNoSettings();
+            return _naturalNoSettingsCache;
+        }
+
+        function setNaturalNoSettings(nextSettings, persistToServer = false) {
+            _naturalNoSettingsCache = normalizeNaturalNoSettings(nextSettings);
+            try {
+                localStorage.setItem(NATURAL_NO_SETTINGS_STORAGE_KEY, JSON.stringify(_naturalNoSettingsCache));
+            } catch(e) {}
+            if (persistToServer) {
+                saveChartIndicatorPreferences(getIndicatorPreferencesFromDom());
+            }
+        }
+
+        function isNaturalNoEnabled() {
+            const el = document.getElementById('chkNaturalNo');
+            if (el) return !!el.checked;
+            try {
+                const saved = localStorage.getItem('capital_desk_chart_indicators');
+                if (saved) {
+                    const prefs = JSON.parse(saved);
+                    if (prefs && prefs.chkNaturalNo !== undefined) return !!prefs.chkNaturalNo;
+                }
+            } catch(e) {}
+            return false;
+        }
+
+        /**
+         * Natural No. degree price formula:
+         * (((n + degree / 360) * 360 + 225) / 180) ^ 2
+         */
+        function calcNaturalNoLevel(n, degree) {
+            const inner = (((n + degree / 360) * 360) + 225) / 180;
+            return inner * inner;
+        }
+
+        function getVisibleNaturalNoLevels(minPrice, maxPrice, settings) {
+            if (!isFinite(minPrice) || !isFinite(maxPrice) || maxPrice <= 0) return [];
+            const safeMin = Math.max(0, minPrice);
+            const sqrtMin = Math.sqrt(safeMin);
+            const sqrtMax = Math.sqrt(maxPrice);
+            const nStart = Math.max(0, Math.floor((sqrtMin - 3.25) / 2) - 1);
+            const nEnd = Math.max(nStart, Math.ceil((sqrtMax - 1.5) / 2) + 1);
+            const clampedEnd = Math.min(nEnd, nStart + 350);
+
+            const levels = [];
+            for (let n = nStart; n <= clampedEnd; n++) {
+                for (let i = 0; i < NATURAL_NO_DEGREES.length; i++) {
+                    const deg = NATURAL_NO_DEGREES[i];
+                    const cfg = settings.degrees[deg];
+                    if (!cfg || !cfg.visible) continue;
+                    const price = calcNaturalNoLevel(n, deg);
+                    if (price >= minPrice && price <= maxPrice) {
+                        levels.push({ n, degree: deg, price, cfg });
+                    }
+                }
+            }
+            return levels;
+        }
+
+        function getChartRightAxisWidth() {
+            try {
+                if (mainChart && typeof mainChart.priceScale === 'function') {
+                    const w = mainChart.priceScale('right').width();
+                    if (typeof w === 'number' && isFinite(w) && w > 0) return w;
+                }
+            } catch(e) {}
+            return 75;
+        }
+
+        function getChartTimeAxisHeight() {
+            try {
+                if (mainChart && typeof mainChart.timeScale === 'function') {
+                    const h = mainChart.timeScale().height();
+                    if (typeof h === 'number' && isFinite(h) && h > 0) return h;
+                }
+            } catch(e) {}
+            return 28;
+        }
+
+        function findNaturalNumberLineAtPoint(x, y, tolerancePx = null) {
+            if (!isNaturalNoEnabled() || !drawingCanvas || !renderedNaturalNoLines || renderedNaturalNoLines.length === 0) {
+                return null;
+            }
+            const plotW = Math.max(0, drawingCanvas.width - getChartRightAxisWidth());
+            const plotH = Math.max(0, drawingCanvas.height - getChartTimeAxisHeight());
+            if (x < 0 || x >= plotW || y < 0 || y >= plotH) return null;
+
+            let best = null;
+            let bestDist = Infinity;
+            for (let i = 0; i < renderedNaturalNoLines.length; i++) {
+                const item = renderedNaturalNoLines[i];
+                const tol = tolerancePx !== null ? tolerancePx : Math.max(7, (item.lineWidth || 1) + 5);
+                const d = Math.abs(y - item.y);
+                if (d <= tol) {
+                    if (d < bestDist - 0.5 || (Math.abs(d - bestDist) <= 0.5 && (item.lineWidth || 1) > ((best && best.lineWidth) || 0))) {
+                        best = item;
+                        bestDist = d;
+                    }
+                }
+            }
+            return best;
+        }
+
+        function renderNaturalNoSettingsList(focusDegree = null) {
+            const listEl = document.getElementById('natNoDegreesList');
+            if (!listEl) return;
+            const settings = getNaturalNoSettings();
+            const masterChk = document.getElementById('natNoMasterEnabled');
+            if (masterChk) masterChk.checked = isNaturalNoEnabled();
+            const labelsChk = document.getElementById('natNoShowLabels');
+            if (labelsChk) labelsChk.checked = settings.showLabels !== false;
+
+            listEl.innerHTML = NATURAL_NO_DEGREES.map(deg => {
+                const cfg = settings.degrees[deg];
+                const isMajor = NATURAL_NO_MAJOR_DEGREES.has(deg);
+                const isTarget = Number(focusDegree) === deg;
+                const previewAlpha = Math.max(0, Math.min(1, cfg.opacity / 100));
+                const previewColor = hexToRgba(cfg.color, previewAlpha);
+                const sliderBg = `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${cfg.opacity}%, rgba(148, 163, 184, 0.28) ${cfg.opacity}%, rgba(148, 163, 184, 0.28) 100%)`;
+                return `
+                    <div class="natno-degree-row ${isTarget ? 'is-active-target' : ''} ${cfg.visible ? '' : 'is-hidden-degree'}" data-degree="${deg}">
+                        <label class="natno-degree-toggle">
+                            <input type="checkbox" id="natNoVisChk_${deg}" ${cfg.visible ? 'checked' : ''} onchange="onNaturalNoDegreeFieldChange(${deg}, 'visible', this.checked, this)">
+                            <span class="natno-degree-name">${deg}°</span>
+                            ${isMajor ? '<span class="natno-major-dot" title="Default 2px highlight degree"></span>' : ''}
+                        </label>
+                        <div class="natno-color-cell">
+                            <input type="color" class="natno-color-input" id="natNoColor_${deg}" value="${cfg.color}" oninput="onNaturalNoDegreeFieldChange(${deg}, 'color', this.value, this)" title="${deg}° Line Color">
+                        </div>
+                        <div class="natno-opacity-wrap">
+                            <input type="range" class="natno-opacity-slider" min="0" max="100" step="1" value="${cfg.opacity}" style="background: ${sliderBg};" oninput="onNaturalNoDegreeFieldChange(${deg}, 'opacity', this.value, this)" title="${deg}° Opacity (%)">
+                            <div class="natno-num-box">
+                                <input type="number" class="natno-num-input" id="natNoOpacityNum_${deg}" min="0" max="100" step="1" value="${cfg.opacity}" oninput="onNaturalNoDegreeFieldChange(${deg}, 'opacity', this.value, this)">
+                                <span class="natno-num-unit">%</span>
+                            </div>
+                        </div>
+                        <div class="natno-width-cell">
+                            <div class="natno-width-stepper">
+                                <button type="button" class="natno-step-btn" onclick="stepNaturalNoWidth(${deg}, -1)" title="Decrease width">−</button>
+                                <div class="natno-width-val-wrap">
+                                    <input type="number" class="natno-num-input" id="natNoWidthNum_${deg}" min="1" max="10" step="1" value="${cfg.lineWidth}" oninput="onNaturalNoDegreeFieldChange(${deg}, 'lineWidth', this.value, this)">
+                                    <span class="natno-num-unit">px</span>
+                                </div>
+                                <button type="button" class="natno-step-btn" onclick="stepNaturalNoWidth(${deg}, 1)" title="Increase width">+</button>
+                            </div>
+                        </div>
+                        <div class="natno-preview-cell" title="${deg}° Preview">
+                            <div class="natno-preview-line" id="natNoPreview_${deg}" style="height: ${cfg.lineWidth}px; background: ${previewColor};"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (focusDegree !== null && focusDegree !== undefined) {
+                const targetRow = listEl.querySelector(`.natno-degree-row[data-degree="${focusDegree}"]`);
+                if (targetRow && typeof targetRow.scrollIntoView === 'function') {
+                    setTimeout(() => targetRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
+                }
+            }
+        }
+
+        function updateNaturalNoRowPreview(deg) {
+            const settings = getNaturalNoSettings();
+            const cfg = settings.degrees[deg];
+            if (!cfg) return;
+            const row = document.querySelector(`.natno-degree-row[data-degree="${deg}"]`);
+            if (row) {
+                row.classList.toggle('is-hidden-degree', !cfg.visible);
+                const slider = row.querySelector('.natno-opacity-slider');
+                if (slider) {
+                    slider.style.background = `linear-gradient(to right, #3b82f6 0%, #3b82f6 ${cfg.opacity}%, rgba(148, 163, 184, 0.28) ${cfg.opacity}%, rgba(148, 163, 184, 0.28) 100%)`;
+                }
+            }
+            const prev = document.getElementById(`natNoPreview_${deg}`);
+            if (prev) {
+                prev.style.height = `${cfg.lineWidth}px`;
+                prev.style.background = hexToRgba(cfg.color, Math.max(0, Math.min(1, cfg.opacity / 100)));
+            }
+        }
+
+        function stepNaturalNoWidth(deg, delta) {
+            const settings = getNaturalNoSettings();
+            const cfg = settings.degrees[deg];
+            if (!cfg) return;
+            const next = Math.max(1, Math.min(10, (Number(cfg.lineWidth) || 1) + delta));
+            onNaturalNoDegreeFieldChange(deg, 'lineWidth', next);
+        }
+        window.stepNaturalNoWidth = stepNaturalNoWidth;
+
+        function onNaturalNoDegreeFieldChange(deg, field, value, sourceEl = null) {
+            const settings = getNaturalNoSettings();
+            if (!settings.degrees[deg]) return;
+
+            if (field === 'visible') {
+                settings.degrees[deg].visible = !!value;
+                const visEl = document.getElementById(`natNoVisChk_${deg}`);
+                if (visEl && sourceEl !== visEl) visEl.checked = settings.degrees[deg].visible;
+            } else if (field === 'color') {
+                if (/^#([0-9A-F]{3}|[0-9A-F]{6})$/i.test(String(value).trim())) {
+                    settings.degrees[deg].color = String(value).trim();
+                    const colEl = document.getElementById(`natNoColor_${deg}`);
+                    if (colEl && sourceEl !== colEl) colEl.value = settings.degrees[deg].color;
+                }
+            } else if (field === 'opacity') {
+                const num = Number(value);
+                if (isFinite(num)) {
+                    const clamped = Math.max(0, Math.min(100, Math.round(num)));
+                    settings.degrees[deg].opacity = clamped;
+                    const row = document.querySelector(`.natno-degree-row[data-degree="${deg}"]`);
+                    if (row) {
+                        const slider = row.querySelector('.natno-opacity-slider');
+                        const numInput = document.getElementById(`natNoOpacityNum_${deg}`);
+                        if (slider && sourceEl !== slider) slider.value = clamped;
+                        if (numInput && sourceEl !== numInput) numInput.value = clamped;
+                    }
+                }
+            } else if (field === 'lineWidth') {
+                const num = Number(value);
+                if (isFinite(num)) {
+                    const clamped = Math.max(1, Math.min(10, Math.round(num)));
+                    settings.degrees[deg].lineWidth = clamped;
+                    const wEl = document.getElementById(`natNoWidthNum_${deg}`);
+                    if (wEl && sourceEl !== wEl) wEl.value = clamped;
+                }
+            }
+
+            updateNaturalNoRowPreview(deg);
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+        }
+        window.onNaturalNoDegreeFieldChange = onNaturalNoDegreeFieldChange;
+
+        function onNaturalNoMasterToggle(checked) {
+            const chk = document.getElementById('chkNaturalNo');
+            if (chk) chk.checked = !!checked;
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+        }
+        window.onNaturalNoMasterToggle = onNaturalNoMasterToggle;
+
+        function onNaturalNoShowLabelsToggle(checked) {
+            const settings = getNaturalNoSettings();
+            settings.showLabels = !!checked;
+            redrawCanvasOverlay();
+        }
+        window.onNaturalNoShowLabelsToggle = onNaturalNoShowLabelsToggle;
+
+        function setNaturalNoBulkVisibility(mode) {
+            const settings = getNaturalNoSettings();
+            NATURAL_NO_DEGREES.forEach(deg => {
+                if (mode === 'all') settings.degrees[deg].visible = true;
+                else if (mode === 'none') settings.degrees[deg].visible = false;
+                else if (mode === 'major') settings.degrees[deg].visible = NATURAL_NO_MAJOR_DEGREES.has(deg);
+            });
+            renderNaturalNoSettingsList(_naturalNoFocusDegree);
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+        }
+        window.setNaturalNoBulkVisibility = setNaturalNoBulkVisibility;
+
+        function updateNaturalNoLegendSummary() {
+            const legGroup = document.getElementById('legNaturalNoGroup');
+            const summaryEl = document.getElementById('legNaturalNoSummary');
+            const enabled = isNaturalNoEnabled();
+            if (legGroup) {
+                legGroup.style.display = enabled ? 'inline-block' : 'none';
+            }
+            if (summaryEl) {
+                const settings = getNaturalNoSettings();
+                const activeCount = NATURAL_NO_DEGREES.filter(d => settings.degrees[d] && settings.degrees[d].visible).length;
+                summaryEl.innerText = `${activeCount}/${NATURAL_NO_DEGREES.length} deg`;
+            }
+        }
+
+        function openNaturalNoSettingsModal(focusDegree = null, hitLine = null) {
+            const modal = document.getElementById('naturalNoSettingsModal');
+            if (!modal) return;
+
+            _naturalNoSettingsSnapshot = JSON.parse(JSON.stringify(getNaturalNoSettings()));
+            const chk = document.getElementById('chkNaturalNo');
+            _naturalNoEnabledSnapshot = !!(chk && chk.checked);
+            _naturalNoFocusDegree = focusDegree !== null && focusDegree !== undefined ? Number(focusDegree) : null;
+
+            // Enable live preview automatically if opened while unchecked
+            if (chk && !chk.checked) {
+                chk.checked = true;
+                updateNaturalNoLegendSummary();
+                redrawCanvasOverlay();
+            }
+
+            const hintEl = document.getElementById('natNoClickedLevelHint');
+            if (hintEl) {
+                if (hitLine && hitLine.degree !== undefined && hitLine.price !== undefined) {
+                    hintEl.innerText = `Selected Level: ${hitLine.degree}° · ${Number(hitLine.price).toFixed(2)} (n = ${hitLine.n})`;
+                    hintEl.style.display = 'block';
+                } else {
+                    hintEl.style.display = 'none';
+                    hintEl.innerText = '';
+                }
+            }
+
+            renderNaturalNoSettingsList(_naturalNoFocusDegree);
+            modal.style.display = 'flex';
+        }
+        window.openNaturalNoSettingsModal = openNaturalNoSettingsModal;
+
+        function closeNaturalNoSettingsModal() {
+            const modal = document.getElementById('naturalNoSettingsModal');
+            if (_naturalNoSettingsSnapshot) {
+                _naturalNoSettingsCache = normalizeNaturalNoSettings(_naturalNoSettingsSnapshot);
+                const chk = document.getElementById('chkNaturalNo');
+                if (chk) chk.checked = _naturalNoEnabledSnapshot;
+            }
+            _naturalNoSettingsSnapshot = null;
+            _naturalNoFocusDegree = null;
+            if (modal) modal.style.display = 'none';
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+        }
+        window.closeNaturalNoSettingsModal = closeNaturalNoSettingsModal;
+
+        function saveNaturalNoSettingsModal() {
+            const modal = document.getElementById('naturalNoSettingsModal');
+            const settings = getNaturalNoSettings();
+            NATURAL_NO_DEGREES.forEach(deg => {
+                const opEl = document.getElementById(`natNoOpacityNum_${deg}`);
+                if (opEl) {
+                    const opVal = Number(opEl.value);
+                    if (isFinite(opVal)) settings.degrees[deg].opacity = Math.max(0, Math.min(100, Math.round(opVal)));
+                }
+                const wEl = document.getElementById(`natNoWidthNum_${deg}`);
+                if (wEl) {
+                    const wVal = Number(wEl.value);
+                    if (isFinite(wVal)) settings.degrees[deg].lineWidth = Math.max(1, Math.min(10, Math.round(wVal)));
+                }
+            });
+            const labelsChk = document.getElementById('natNoShowLabels');
+            if (labelsChk) settings.showLabels = !!labelsChk.checked;
+            const masterChk = document.getElementById('natNoMasterEnabled');
+            const mainChk = document.getElementById('chkNaturalNo');
+            if (masterChk && mainChk) mainChk.checked = !!masterChk.checked;
+
+            _naturalNoSettingsSnapshot = null;
+            _naturalNoFocusDegree = null;
+            setNaturalNoSettings(settings, true);
+            if (modal) modal.style.display = 'none';
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+            if (typeof showToast === 'function') {
+                showToast('Natural No. settings saved', 'success');
+            }
+        }
+        window.saveNaturalNoSettingsModal = saveNaturalNoSettingsModal;
+
+        function resetNaturalNoSettingsToDefaults() {
+            _naturalNoSettingsCache = getDefaultNaturalNoSettings();
+            renderNaturalNoSettingsList(_naturalNoFocusDegree);
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+        }
+        window.resetNaturalNoSettingsToDefaults = resetNaturalNoSettingsToDefaults;
+
         function getIndicatorPreferencesFromDom() {
             return {
                 chkIwRider: document.getElementById('chkIwRider') ? document.getElementById('chkIwRider').checked : true,
@@ -167,6 +610,8 @@
                 chkSma200: document.getElementById('chkSma200') ? document.getElementById('chkSma200').checked : false,
                 chkEma9: document.getElementById('chkEma9') ? document.getElementById('chkEma9').checked : false,
                 chkGann2Day: document.getElementById('chkGann2Day') ? document.getElementById('chkGann2Day').checked : false,
+                chkNaturalNo: document.getElementById('chkNaturalNo') ? document.getElementById('chkNaturalNo').checked : false,
+                naturalNoSettings: getNaturalNoSettings(),
                 chkRsi: document.getElementById('chkRsi') ? document.getElementById('chkRsi').checked : true,
                 chkMacd: document.getElementById('chkMacd') ? document.getElementById('chkMacd').checked : false
             };
@@ -194,13 +639,20 @@
                 const saved = localStorage.getItem('capital_desk_chart_indicators');
                 if (saved) {
                     const prefs = JSON.parse(saved);
-                    const keys = ['chkIwRider', 'chkCdRider', 'chkStTrigger', 'chkBsDonchian', 'chkVolume', 'chkVolumeMa', 'chkSma50', 'chkSma200', 'chkEma9', 'chkGann2Day', 'chkRsi', 'chkMacd'];
+                    const keys = ['chkIwRider', 'chkCdRider', 'chkStTrigger', 'chkBsDonchian', 'chkVolume', 'chkVolumeMa', 'chkSma50', 'chkSma200', 'chkEma9', 'chkGann2Day', 'chkNaturalNo', 'chkRsi', 'chkMacd'];
                     keys.forEach(k => {
                         const el = document.getElementById(k);
                         if (el && prefs[k] !== undefined) {
                             el.checked = !!prefs[k];
                         }
                     });
+                    if (prefs.naturalNoSettings && typeof prefs.naturalNoSettings === 'object') {
+                        setNaturalNoSettings(prefs.naturalNoSettings, false);
+                    }
+                    updateNaturalNoLegendSummary();
+                    if (typeof redrawCanvasOverlay === 'function') {
+                        redrawCanvasOverlay();
+                    }
                 }
             } catch(e){}
         }
@@ -2459,11 +2911,54 @@
                 pane.addEventListener('touchcancel', onChartTouchCancel, { passive: false });
             });
 
-            mainContainer.addEventListener('dblclick', () => {
-                setTimeout(() => redrawCanvasOverlay(), 50);
-            });
+            mainContainer.removeEventListener('dblclick', handleChartPaneDblClick);
+            mainContainer.removeEventListener('mouseleave', handleChartPaneMouseLeave);
+            mainContainer.addEventListener('dblclick', handleChartPaneDblClick);
+            mainContainer.addEventListener('mouseleave', handleChartPaneMouseLeave);
 
             resizeDrawingCanvas();
+        }
+
+        function handleChartPaneMouseLeave() {
+            if (hoveredNaturalNoLineKey !== null) {
+                hoveredNaturalNoLineKey = null;
+                redrawCanvasOverlay();
+            }
+        }
+
+        function handleChartPaneDblClick(e) {
+            setTimeout(() => redrawCanvasOverlay(), 50);
+            if (currentDrawingTool) return;
+            if (e.target && e.target.closest && (
+                e.target.closest('#canvasObjectPopup') ||
+                e.target.closest('.chart-popover-wrapper') ||
+                e.target.closest('.chart-popover-menu') ||
+                e.target.closest('#plusActionMenu') ||
+                e.target.closest('.chart-close-btn') ||
+                e.target.closest('#drawingToolBanner') ||
+                e.target.closest('#chartMobileToolHint') ||
+                e.target.closest('#stTriggerInfoBox') ||
+                e.target.closest('#iwRiderStageBox') ||
+                e.target.closest('button')
+            )) {
+                return;
+            }
+            const mainContainer = document.getElementById('mainChartPane');
+            if (!mainContainer) return;
+            const rect = mainContainer.getBoundingClientRect();
+            const rightAxisW = getChartRightAxisWidth();
+            if (e.clientX >= rect.right - rightAxisW) return;
+
+            const pt = getChartPointFromEvent(e);
+            if (!pt) return;
+            if (findShapeOrLineAtPoint(pt.x, pt.y)) return;
+
+            const hitLine = findNaturalNumberLineAtPoint(pt.x, pt.y);
+            if (hitLine) {
+                if (e.cancelable) e.preventDefault();
+                e.stopPropagation();
+                openNaturalNoSettingsModal(hitLine.degree, hitLine);
+            }
         }
 
         function attachDrawingSyncPrimitive(series) {
@@ -2987,12 +3482,29 @@
             const clickedObj = findShapeOrLineAtPoint(pt.x, pt.y);
             if (drawingCanvas) {
                 if (clickedObj) {
+                    if (hoveredNaturalNoLineKey !== null) {
+                        hoveredNaturalNoLineKey = null;
+                        redrawCanvasOverlay();
+                    }
                     drawingCanvas.style.pointerEvents = 'auto';
                     drawingCanvas.style.cursor = clickedObj.locked ? 'pointer' : (clickedObj.cursor || 'grab');
                     syncCrosshairToPoint(pt);
                 } else {
                     drawingCanvas.style.pointerEvents = 'none';
                     drawingCanvas.style.cursor = 'default';
+
+                    const plotW = Math.max(0, drawingCanvas.width - getChartRightAxisWidth());
+                    const plotH = Math.max(0, drawingCanvas.height - getChartTimeAxisHeight());
+                    const natHit = (pt.x < plotW && pt.y < plotH) ? findNaturalNumberLineAtPoint(pt.x, pt.y) : null;
+                    const nextKey = natHit ? `${natHit.n}:${natHit.degree}` : null;
+                    const mainContainer = document.getElementById('mainChartPane');
+                    if (mainContainer && pt.x < plotW && pt.y < plotH) {
+                        mainContainer.style.cursor = natHit ? 'pointer' : 'default';
+                    }
+                    if (nextKey !== hoveredNaturalNoLineKey) {
+                        hoveredNaturalNoLineKey = nextKey;
+                        redrawCanvasOverlay();
+                    }
                 }
             }
         }
@@ -3680,6 +4192,12 @@
                 const handled = handleMobileDrawingTouchStart(e);
                 if (handled) return;
             }
+            if (e.currentTarget && e.currentTarget.id === 'mainChartPane' && e.touches && e.touches.length === 1 && !currentDrawingTool) {
+                const pt = getChartPointFromEvent(e);
+                _natNoTouchStart = pt ? { x: pt.x, y: pt.y, time: Date.now() } : null;
+            } else {
+                _natNoTouchStart = null;
+            }
             handleChartPaneMouseDown(e);
         }
 
@@ -3727,6 +4245,26 @@
             if (isMobile && currentDrawingTool && mobileDrawSession) {
                 const handled = handleMobileDrawingTouchEnd(e);
                 if (handled) return;
+            }
+            if (e.currentTarget && e.currentTarget.id === 'mainChartPane' && !currentDrawingTool && _natNoTouchStart && isNaturalNoEnabled()) {
+                const endPt = getChartPointFromEvent(e);
+                const startInfo = _natNoTouchStart;
+                _natNoTouchStart = null;
+                if (endPt && Math.hypot(endPt.x - startInfo.x, endPt.y - startInfo.y) < 12 && !findShapeOrLineAtPoint(endPt.x, endPt.y)) {
+                    const hitLine = findNaturalNumberLineAtPoint(endPt.x, endPt.y, 14);
+                    const now = Date.now();
+                    if (hitLine && _natNoLastTap && (now - _natNoLastTap.time) < 380 && Math.hypot(endPt.x - _natNoLastTap.x, endPt.y - _natNoLastTap.y) < 28) {
+                        _natNoLastTap = null;
+                        if (e.cancelable) e.preventDefault();
+                        openNaturalNoSettingsModal(hitLine.degree, hitLine);
+                        return;
+                    }
+                    _natNoLastTap = hitLine ? { x: endPt.x, y: endPt.y, time: now } : null;
+                } else {
+                    _natNoLastTap = null;
+                }
+            } else {
+                _natNoTouchStart = null;
             }
             handleChartPaneTouchEnd(e);
         }
@@ -4715,12 +5253,180 @@
             ctx.restore();
         }
 
+        function drawNaturalNumberLevels(ctx) {
+            renderedNaturalNoLines = [];
+            if (!isNaturalNoEnabled() || !mainChart || !mainSeries || !drawingCanvas) return;
+
+            const rightAxisW = getChartRightAxisWidth();
+            const timeAxisH = getChartTimeAxisHeight();
+            const plotW = Math.max(0, drawingCanvas.width - rightAxisW);
+            const plotH = Math.max(0, drawingCanvas.height - timeAxisH);
+            if (plotW <= 10 || plotH <= 10) return;
+
+            const topPrice = mainSeries.coordinateToPrice(0);
+            const bottomPrice = mainSeries.coordinateToPrice(plotH);
+            if (topPrice === null || bottomPrice === null || !isFinite(topPrice) || !isFinite(bottomPrice)) return;
+
+            const minPrice = Math.min(topPrice, bottomPrice);
+            const maxPrice = Math.max(topPrice, bottomPrice);
+            if (maxPrice <= 0) return;
+
+            const settings = getNaturalNoSettings();
+            const rawLevels = getVisibleNaturalNoLevels(minPrice, maxPrice, settings);
+            if (rawLevels.length === 0) return;
+
+            const mapped = [];
+            for (let i = 0; i < rawLevels.length; i++) {
+                const lvl = rawLevels[i];
+                const y = mainSeries.priceToCoordinate(lvl.price);
+                if (y !== null && isFinite(y) && y >= -4 && y <= plotH + 4) {
+                    mapped.push({
+                        n: lvl.n,
+                        degree: lvl.degree,
+                        price: lvl.price,
+                        y: y,
+                        cfg: lvl.cfg,
+                        lineWidth: lvl.cfg.lineWidth || 1,
+                        isMajor: NATURAL_NO_MAJOR_DEGREES.has(lvl.degree)
+                    });
+                }
+            }
+            if (mapped.length === 0) return;
+
+            // Draw non-highlighted / thinner lines first, highlighted / thicker lines on top
+            const drawOrder = [...mapped].sort((a, b) => {
+                if ((a.cfg.lineWidth || 1) !== (b.cfg.lineWidth || 1)) {
+                    return (a.cfg.lineWidth || 1) - (b.cfg.lineWidth || 1);
+                }
+                if (a.isMajor !== b.isMajor) return a.isMajor ? 1 : -1;
+                return a.y - b.y;
+            });
+
+            const denseMode = mapped.length > 180;
+            const drawnDenseYs = [];
+
+            const isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, plotW, plotH);
+            ctx.clip();
+
+            const actuallyDrawn = [];
+            for (let i = 0; i < drawOrder.length; i++) {
+                const item = drawOrder[i];
+                const cfg = item.cfg;
+                const alpha = Math.max(0, Math.min(1, (cfg.opacity !== undefined ? cfg.opacity : 100) / 100));
+                if (alpha <= 0) continue;
+
+                if (denseMode && !item.isMajor && (cfg.lineWidth || 1) < 2) {
+                    let tooClose = false;
+                    for (let j = 0; j < drawnDenseYs.length; j++) {
+                        if (Math.abs(item.y - drawnDenseYs[j]) < 2.5) {
+                            tooClose = true;
+                            break;
+                        }
+                    }
+                    if (tooClose) continue;
+                }
+                if (denseMode) drawnDenseYs.push(item.y);
+
+                const lw = Math.max(1, Math.min(10, Number(cfg.lineWidth) || 1));
+                const drawY = (lw % 2 === 1) ? (Math.round(item.y) + 0.5) : Math.round(item.y);
+                const key = `${item.n}:${item.degree}`;
+                const isHovered = (hoveredNaturalNoLineKey === key);
+
+                ctx.beginPath();
+                ctx.setLineDash([]);
+                ctx.moveTo(0, drawY);
+                ctx.lineTo(plotW, drawY);
+                ctx.lineWidth = isHovered ? Math.min(10, lw + 1) : lw;
+                ctx.strokeStyle = isHovered
+                    ? hexToRgba(cfg.color, Math.min(1, Math.max(0.75, alpha + 0.25)))
+                    : hexToRgba(cfg.color, alpha);
+                ctx.stroke();
+
+                actuallyDrawn.push(item);
+            }
+
+            renderedNaturalNoLines = actuallyDrawn;
+
+            // Label rendering: prioritize hovered line, then major/thicker degrees, preventing label overlap
+            const showLabels = settings.showLabels !== false;
+            const labelCandidates = [...actuallyDrawn].sort((a, b) => {
+                const aHov = hoveredNaturalNoLineKey === `${a.n}:${a.degree}`;
+                const bHov = hoveredNaturalNoLineKey === `${b.n}:${b.degree}`;
+                if (aHov !== bHov) return aHov ? -1 : 1;
+                if ((b.cfg.lineWidth || 1) !== (a.cfg.lineWidth || 1)) return (b.cfg.lineWidth || 1) - (a.cfg.lineWidth || 1);
+                if (a.isMajor !== b.isMajor) return a.isMajor ? -1 : 1;
+                return (b.cfg.opacity || 0) - (a.cfg.opacity || 0);
+            });
+
+            const drawnLabelYs = [];
+            for (let i = 0; i < labelCandidates.length; i++) {
+                const item = labelCandidates[i];
+                const key = `${item.n}:${item.degree}`;
+                const isHovered = (hoveredNaturalNoLineKey === key);
+                if (!showLabels && !isHovered) continue;
+
+                let collides = false;
+                if (!isHovered) {
+                    for (let j = 0; j < drawnLabelYs.length; j++) {
+                        if (Math.abs(item.y - drawnLabelYs[j]) < 14) {
+                            collides = true;
+                            break;
+                        }
+                    }
+                }
+                if (collides) continue;
+                drawnLabelYs.push(item.y);
+
+                const cfg = item.cfg;
+                const baseAlpha = Math.max(0, Math.min(1, (cfg.opacity !== undefined ? cfg.opacity : 100) / 100));
+                if (baseAlpha <= 0 && !isHovered) continue;
+                const textAlpha = isHovered ? 1 : Math.max(0.65, baseAlpha);
+                const labelText = isHovered
+                    ? `${item.degree}° · ${item.price.toFixed(2)} (Dbl-Click)`
+                    : `${item.degree}° · ${item.price.toFixed(2)}`;
+
+                ctx.font = (item.isMajor || isHovered || (cfg.lineWidth || 1) >= 2)
+                    ? '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                    : '500 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+                const placeBelow = item.y < 16;
+                const labelY = placeBelow ? (item.y + 3) : (item.y - 3);
+                const metrics = ctx.measureText(labelText);
+                const padX = 5;
+                const pillW = Math.ceil(metrics.width + padX * 2);
+                const pillH = 14;
+                const pillX = Math.max(4, plotW - pillW - 6);
+                const pillY = placeBelow ? (item.y + 2) : (item.y - pillH - 2);
+
+                ctx.fillStyle = isDark ? 'rgba(19, 23, 34, 0.82)' : 'rgba(255, 255, 255, 0.85)';
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') ctx.roundRect(pillX, pillY, pillW, pillH, 3);
+                else ctx.rect(pillX, pillY, pillW, pillH);
+                ctx.fill();
+
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = hexToRgba(cfg.color, textAlpha);
+                ctx.fillText(labelText, pillX + pillW - padX, pillY + pillH / 2);
+            }
+
+            ctx.restore();
+        }
+
         function redrawCanvasOverlay() {
             if (!drawingCanvas) return;
             const ctx = drawingCanvas.getContext('2d');
             ctx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
 
             if (!mainChart || !mainSeries || !currentChartSymbol) return;
+
+            // Render Natural No. (Degrees) Indicator grid underneath manual drawings
+            drawNaturalNumberLevels(ctx);
 
             let activePopupObjId = '';
             let activePopupObjKind = '';
@@ -8496,12 +9202,19 @@ function getActiveChartIndicatorKeys() {
 
             document.getElementById('legSmaGroup').style.display = (showCdRider || showStTrigger || showBsDonchian || effectiveShowSma50 || effectiveShowSma200 || effectiveShowEma9 || effectiveShowEma21 || showGann2Day) ? 'inline-block' : 'none';
 
+            updateNaturalNoLegendSummary();
+            redrawCanvasOverlay();
+
             resizeChartPanes();
         }
 
         function closeChartModal() {
             stopChartLivePolling();
             closeChartSymbolSearch();
+            const natModal = document.getElementById('naturalNoSettingsModal');
+            if (natModal && natModal.style.display !== 'none') closeNaturalNoSettingsModal();
+            renderedNaturalNoLines = [];
+            hoveredNaturalNoLineKey = null;
             window.activePatternMarkers = [];
             window.activePatternShapes = [];
             window.activePatternIndicators = null;
@@ -9108,6 +9821,13 @@ function getActiveChartIndicatorKeys() {
                     const modal = document.getElementById('chartModal');
                     if (!modal || (modal.style.display !== 'block' && !modal.classList.contains('show'))) return;
 
+                    const natSettingsModal = document.getElementById('naturalNoSettingsModal');
+                    const editModal = document.getElementById('editDrawingModal');
+                    if ((natSettingsModal && natSettingsModal.style.display !== 'none') ||
+                        (editModal && editModal.style.display !== 'none')) {
+                        return;
+                    }
+
                     const dropdown = document.getElementById('chartSymbolSearchDropdown');
                     const isDropdownOpen = dropdown && dropdown.style.display === 'flex';
 
@@ -9160,6 +9880,9 @@ function getActiveChartIndicatorKeys() {
         window.saveChartIndicatorPreferences = saveChartIndicatorPreferences;
         window.getIndicatorPreferencesFromDom = getIndicatorPreferencesFromDom;
         window.toggleIndicators = toggleIndicators;
+        window.calcNaturalNoLevel = calcNaturalNoLevel;
+        window.getNaturalNoSettings = getNaturalNoSettings;
+        window.getDefaultNaturalNoSettings = getDefaultNaturalNoSettings;
 
         window.navigateChartWatchlist = navigateChartWatchlist;
         window.getActiveChartWatchlist = getActiveChartWatchlist;

@@ -41,6 +41,236 @@
     let currentStrategy = null;
     let selectedRunIndex = null;
     let indicesCatalogCache = [];
+    let stratSelectedIndices = [];
+    let stratNameEditedManually = false;
+    const openMultiIndexPickerIds = new Set();
+    let multiIndexPickerSearchMap = {};
+
+    // =========================================================================
+    // SEPARATE MULTI-INDEX SELECTION HELPERS (SINGLE-INDEX PATHS PRESERVED)
+    // =========================================================================
+    function getActiveIndexCatalogList() {
+        if (typeof comparisonState !== 'undefined' && Array.isArray(comparisonState.indicesCatalog) && comparisonState.indicesCatalog.length > 0) {
+            return comparisonState.indicesCatalog;
+        }
+        return Array.isArray(indicesCatalogCache) ? indicesCatalogCache : [];
+    }
+
+    function normalizeMultiIndexSelection(rawList, fallbackId = '', fallbackName = '', fallbackType = '') {
+        const cat = getActiveIndexCatalogList();
+        const rawArr = [];
+        if (Array.isArray(rawList) && rawList.length > 0) {
+            rawArr.push(...rawList);
+        } else if (fallbackId) {
+            const rawStr = String(fallbackId).trim();
+            if (rawStr.includes('+') && (!fallbackType || String(fallbackType).toLowerCase() === 'multi')) {
+                const idParts = rawStr.split('+').map(s => s.trim()).filter(Boolean);
+                const nameParts = String(fallbackName || '').split('+').map(s => s.trim());
+                idParts.forEach((pid, i) => {
+                    rawArr.push({ index_id: pid, index_name: nameParts[i] || '', index_type: '' });
+                });
+            } else {
+                rawArr.push({ index_id: rawStr, index_name: fallbackName || '', index_type: fallbackType || '' });
+            }
+        }
+
+        const out = [];
+        const seen = new Set();
+        rawArr.forEach(item => {
+            const rawId = String((item && (item.index_id || item.id)) || (typeof item === 'string' ? item : '')).trim();
+            if (!rawId) return;
+            const catMatch = cat.find(c => c && (c.id === rawId || String(c.id || '').toUpperCase() === rawId.toUpperCase()));
+            const canonId = catMatch ? catMatch.id : rawId;
+            const dedupKey = canonId.startsWith('midx_') ? canonId : canonId.toUpperCase();
+            if (seen.has(dedupKey)) return;
+            seen.add(dedupKey);
+            const rawType = String((item && (item.index_type || item.type)) || (catMatch && catMatch.type) || (canonId.startsWith('midx_') ? 'manual' : 'nifty')).toLowerCase();
+            const resolvedType = (rawType === 'manual' || canonId.startsWith('midx_')) ? 'manual' : 'nifty';
+            const resolvedName = String((catMatch && catMatch.name) || (item && (item.index_name || item.name)) || canonId).trim();
+            out.push({
+                index_id: canonId,
+                index_name: resolvedName,
+                index_type: resolvedType,
+            });
+        });
+        return out;
+    }
+
+    function isMultiIndexList(sel) {
+        return Array.isArray(sel) && sel.length > 1;
+    }
+
+    function buildMultiIndexParamToken(sel) {
+        const norm = normalizeMultiIndexSelection(sel);
+        const tokens = Array.from(new Set(norm.map(x => String(x.index_id || '').trim().toUpperCase()).filter(Boolean))).sort();
+        return tokens.join('+');
+    }
+
+    function buildMultiIndexDisplayName(sel, fallbackName = '') {
+        const norm = normalizeMultiIndexSelection(sel);
+        if (norm.length === 0) return String(fallbackName || '').trim();
+        return norm.map(x => x.index_name || x.index_id).join(' + ');
+    }
+
+    function buildMultiIndexStrategyPayload(basePayload, selectedItems) {
+        const norm = normalizeMultiIndexSelection(selectedItems);
+        return {
+            ...basePayload,
+            index_id: buildMultiIndexParamToken(norm),
+            index_name: buildMultiIndexDisplayName(norm),
+            index_type: 'multi',
+            selected_indices: norm,
+        };
+    }
+
+    function renderMultiIndexPickerMarkup({
+        pickerId,
+        catalog,
+        selectedItems,
+        onToggleExpr,
+        onOnlyExpr,
+        onClearExpr,
+        onDoneExpr,
+        placeholder = 'Select 1 or more indices...',
+        triggerBg = 'var(--bg-input, var(--bg-card))'
+    }) {
+        const normSel = normalizeMultiIndexSelection(selectedItems);
+        const selIdSet = new Set(normSel.map(x => (x.index_id.startsWith('midx_') ? x.index_id : x.index_id.toUpperCase())));
+        const isOpen = openMultiIndexPickerIds.has(pickerId);
+        const searchVal = (multiIndexPickerSearchMap[pickerId] || '').trim();
+        const searchLower = searchVal.toLowerCase();
+
+        const displayText = normSel.length > 0
+            ? buildMultiIndexDisplayName(normSel)
+            : placeholder;
+        const countBadge = normSel.length > 1
+            ? `<span class="msc-multi-picker-count" title="${normSel.length} indices merged (union, no duplicates)">${normSel.length} Merged</span>`
+            : (normSel.length === 1 ? `<span class="msc-multi-picker-count" style="background: rgba(148,163,184,0.14); color: var(--text-secondary);">Single</span>` : '');
+
+        const catList = Array.isArray(catalog) ? catalog : [];
+        const filteredCat = searchLower
+            ? catList.filter(c => String(c.name || '').toLowerCase().includes(searchLower) || String(c.id || '').toLowerCase().includes(searchLower))
+            : catList;
+
+        const manualItems = filteredCat.filter(c => c.type === 'manual');
+        const niftyItems = filteredCat.filter(c => c.type !== 'manual');
+
+        const renderOptionGroup = (items, groupTitle) => {
+            if (!items || items.length === 0) return '';
+            let h = `<div class="msc-multi-picker-group-hdr">${escapeHtml(groupTitle)}</div>`;
+            items.forEach(c => {
+                const cKey = String(c.id || '').startsWith('midx_') ? c.id : String(c.id || '').toUpperCase();
+                const checked = selIdSet.has(cKey);
+                const cntText = c.stock_count != null ? ` (${c.stock_count} stocks)` : '';
+                const safeIdArg = escapeHtml(String(c.id || '').replace(/'/g, "\\'"));
+                h += `
+                    <div class="msc-multi-picker-item ${checked ? 'is-checked' : ''}" onclick="event.stopPropagation(); ${onToggleExpr}('${safeIdArg}', event)">
+                        <input type="checkbox" ${checked ? 'checked' : ''} tabindex="-1" onclick="event.stopPropagation(); ${onToggleExpr}('${safeIdArg}', event)">
+                        <span class="msc-multi-picker-item-name" title="${escapeHtml(c.name + cntText)}">${escapeHtml(c.name)}${escapeHtml(cntText)}</span>
+                        <button type="button" class="msc-multi-picker-only-btn" onclick="event.stopPropagation(); ${onOnlyExpr}('${safeIdArg}', event)" title="Select only this index">Only</button>
+                    </div>
+                `;
+            });
+            return h;
+        };
+
+        let optionsHtml = '';
+        if (filteredCat.length === 0) {
+            optionsHtml = `<div style="padding: 14px 10px; text-align: center; font-size: 11.5px; color: var(--text-secondary);">No matching indices found.</div>`;
+        } else {
+            optionsHtml = renderOptionGroup(manualItems, '📑 Manual Momentum Indices') + renderOptionGroup(niftyItems, '📊 Official Benchmark Indices');
+        }
+
+        const safePickerArg = escapeHtml(String(pickerId).replace(/'/g, "\\'"));
+        return `
+            <div class="msc-multi-picker ${isOpen ? 'is-open' : ''}" data-picker-id="${escapeHtml(pickerId)}" onclick="event.stopPropagation()">
+                <button type="button" class="msc-multi-picker-trigger" style="background: ${triggerBg};" onclick="toggleMultiIndexPickerDropdown('${safePickerArg}', event)" title="${escapeHtml(displayText)}">
+                    <span class="msc-multi-picker-label" style="${normSel.length === 0 ? 'color: var(--text-secondary);' : ''}">${escapeHtml(displayText)}</span>
+                    <span class="msc-multi-picker-meta">
+                        ${countBadge}
+                        <span class="msc-multi-picker-caret">${isOpen ? '▲' : '▼'}</span>
+                    </span>
+                </button>
+                <div class="msc-multi-picker-dropdown" onclick="event.stopPropagation()">
+                    <div class="msc-multi-picker-search-wrap">
+                        <input type="text" class="msc-multi-picker-search" placeholder="Search manual or Nifty indices..." value="${escapeHtml(searchVal)}" oninput="handleMultiIndexPickerSearch('${safePickerArg}', this.value)">
+                    </div>
+                    <div class="msc-multi-picker-options" id="opts_${escapeHtml(pickerId)}">
+                        ${optionsHtml}
+                    </div>
+                    <div class="msc-multi-picker-footer">
+                        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${normSel.length > 1 ? 'Merged union (no duplicate stocks)' : ''}">${normSel.length} selected</span>
+                        <div class="msc-multi-picker-footer-actions">
+                            <button type="button" class="btn-secondary" style="font-size: 10.5px; padding: 2px 8px; height: 22px;" onclick="${onClearExpr}; event.stopPropagation();">Clear</button>
+                            <button type="button" class="btn-primary" style="font-size: 10.5px; padding: 2px 10px; height: 22px;" onclick="${onDoneExpr}; event.stopPropagation();">Done</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function closeAllMultiIndexPickers(exceptId = null) {
+        let changed = false;
+        Array.from(openMultiIndexPickerIds).forEach(pid => {
+            if (pid !== exceptId) {
+                openMultiIndexPickerIds.delete(pid);
+                const el = document.querySelector(`.msc-multi-picker[data-picker-id="${CSS.escape(pid)}"]`);
+                if (el) el.classList.remove('is-open');
+                changed = true;
+            }
+        });
+        return changed;
+    }
+
+    function toggleMultiIndexPickerDropdown(pickerId, evt) {
+        if (evt) evt.stopPropagation();
+        if (openMultiIndexPickerIds.has(pickerId)) {
+            openMultiIndexPickerIds.delete(pickerId);
+        } else {
+            closeAllMultiIndexPickers(pickerId);
+            openMultiIndexPickerIds.add(pickerId);
+        }
+        document.querySelectorAll('.msc-multi-picker').forEach(el => {
+            const pid = el.getAttribute('data-picker-id');
+            const open = openMultiIndexPickerIds.has(pid);
+            el.classList.toggle('is-open', open);
+            const caret = el.querySelector('.msc-multi-picker-caret');
+            if (caret) caret.innerText = open ? '▲' : '▼';
+            if (open && pid === pickerId) {
+                const inp = el.querySelector('.msc-multi-picker-search');
+                if (inp) setTimeout(() => inp.focus(), 20);
+            }
+        });
+    }
+
+    function handleMultiIndexPickerSearch(pickerId, query) {
+        multiIndexPickerSearchMap[pickerId] = query || '';
+        const q = String(query || '').trim().toLowerCase();
+        const pickerEl = document.querySelector(`.msc-multi-picker[data-picker-id="${CSS.escape(pickerId)}"]`);
+        if (!pickerEl) return;
+        const optsEl = pickerEl.querySelector('.msc-multi-picker-options');
+        if (!optsEl) return;
+        const items = optsEl.querySelectorAll('.msc-multi-picker-item');
+        items.forEach(itemEl => {
+            const txt = (itemEl.textContent || '').toLowerCase();
+            itemEl.style.display = (!q || txt.includes(q)) ? 'flex' : 'none';
+        });
+    }
+
+    if (typeof document !== 'undefined' && !window.__mscMultiPickerDocClickBound) {
+        window.__mscMultiPickerDocClickBound = true;
+        document.addEventListener('click', (e) => {
+            if (openMultiIndexPickerIds.size === 0) return;
+            if (e.target && e.target.closest && e.target.closest('.msc-multi-picker')) return;
+            closeAllMultiIndexPickers(null);
+            document.querySelectorAll('.msc-multi-picker.is-open').forEach(el => {
+                el.classList.remove('is-open');
+                const caret = el.querySelector('.msc-multi-picker-caret');
+                if (caret) caret.innerText = '▼';
+            });
+        });
+    }
     let capitalLogsSectionState = {
         strategyId: null,
         expanded: false,
@@ -717,9 +947,11 @@
                         </div>
                     </td>
                     <td>
-                        <div style="display: flex; align-items: center; gap: 5px;">
+                        <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
                             <span style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${escapeHtml(s.index_name || s.index_id)}</span>
-                            ${s.index_type === 'manual' ? `<span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; font-size: 10px; padding: 1px 5px; border-radius: 3px;">MANUAL</span>` : ''}
+                            ${(s.index_type === 'multi' || (Array.isArray(s.selected_indices) && s.selected_indices.length > 1))
+                                ? `<span class="badge" style="background: rgba(99, 102, 241, 0.16); color: #818cf8; font-size: 10px; padding: 1px 5px; border-radius: 3px;">MULTI (${Array.isArray(s.selected_indices) ? s.selected_indices.length : (String(s.index_id || '').split('+').filter(Boolean).length || 2)})</span>`
+                                : (s.index_type === 'manual' ? `<span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; font-size: 10px; padding: 1px 5px; border-radius: 3px;">MANUAL</span>` : '')}
                         </div>
                     </td>
                     <td>
@@ -806,7 +1038,15 @@
             dateInput.value = todayStr;
             dateInput.max = todayStr;
         }
-        document.getElementById('stratNameInput').value = '';
+        const nameInputEl = document.getElementById('stratNameInput');
+        if (nameInputEl) {
+            nameInputEl.value = '';
+            nameInputEl.placeholder = 'e.g. Nifty High Momentum 12';
+            nameInputEl.oninput = () => { stratNameEditedManually = true; };
+        }
+        stratNameEditedManually = false;
+        stratSelectedIndices = [];
+        openMultiIndexPickerIds.delete('strat_create_multi');
         document.getElementById('stratNoOfStocksInput').value = '12';
         document.getElementById('stratExitRegimeInput').value = '22';
         document.getElementById('stratRebalDayInput').value = '21';
@@ -825,6 +1065,44 @@
             const input = document.getElementById('stratNameInput');
             if (input) input.focus();
         }, 50);
+
+        const syncStratNameAndHiddenSelect = () => {
+            if (select) {
+                select.style.display = 'none';
+                select.value = stratSelectedIndices.length > 0 ? stratSelectedIndices[0].index_id : '';
+            }
+            const nameEl = document.getElementById('stratNameInput');
+            if (nameEl) {
+                if (isMultiIndexList(stratSelectedIndices)) {
+                    const autoMultiName = buildMultiIndexDisplayName(stratSelectedIndices);
+                    nameEl.placeholder = autoMultiName;
+                    if (!stratNameEditedManually) {
+                        nameEl.value = autoMultiName;
+                    }
+                } else {
+                    nameEl.placeholder = 'e.g. Nifty High Momentum 12';
+                    if (!stratNameEditedManually) {
+                        nameEl.value = '';
+                    }
+                }
+            }
+        };
+
+        window.renderStratMultiIndexPicker = function() {
+            const container = document.getElementById('stratMultiIndexPickerContainer');
+            if (!container) return;
+            container.innerHTML = renderMultiIndexPickerMarkup({
+                pickerId: 'strat_create_multi',
+                catalog: indicesCatalogCache || [],
+                selectedItems: stratSelectedIndices,
+                onToggleExpr: 'toggleStrategyMultiIndex',
+                onOnlyExpr: 'selectOnlyStrategyMultiIndex',
+                onClearExpr: 'clearStrategyMultiIndexSelection()',
+                onDoneExpr: 'doneStrategyMultiIndexPicker()',
+                placeholder: 'Select 1 or more indices...',
+            });
+            syncStratNameAndHiddenSelect();
+        };
 
         const renderIndexCatalogSelect = (catalog) => {
             let optHtml = '';
@@ -848,6 +1126,11 @@
             }
 
             select.innerHTML = optHtml || '<option value="">No indices available</option>';
+            select.style.display = 'none';
+            if (stratSelectedIndices.length === 0 && catalog && catalog.length > 0) {
+                stratSelectedIndices = normalizeMultiIndexSelection([catalog[0]]);
+            }
+            window.renderStratMultiIndexPicker();
             checkStratDateAndIndexMatch();
         };
 
@@ -874,15 +1157,131 @@
         }
     }
 
+    function toggleStrategyMultiIndex(indexId, evt) {
+        if (evt) evt.stopPropagation();
+        const key = String(indexId || '').startsWith('midx_') ? indexId : String(indexId || '').toUpperCase();
+        const exists = stratSelectedIndices.some(x => (x.index_id.startsWith('midx_') ? x.index_id : x.index_id.toUpperCase()) === key);
+        if (exists) {
+            stratSelectedIndices = stratSelectedIndices.filter(x => (x.index_id.startsWith('midx_') ? x.index_id : x.index_id.toUpperCase()) !== key);
+        } else {
+            const found = (indicesCatalogCache || []).find(c => c && (c.id === indexId || String(c.id || '').toUpperCase() === key));
+            const next = found
+                ? { index_id: found.id, index_name: found.name, index_type: found.type || 'nifty' }
+                : { index_id: indexId, index_name: indexId, index_type: String(indexId).startsWith('midx_') ? 'manual' : 'nifty' };
+            stratSelectedIndices = normalizeMultiIndexSelection([...stratSelectedIndices, next]);
+        }
+        if (typeof window.renderStratMultiIndexPicker === 'function') window.renderStratMultiIndexPicker();
+        checkStratDateAndIndexMatch();
+    }
+
+    function selectOnlyStrategyMultiIndex(indexId, evt) {
+        if (evt) evt.stopPropagation();
+        const key = String(indexId || '').startsWith('midx_') ? indexId : String(indexId || '').toUpperCase();
+        const found = (indicesCatalogCache || []).find(c => c && (c.id === indexId || String(c.id || '').toUpperCase() === key));
+        stratSelectedIndices = normalizeMultiIndexSelection([
+            found ? { index_id: found.id, index_name: found.name, index_type: found.type || 'nifty' } : { index_id: indexId }
+        ]);
+        openMultiIndexPickerIds.delete('strat_create_multi');
+        if (typeof window.renderStratMultiIndexPicker === 'function') window.renderStratMultiIndexPicker();
+        checkStratDateAndIndexMatch();
+    }
+
+    function clearStrategyMultiIndexSelection() {
+        stratSelectedIndices = [];
+        if (typeof window.renderStratMultiIndexPicker === 'function') window.renderStratMultiIndexPicker();
+        checkStratDateAndIndexMatch();
+    }
+
+    function doneStrategyMultiIndexPicker() {
+        openMultiIndexPickerIds.delete('strat_create_multi');
+        if (typeof window.renderStratMultiIndexPicker === 'function') window.renderStratMultiIndexPicker();
+    }
+
+    async function checkMultiIndexStratDateMatch(selectedItems, startDateVal) {
+        const hintEl = document.getElementById('stratIndexHint');
+        const dateHintEl = document.getElementById('stratStartDateHint');
+        if (!hintEl) return;
+
+        const manualIds = selectedItems.filter(x => x.index_type === 'manual').map(x => x.index_id);
+        const manualMap = {};
+        if (manualIds.length > 0) {
+            await Promise.all(manualIds.map(async mid => {
+                let manualIdx = momentumIndicesCache.find(x => x.id === mid);
+                if (!manualIdx || !manualIdx.stocks) {
+                    try {
+                        const res = await fetch(`/api/momentum-smallcases/indices/${encodeURIComponent(mid)}?enrich=0`);
+                        const data = await res.json();
+                        if (data.success && data.index) manualIdx = data.index;
+                    } catch (_) {}
+                }
+                if (manualIdx) manualMap[mid] = manualIdx;
+            }));
+        }
+
+        const hasNifty = selectedItems.some(x => x.index_type !== 'manual');
+        const totalApproxNifty = selectedItems
+            .filter(x => x.index_type !== 'manual')
+            .reduce((sum, x) => {
+                const cat = (indicesCatalogCache || []).find(c => c.id === x.index_id);
+                return sum + Number((cat && cat.stock_count) || 50);
+            }, 0);
+
+        const uniqueManualEligible = new Set();
+        const uniqueManualAll = new Set();
+        const startD = startDateVal ? new Date(startDateVal) : null;
+        manualIds.forEach(mid => {
+            const stocks = (manualMap[mid] && manualMap[mid].stocks) || [];
+            stocks.forEach(s => {
+                const sym = String(s.symbol || '').trim().toUpperCase();
+                if (!sym) return;
+                uniqueManualAll.add(sym);
+                if (!startD || !s.date_added) {
+                    uniqueManualEligible.add(sym);
+                    return;
+                }
+                const parts = String(s.date_added).replace(/[\-\.]/g, '/').split('/');
+                if (parts.length === 3) {
+                    const stockD = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+                    if (stockD <= startD) uniqueManualEligible.add(sym);
+                } else {
+                    uniqueManualEligible.add(sym);
+                }
+            });
+        });
+
+        const joinedNames = buildMultiIndexDisplayName(selectedItems);
+        if (hasNifty && manualIds.length === 0) {
+            hintEl.innerHTML = `<span style="color: #10b981; font-weight: 600;">✓ Merged ${selectedItems.length} Nifty indices (${escapeHtml(joinedNames)}). Union universe deduplicated cleanly (~${totalApproxNifty} before overlap removal).</span>`;
+        } else if (!hasNifty && manualIds.length > 0) {
+            const eligCnt = uniqueManualEligible.size;
+            const totCnt = uniqueManualAll.size;
+            if (eligCnt === 0) {
+                hintEl.innerHTML = `<span style="color: #f59e0b; font-weight: 600;">⚠️ 0 of ${totCnt} unique manual stocks eligible on Start Date across ${selectedItems.length} indices.</span>`;
+            } else {
+                hintEl.innerHTML = `<span style="color: #10b981; font-weight: 600;">✓ Merged ${selectedItems.length} manual indices: ${eligCnt} of ${totCnt} unique stocks eligible on Start Date.</span>`;
+            }
+        } else {
+            hintEl.innerHTML = `<span style="color: #10b981; font-weight: 600;">✓ Merged ${selectedItems.length} mixed indices (${escapeHtml(joinedNames)}): ~${totalApproxNifty + uniqueManualEligible.size} constituents (deduplicated at evaluation).</span>`;
+        }
+        if (dateHintEl) dateHintEl.innerHTML = `📅 If holiday/weekend, auto-advances to next trading day.`;
+    }
+
     async function checkStratDateAndIndexMatch() {
-        const indexId = document.getElementById('stratIndexSelect')?.value;
         const startDateVal = document.getElementById('stratStartDateInput')?.value;
         const hintEl = document.getElementById('stratIndexHint');
         const dateHintEl = document.getElementById('stratStartDateHint');
         if (!hintEl) return;
 
+        if (isMultiIndexList(stratSelectedIndices)) {
+            await checkMultiIndexStratDateMatch(stratSelectedIndices, startDateVal);
+            return;
+        }
+
+        const indexId = stratSelectedIndices.length === 1
+            ? stratSelectedIndices[0].index_id
+            : document.getElementById('stratIndexSelect')?.value;
         if (!indexId) {
-            hintEl.innerHTML = `<span style="color: var(--text-secondary);">Select index universe to evaluate momentum rankings from.</span>`;
+            hintEl.innerHTML = `<span style="color: var(--text-secondary);">Select 1 or more index universes to evaluate momentum rankings from.</span>`;
             if (dateHintEl) dateHintEl.innerHTML = `📅 If holiday/weekend, auto-advances to next trading day.`;
             return;
         }
@@ -969,9 +1368,18 @@
     async function submitCreateStrategy() {
         if (isSubmitting) return;
 
-        const name = (document.getElementById('stratNameInput')?.value || '').trim();
+        let name = (document.getElementById('stratNameInput')?.value || '').trim();
         const startDate = (document.getElementById('stratStartDateInput')?.value || '').trim();
-        const indexId = (document.getElementById('stratIndexSelect')?.value || '').trim();
+        const selectedUniverse = stratSelectedIndices.length > 0
+            ? stratSelectedIndices
+            : normalizeMultiIndexSelection([], (document.getElementById('stratIndexSelect')?.value || '').trim());
+        const isMulti = isMultiIndexList(selectedUniverse);
+        const indexId = selectedUniverse.length === 1
+            ? selectedUniverse[0].index_id
+            : buildMultiIndexParamToken(selectedUniverse);
+        if (!name && isMulti) {
+            name = buildMultiIndexDisplayName(selectedUniverse);
+        }
         const noOfStocks = parseInt(document.getElementById('stratNoOfStocksInput')?.value, 10);
         const exitRegime = parseInt(document.getElementById('stratExitRegimeInput')?.value, 10);
         const rebalDay = parseInt(document.getElementById('stratRebalDayInput')?.value, 10);
@@ -1031,22 +1439,26 @@
         });
 
         try {
+            const baseCreatePayload = {
+                name: name,
+                start_date: startDate,
+                index_id: indexId,
+                no_of_stocks: noOfStocks,
+                exit_regime_ranking: exitRegime,
+                rebalance_day: rebalDay,
+                amount_to_invest: amount,
+                trim_existing: trimExisting,
+                trading_days_per_month: tradingDaysPerMonth,
+                apply_tax: applyTax,
+                formula: formula
+            };
+            const createPayload = isMulti
+                ? buildMultiIndexStrategyPayload(baseCreatePayload, selectedUniverse)
+                : baseCreatePayload;
             const data = await safeFetchJson('/api/momentum-smallcases/strategies', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name: name,
-                    start_date: startDate,
-                    index_id: indexId,
-                    no_of_stocks: noOfStocks,
-                    exit_regime_ranking: exitRegime,
-                    rebalance_day: rebalDay,
-                    amount_to_invest: amount,
-                    trim_existing: trimExisting,
-                    trading_days_per_month: tradingDaysPerMonth,
-                    apply_tax: applyTax,
-                    formula: formula
-                })
+                body: JSON.stringify(createPayload)
             });
 
             if (!data.success) {
@@ -6011,7 +6423,10 @@
                 }
             } else {
                 currentViewingIndex = null;
-                await loadMomentumManualIndices();
+                if (typeof comparisonState !== 'undefined' && comparisonState.cachedIndices) {
+                comparisonState.cachedIndices = {};
+            }
+            await loadMomentumManualIndices();
             }
         } catch (err) {
             console.error('Error deleting target:', err);
@@ -6486,6 +6901,9 @@
             } else {
                 alertToast(editId ? `Updated index "${name}"` : `Created index "${name}"`, 'success');
             }
+            if (typeof comparisonState !== 'undefined' && comparisonState.cachedIndices) {
+                comparisonState.cachedIndices = {};
+            }
             await loadMomentumManualIndices();
         } catch (err) {
             console.error('Error saving manual index:', err);
@@ -6829,6 +7247,60 @@
         }
     }
 
+    function getRowSelectedIndices(row) {
+        if (!row) return [];
+        return normalizeMultiIndexSelection(
+            row.selected_indices,
+            row.index_id,
+            row.index_name,
+            row.index_type
+        );
+    }
+
+    function syncMultiIndexRowFields(row) {
+        if (!row) return row;
+        const normSel = getRowSelectedIndices(row);
+        row.selected_indices = normSel;
+        if (isMultiIndexList(normSel)) {
+            row.index_id = buildMultiIndexParamToken(normSel);
+            row.index_name = buildMultiIndexDisplayName(normSel);
+            row.index_type = 'multi';
+        } else if (normSel.length === 1) {
+            row.index_id = normSel[0].index_id;
+            row.index_name = normSel[0].index_name;
+            row.index_type = normSel[0].index_type || 'nifty';
+        } else {
+            row.index_id = '';
+            row.index_name = '';
+            row.index_type = 'nifty';
+        }
+        return row;
+    }
+
+    function restoreMultiIndexRowFromSaved(savedCfg, savedResult) {
+        const rawSel = (savedCfg && savedCfg.selected_indices) || (savedResult && savedResult.selected_indices);
+        const rawId = (savedCfg && savedCfg.index_id) || (savedResult && savedResult.index_id) || 'NIFTY_50';
+        const rawName = (savedCfg && savedCfg.index_name) || (savedResult && savedResult.index_name) || 'Index';
+        const rawType = (savedCfg && savedCfg.index_type) || (savedResult && savedResult.index_type)
+            || (String(rawId).startsWith('midx_') ? 'manual' : 'nifty');
+        const normSel = normalizeMultiIndexSelection(rawSel, rawId, rawName, rawType);
+        if (isMultiIndexList(normSel)) {
+            return {
+                selected_indices: normSel,
+                index_id: buildMultiIndexParamToken(normSel),
+                index_name: buildMultiIndexDisplayName(normSel, rawName),
+                index_type: 'multi',
+            };
+        }
+        const one = normSel[0] || { index_id: rawId, index_name: rawName, index_type: rawType };
+        return {
+            selected_indices: normSel,
+            index_id: one.index_id,
+            index_name: one.index_name,
+            index_type: one.index_type,
+        };
+    }
+
     function buildComparisonParamKey(common, row) {
         const startD = String((common && common.start_date) || '2024-01-01').trim().slice(0, 10) || '2024-01-01';
         const cutoffD = String((common && common.cutoff_date) || '').trim().slice(0, 10) || getTodayISTStr();
@@ -6837,7 +7309,10 @@
         const feeNum = Number((common && common.fee_pct != null) ? common.fee_pct : 0.1);
         const applyTax = Boolean(common && common.apply_tax);
 
-        const idxId = String((row && row.index_id) || '').trim().toUpperCase();
+        const rowSel = getRowSelectedIndices(row);
+        const idxId = isMultiIndexList(rowSel)
+            ? buildMultiIndexParamToken(rowSel)
+            : String((row && row.index_id) || (rowSel[0] && rowSel[0].index_id) || '').trim().toUpperCase();
         const stocks = Math.max(1, parseInt((row && row.no_of_stocks) || 12, 10) || 12);
         const exitReg = Math.max(1, parseInt((row && row.exit_regime_ranking) || 22, 10) || 22);
         const rebalDay = Math.max(1, Math.min(28, parseInt((row && row.rebalance_day) || 21, 10) || 21));
@@ -7069,6 +7544,7 @@
                     index_id: idx1.id,
                     index_name: idx1.name,
                     index_type: idx1.type || 'nifty',
+                    selected_indices: [{ index_id: idx1.id, index_name: idx1.name, index_type: idx1.type || 'nifty' }],
                     no_of_stocks: 12,
                     exit_regime_ranking: 22,
                     rebalance_day: 21,
@@ -7081,6 +7557,7 @@
                     index_id: idx2.id,
                     index_name: idx2.name,
                     index_type: idx2.type || 'nifty',
+                    selected_indices: [{ index_id: idx2.id, index_name: idx2.name, index_type: idx2.type || 'nifty' }],
                     no_of_stocks: 12,
                     exit_regime_ranking: 22,
                     rebalance_day: 21,
@@ -7212,11 +7689,14 @@
         const cat = comparisonState.indicesCatalog || [];
 
         container.innerHTML = comparisonState.indexRows.map((row, idx) => {
+            syncMultiIndexRowFields(row);
+            const rowSel = getRowSelectedIndices(row);
+            const isRowMulti = isMultiIndexList(rowSel);
             const color = row.color || getUniqueComparisonColor(comparisonState.indexRows.filter((_, i) => i < idx));
             row.color = color;
             const isFirst = (idx === 0);
 
-            // Group catalog options
+            // Group catalog options (for hidden compatibility select)
             const manualIndices = cat.filter(c => c.type === 'manual');
             const benchmarkIndices = cat.filter(c => c.type !== 'manual');
 
@@ -7237,13 +7717,25 @@
                 ? `<option value="${escapeHtml(row.index_id)}" data-name="${escapeHtml(row.index_name || row.index_id)}" data-type="${escapeHtml(row.index_type || 'nifty')}" selected>${escapeHtml(row.index_name || row.index_id)} (Saved)</option>`
                 : '';
             const canRemoveRow = comparisonState.indexRows.length > 1 || Boolean(row.loadedSavedId || comparisonState.simulationResults);
+            const safeRowArg = escapeHtml(String(row.id || '').replace(/'/g, "\\'"));
+            const multiPickerHtml = renderMultiIndexPickerMarkup({
+                pickerId: `comp_row_${row.id}`,
+                catalog: cat,
+                selectedItems: rowSel,
+                onToggleExpr: `((id, e) => toggleComparisonRowIndex('${safeRowArg}', id, e))`,
+                onOnlyExpr: `((id, e) => selectOnlyComparisonRowIndex('${safeRowArg}', id, e))`,
+                onClearExpr: `clearComparisonRowIndices('${safeRowArg}')`,
+                onDoneExpr: `doneComparisonRowPicker('${safeRowArg}')`,
+                placeholder: 'Select 1 or more indices...',
+            });
 
             return `
                 <div class="msc-comp-row-card" data-row-id="${escapeHtml(row.id)}" style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-left: 4px solid ${color}; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <span style="display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: ${color};"></span>
                             <strong style="font-size: 13px; color: var(--text-primary);">Index #${idx + 1}</strong>
+                            ${isRowMulti ? `<span class="badge" style="background: rgba(99, 102, 241, 0.16); color: #818cf8; font-size: 10px; padding: 1px 6px; border-radius: 3px;" title="Merged union (no duplicate stocks)">MULTI (${rowSel.length})</span>` : ''}
                             ${isFirst ? '<span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; font-size: 10px; padding: 1px 6px; border-radius: 3px;">Primary / Default Template</span>' : ''}
                         </div>
                         <div style="display: flex; align-items: center; gap: 6px;">
@@ -7257,17 +7749,18 @@
                     </div>
 
                     <!-- Config Grid -->
-                    <div style="display: grid; grid-template-columns: 2fr repeat(5, 1fr); gap: 10px; align-items: flex-end;" class="msc-comp-config-grid">
-                        <!-- 1. Universe Selection -->
-                        <div class="msc-form-group" style="margin-bottom: 0;">
+                    <div style="display: grid; grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr)); gap: 10px; align-items: flex-end;" class="msc-comp-config-grid">
+                        <!-- 1. Universe Selection (Single or Multi-Index Union) -->
+                        <div class="msc-form-group" style="margin-bottom: 0; min-width: 0;">
                             <label style="font-size: 10.5px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 3px;">
                                 Index Universe <span style="color: #ef4444;">*</span>
                             </label>
-                            <select class="msc-modal-input msc-comp-universe-select" data-row-id="${escapeHtml(row.id)}" onchange="updateComparisonRowUniverse('${escapeHtml(row.id)}', this)" style="font-size: 12px; padding: 5px 8px; cursor: pointer;">
+                            <select class="msc-modal-input msc-comp-universe-select" data-row-id="${escapeHtml(row.id)}" onchange="updateComparisonRowUniverse('${escapeHtml(row.id)}', this)" style="display: none;">
                                 ${fallbackSavedOption}
                                 ${manualOptions ? `<optgroup label="Manual Momentum Indices">${manualOptions}</optgroup>` : ''}
                                 ${benchmarkOptions ? `<optgroup label="Official Benchmark Indices">${benchmarkOptions}</optgroup>` : ''}
                             </select>
+                            <div class="msc-comp-multi-picker-slot" data-row-id="${escapeHtml(row.id)}">${multiPickerHtml}</div>
                         </div>
 
                         <!-- 2. No. of Stocks -->
@@ -7325,18 +7818,9 @@
 
     function syncComparisonRowsFromDOM() {
         comparisonState.indexRows.forEach(row => {
+            syncMultiIndexRowFields(row);
             const card = document.querySelector(`.msc-comp-row-card[data-row-id="${row.id}"]`);
             if (!card) return;
-
-            const uSelect = card.querySelector('.msc-comp-universe-select');
-            if (uSelect) {
-                row.index_id = uSelect.value;
-                const opt = uSelect.selectedOptions[0];
-                if (opt) {
-                    row.index_name = opt.getAttribute('data-name') || opt.text.trim();
-                    row.index_type = opt.getAttribute('data-type') || 'nifty';
-                }
-            }
 
             const stocksIn = card.querySelector('.msc-comp-stocks-input');
             if (stocksIn) row.no_of_stocks = parseInt(stocksIn.value, 10) || 12;
@@ -7361,13 +7845,69 @@
     function updateComparisonRowUniverse(rowId, selectEl) {
         const row = comparisonState.indexRows.find(r => r.id === rowId);
         if (!row || !selectEl) return;
-        row.index_id = selectEl.value;
         const opt = selectEl.selectedOptions[0];
-        if (opt) {
-            row.index_name = opt.getAttribute('data-name') || opt.text.trim();
-            row.index_type = opt.getAttribute('data-type') || 'nifty';
-        }
+        const iName = (opt && (opt.getAttribute('data-name') || opt.text.trim())) || selectEl.value;
+        const iType = (opt && opt.getAttribute('data-type')) || (String(selectEl.value).startsWith('midx_') ? 'manual' : 'nifty');
+        row.selected_indices = normalizeMultiIndexSelection([{ index_id: selectEl.value, index_name: iName, index_type: iType }]);
+        syncMultiIndexRowFields(row);
         onComparisonConfigInputChanged();
+    }
+
+    function refreshComparisonRowPickerOnly(rowId) {
+        renderComparisonIndexRows();
+        onComparisonConfigInputChanged();
+    }
+
+    function toggleComparisonRowIndex(rowId, indexId, evt) {
+        if (evt) evt.stopPropagation();
+        const row = (comparisonState.indexRows || []).find(r => r.id === rowId);
+        if (!row) return;
+        syncComparisonRowsFromDOM();
+        const current = getRowSelectedIndices(row);
+        const key = String(indexId || '').startsWith('midx_') ? indexId : String(indexId || '').toUpperCase();
+        const exists = current.some(x => (x.index_id.startsWith('midx_') ? x.index_id : x.index_id.toUpperCase()) === key);
+        if (exists) {
+            row.selected_indices = current.filter(x => (x.index_id.startsWith('midx_') ? x.index_id : x.index_id.toUpperCase()) !== key);
+        } else {
+            const cat = comparisonState.indicesCatalog || [];
+            const found = cat.find(c => c && (c.id === indexId || String(c.id || '').toUpperCase() === key));
+            const added = found
+                ? { index_id: found.id, index_name: found.name, index_type: found.type || 'nifty' }
+                : { index_id: indexId, index_name: indexId, index_type: String(indexId).startsWith('midx_') ? 'manual' : 'nifty' };
+            row.selected_indices = normalizeMultiIndexSelection([...current, added]);
+        }
+        syncMultiIndexRowFields(row);
+        refreshComparisonRowPickerOnly(rowId);
+    }
+
+    function selectOnlyComparisonRowIndex(rowId, indexId, evt) {
+        if (evt) evt.stopPropagation();
+        const row = (comparisonState.indexRows || []).find(r => r.id === rowId);
+        if (!row) return;
+        syncComparisonRowsFromDOM();
+        const cat = comparisonState.indicesCatalog || [];
+        const key = String(indexId || '').startsWith('midx_') ? indexId : String(indexId || '').toUpperCase();
+        const found = cat.find(c => c && (c.id === indexId || String(c.id || '').toUpperCase() === key));
+        row.selected_indices = normalizeMultiIndexSelection([
+            found ? { index_id: found.id, index_name: found.name, index_type: found.type || 'nifty' } : { index_id: indexId }
+        ]);
+        syncMultiIndexRowFields(row);
+        openMultiIndexPickerIds.delete(`comp_row_${rowId}`);
+        refreshComparisonRowPickerOnly(rowId);
+    }
+
+    function clearComparisonRowIndices(rowId) {
+        const row = (comparisonState.indexRows || []).find(r => r.id === rowId);
+        if (!row) return;
+        syncComparisonRowsFromDOM();
+        row.selected_indices = [];
+        syncMultiIndexRowFields(row);
+        refreshComparisonRowPickerOnly(rowId);
+    }
+
+    function doneComparisonRowPicker(rowId) {
+        openMultiIndexPickerIds.delete(`comp_row_${rowId}`);
+        renderComparisonIndexRows();
     }
 
     function addComparisonIndexRow() {
@@ -7383,7 +7923,10 @@
 
         // 2. Pick next unused universe from catalog
         const cat = comparisonState.indicesCatalog || [];
-        const usedIds = new Set(comparisonState.indexRows.map(r => r.index_id));
+        const usedIds = new Set();
+        comparisonState.indexRows.forEach(r => {
+            getRowSelectedIndices(r).forEach(s => usedIds.add(s.index_id));
+        });
         const candidate = cat.find(c => !usedIds.has(c.id)) || cat[0] || { id: 'NIFTY_500', name: 'NIFTY 500', type: 'nifty' };
 
         const newRowId = `comp_row_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -7395,6 +7938,7 @@
             index_id: candidate.id,
             index_name: candidate.name,
             index_type: candidate.type || 'nifty',
+            selected_indices: [{ index_id: candidate.id, index_name: candidate.name, index_type: candidate.type || 'nifty' }],
             no_of_stocks: defStocks,
             exit_regime_ranking: defExit,
             rebalance_day: defRebal,
@@ -7615,6 +8159,7 @@
             removedRow.index_id = defIdx.id;
             removedRow.index_name = defIdx.name;
             removedRow.index_type = defIdx.type || 'nifty';
+            removedRow.selected_indices = [{ index_id: defIdx.id, index_name: defIdx.name, index_type: defIdx.type || 'nifty' }];
             removedRow.no_of_stocks = 12;
             removedRow.exit_regime_ranking = 22;
             removedRow.rebalance_day = 21;
@@ -7622,6 +8167,7 @@
             removedRow.trading_days_per_month = 21;
             removedRow.formula = DEFAULT_COMP_FORMULA;
         } else {
+            openMultiIndexPickerIds.delete(`comp_row_${rowId}`);
             comparisonState.indexRows = comparisonState.indexRows.filter(r => r.id !== rowId);
         }
 
@@ -7893,6 +8439,23 @@
             return;
         }
 
+        for (let rIdx = 0; rIdx < (comparisonState.indexRows || []).length; rIdx++) {
+            const row = comparisonState.indexRows[rIdx];
+            const rowSel = getRowSelectedIndices(row);
+            if (!rowSel || rowSel.length === 0) {
+                showComparisonTopError(`Please select at least 1 index universe for Index #${rIdx + 1}.`, 'Validation Notice');
+                alertToast(`Please select at least 1 index universe for Index #${rIdx + 1}.`, 'warning');
+                return;
+            }
+            const topP = parseInt(row.no_of_stocks || 12, 10);
+            const exitP = parseInt(row.exit_regime_ranking || 22, 10);
+            if (exitP < topP) {
+                showComparisonTopError(`Index #${rIdx + 1}: Exit Regime (${exitP}) must be >= Top Picks (${topP}).`, 'Validation Notice');
+                alertToast(`Exit Regime must be >= Top Picks (${topP}).`, 'warning');
+                return;
+            }
+        }
+
         const runBtn = document.getElementById('mscCompRunBtn');
         const runIcon = document.getElementById('mscCompRunIcon');
         const runText = document.getElementById('mscCompRunText');
@@ -7968,15 +8531,24 @@
                 }
             }
 
-            // 2. Remaining rows not satisfied by browser memory or saved DB must be simulated
-            const uncachedRows = notInMemPairs
+            // 2. Remaining rows not satisfied by browser memory or saved DB must be simulated (deduplicated by paramKey)
+            const uncachedAllRows = notInMemPairs
                 .filter(p => !comparisonState.cachedIndices[p.key])
                 .map(p => p.row);
-            const reusedCount = comparisonState.indexRows.length - uncachedRows.length;
+            const uncachedKeySeen = new Set();
+            const uncachedRows = [];
+            uncachedAllRows.forEach(r => {
+                const k = buildComparisonParamKey(commonObj, r);
+                if (!uncachedKeySeen.has(k)) {
+                    uncachedKeySeen.add(k);
+                    uncachedRows.push(r);
+                }
+            });
+            const reusedCount = comparisonState.indexRows.length - uncachedAllRows.length;
 
             // Any row freshly simulated with different settings no longer represents a prior loadedSavedId
-            if (uncachedRows.length > 0) {
-                uncachedRows.forEach(r => {
+            if (uncachedAllRows.length > 0) {
+                uncachedAllRows.forEach(r => {
                     if (r && r.loadedSavedId) {
                         delete r.loadedSavedId;
                         savedListUpdated = true;
@@ -8016,62 +8588,76 @@
             }
 
             if (uncachedRows.length > 0) {
-                const res = await fetch('/api/momentum-smallcases/compare-indices', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        common: commonObj,
-                        indices: uncachedRows
-                    })
-                });
+                const hasAnyMultiRow = uncachedRows.some(r => isMultiIndexList(getRowSelectedIndices(r)));
+                const rowBatches = (hasAnyMultiRow || uncachedRows.length > 1)
+                    ? uncachedRows.map(r => [r])
+                    : [uncachedRows];
 
-                const contentType = res.headers.get('content-type') || '';
-                let data;
-                if (contentType.includes('application/json')) {
-                    data = await res.json();
-                    if (!res.ok && !data.error) {
-                        throw new Error(`Server returned HTTP ${res.status}`);
+                for (let bIdx = 0; bIdx < rowBatches.length; bIdx++) {
+                    const batchRows = rowBatches[bIdx];
+                    if (rowBatches.length > 1) {
+                        const bLabel = batchRows.map(r => r.index_name || r.index_id).join(', ');
+                        if (runText) runText.innerText = `Simulating (${bIdx + 1}/${rowBatches.length})...`;
+                        if (emptyText) emptyText.innerText = `Simulating ${bIdx + 1}/${rowBatches.length}: ${bLabel}...`;
                     }
-                } else {
-                    const rawText = await res.text();
-                    let errMsg = `Server returned HTTP ${res.status}`;
-                    if (res.status === 404) {
-                        errMsg = 'Comparison endpoint not found (404). Please ensure the backend server has been restarted.';
-                    } else if (res.status === 401 || res.status === 403) {
-                        errMsg = 'Session expired (401). Please refresh the page to log in.';
-                    } else {
-                        const match = rawText.match(/<title>(.*?)<\/title>/i) || rawText.match(/<h1>(.*?)<\/h1>/i);
-                        if (match && match[1]) {
-                            errMsg += `: ${match[1].trim()}`;
+
+                    const res = await fetch('/api/momentum-smallcases/compare-indices', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            common: commonObj,
+                            indices: batchRows
+                        })
+                    });
+
+                    const contentType = res.headers.get('content-type') || '';
+                    let data;
+                    if (contentType.includes('application/json')) {
+                        data = await res.json();
+                        if (!res.ok && !data.error) {
+                            throw new Error(`Server returned HTTP ${res.status}`);
                         }
-                    }
-                    throw new Error(errMsg);
-                }
-
-                if (!data.success) {
-                    const errMsg = (data.error || 'Failed to simulate index comparison').replace(/^(?:Simulation failed:\s*)+/i, '').trim();
-                    throw new Error(errMsg);
-                }
-
-                // Cache newly computed index results in browser memory (only if tax metadata is consistent)
-                if (data.results && Array.isArray(data.results)) {
-                    data.results.forEach(item => {
-                        if (item && item.config) {
-                            const key = buildComparisonParamKey(commonObj, item.config);
-                            const matchedRow = uncachedRows.find(r => r.id === item.id);
-                            const rowKey = matchedRow ? buildComparisonParamKey(commonObj, matchedRow) : null;
-                            const backendReportedTaxFlag = (item.config.apply_tax != null || (item.kpis && item.kpis.apply_tax != null));
-                            if (commonObj.apply_tax && !backendReportedTaxFlag) {
-                                item._taxBackendMissing = true;
-                                taxBackendMissingWarn = true;
-                                transientUnverified[key] = item;
-                                if (rowKey && rowKey !== key) transientUnverified[rowKey] = item;
-                            } else {
-                                comparisonState.cachedIndices[key] = item;
-                                if (rowKey && rowKey !== key) comparisonState.cachedIndices[rowKey] = item;
+                    } else {
+                        const rawText = await res.text();
+                        let errMsg = `Server returned HTTP ${res.status}`;
+                        if (res.status === 404) {
+                            errMsg = 'Comparison endpoint not found (404). Please ensure the backend server has been restarted.';
+                        } else if (res.status === 401 || res.status === 403) {
+                            errMsg = 'Session expired (401). Please refresh the page to log in.';
+                        } else {
+                            const match = rawText.match(/<title>(.*?)<\/title>/i) || rawText.match(/<h1>(.*?)<\/h1>/i);
+                            if (match && match[1]) {
+                                errMsg += `: ${match[1].trim()}`;
                             }
                         }
-                    });
+                        throw new Error(errMsg);
+                    }
+
+                    if (!data.success) {
+                        const errMsg = (data.error || 'Failed to simulate index comparison').replace(/^(?:Simulation failed:\s*)+/i, '').trim();
+                        throw new Error(errMsg);
+                    }
+
+                    // Cache newly computed index results in browser memory (only if tax metadata is consistent)
+                    if (data.results && Array.isArray(data.results)) {
+                        data.results.forEach(item => {
+                            if (item && item.config) {
+                                const key = buildComparisonParamKey(commonObj, item.config);
+                                const matchedRow = batchRows.find(r => r.id === item.id);
+                                const rowKey = matchedRow ? buildComparisonParamKey(commonObj, matchedRow) : null;
+                                const backendReportedTaxFlag = (item.config.apply_tax != null || (item.kpis && item.kpis.apply_tax != null));
+                                if (commonObj.apply_tax && !backendReportedTaxFlag) {
+                                    item._taxBackendMissing = true;
+                                    taxBackendMissingWarn = true;
+                                    transientUnverified[key] = item;
+                                    if (rowKey && rowKey !== key) transientUnverified[rowKey] = item;
+                                } else {
+                                    comparisonState.cachedIndices[key] = item;
+                                    if (rowKey && rowKey !== key) comparisonState.cachedIndices[rowKey] = item;
+                                }
+                            }
+                        });
+                    }
                 }
             }
 
@@ -8227,22 +8813,30 @@
                 comparisonState.savedResults = [savedMeta, ...(comparisonState.savedResults || [])];
             }
 
-            const buildRowFromSaved = (existingRows) => ({
-                id: `comp_row_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-                loadedSavedId: saved.id,
-                index_id: savedCfg.index_id || saved.result.index_id || 'NIFTY_50',
-                index_name: savedCfg.index_name || saved.result.index_name || 'Index',
-                index_type: savedCfg.index_type || (savedCfg.index_id && String(savedCfg.index_id).startsWith('MANUAL_') ? 'manual' : 'nifty'),
-                no_of_stocks: parseInt(savedCfg.no_of_stocks, 10) || 12,
-                exit_regime_ranking: parseInt(savedCfg.exit_regime_ranking, 10) || 22,
-                rebalance_day: parseInt(savedCfg.rebalance_day, 10) || 21,
-                trim_existing: (savedCfg.trim_existing === true || String(savedCfg.trim_existing).toLowerCase() === 'yes') ? 'yes' : 'no',
-                trading_days_per_month: normalizeTradingDaysValue(savedCfg.trading_days_per_month, 21),
-                formula: savedCfg.formula || DEFAULT_COMP_FORMULA,
-                color: getUniqueComparisonColor(existingRows || [])
-            });
+            const buildRowFromSaved = (existingRows) => {
+                const restoredIdx = restoreMultiIndexRowFromSaved(savedCfg, saved.result);
+                return {
+                    id: `comp_row_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+                    loadedSavedId: saved.id,
+                    index_id: restoredIdx.index_id,
+                    index_name: restoredIdx.index_name,
+                    index_type: restoredIdx.index_type,
+                    selected_indices: restoredIdx.selected_indices,
+                    no_of_stocks: parseInt(savedCfg.no_of_stocks, 10) || 12,
+                    exit_regime_ranking: parseInt(savedCfg.exit_regime_ranking, 10) || 22,
+                    rebalance_day: parseInt(savedCfg.rebalance_day, 10) || 21,
+                    trim_existing: (savedCfg.trim_existing === true || String(savedCfg.trim_existing).toLowerCase() === 'yes') ? 'yes' : 'no',
+                    trading_days_per_month: normalizeTradingDaysValue(savedCfg.trading_days_per_month, 21),
+                    formula: savedCfg.formula || DEFAULT_COMP_FORMULA,
+                    color: getUniqueComparisonColor(existingRows || [])
+                };
+            };
 
-            if (commonMatchesCurr && comparisonState.simulationResults && Array.isArray(comparisonState.indexRows) && comparisonState.indexRows.length > 0) {
+            const hasActiveLoadedOrSimulated = Boolean(
+                comparisonState.simulationResults
+                || (comparisonState.indexRows || []).some(r => Boolean(r && r.loadedSavedId))
+            );
+            if (commonMatchesCurr && hasActiveLoadedOrSimulated && Array.isArray(comparisonState.indexRows) && comparisonState.indexRows.length > 0) {
                 const existingMatchRow = comparisonState.indexRows.find(r => buildComparisonParamKey(savedCommon, r) === canonKey);
                 if (existingMatchRow) {
                     existingMatchRow.loadedSavedId = saved.id;
@@ -9170,7 +9764,7 @@
                 no_of_stocks: strat.no_of_stocks,
                 exit_regime_ranking: strat.exit_regime_ranking,
                 rebalance_day: strat.rebalance_day,
-                trim_existing: strat.trim_existing !== false,
+                trim_existing: strat.trim_existing === true || strat.trim_existing === 'yes' || strat.trim_existing === 'true' || strat.trim_existing === 1,
                 trading_days_per_month: normalizeTradingDaysValue(strat.trading_days_per_month, 21)
             },
             kpis: {
@@ -9565,6 +10159,16 @@
     window.addComparisonIndexRow = addComparisonIndexRow;
     window.removeComparisonIndexRow = removeComparisonIndexRow;
     window.updateComparisonRowUniverse = updateComparisonRowUniverse;
+    window.toggleMultiIndexPickerDropdown = toggleMultiIndexPickerDropdown;
+    window.handleMultiIndexPickerSearch = handleMultiIndexPickerSearch;
+    window.toggleComparisonRowIndex = toggleComparisonRowIndex;
+    window.selectOnlyComparisonRowIndex = selectOnlyComparisonRowIndex;
+    window.clearComparisonRowIndices = clearComparisonRowIndices;
+    window.doneComparisonRowPicker = doneComparisonRowPicker;
+    window.toggleStrategyMultiIndex = toggleStrategyMultiIndex;
+    window.selectOnlyStrategyMultiIndex = selectOnlyStrategyMultiIndex;
+    window.clearStrategyMultiIndexSelection = clearStrategyMultiIndexSelection;
+    window.doneStrategyMultiIndexPicker = doneStrategyMultiIndexPicker;
     window.runIndexComparisonSimulation = runIndexComparisonSimulation;
     window.selectComparedIndexKPI = selectComparedIndexKPI;
     window.saveComparisonIndexRow = saveComparisonIndexRow;

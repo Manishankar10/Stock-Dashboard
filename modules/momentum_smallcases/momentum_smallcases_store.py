@@ -1126,6 +1126,263 @@ def get_strategy_index_constituents(index_id, index_type="manual", username=None
         return []
 
 
+# ==============================================================================
+# MULTI-INDEX UNIVERSE HELPERS (SEPARATE FROM SINGLE-INDEX PATHS)
+# ==============================================================================
+
+def _parse_raw_selected_index_item(item):
+    """Normalizes one entry from a multi-index selection list into {index_id, index_name, index_type}."""
+    if isinstance(item, dict):
+        raw_id = str(item.get("index_id") or item.get("id") or "").strip()
+        raw_name = str(item.get("index_name") or item.get("name") or "").strip()
+        raw_type = str(item.get("index_type") or item.get("type") or "").strip().lower()
+    else:
+        raw_id = str(item or "").strip()
+        raw_name = ""
+        raw_type = ""
+    if not raw_id:
+        return None
+    if raw_type not in ("nifty", "manual"):
+        raw_type = "manual" if raw_id.startswith("midx_") else "nifty"
+    return {
+        "index_id": raw_id,
+        "index_name": raw_name or raw_id,
+        "index_type": raw_type,
+    }
+
+
+def parse_multi_index_selection(selected_indices=None, index_id=None, index_type=None, index_name=None, username=None):
+    """
+    Normalizes and deduplicates an ordered selection of indices.
+    Returns list of {"index_id": ..., "index_name": ..., "index_type": ...}.
+    """
+    raw_items = []
+    if isinstance(selected_indices, (list, tuple)) and len(selected_indices) > 0:
+        raw_items.extend(selected_indices)
+    elif isinstance(index_id, (list, tuple)) and len(index_id) > 0:
+        raw_items.extend(index_id)
+    elif index_id:
+        raw_str = str(index_id).strip()
+        if "+" in raw_str and str(index_type or "").strip().lower() in ("", "multi"):
+            parts = [p.strip() for p in raw_str.split("+") if p.strip()]
+            name_parts = [p.strip() for p in str(index_name or "").split("+")] if index_name else []
+            for idx_i, part_id in enumerate(parts):
+                p_name = name_parts[idx_i] if idx_i < len(name_parts) else ""
+                raw_items.append({"index_id": part_id, "index_name": p_name})
+        else:
+            raw_items.append({
+                "index_id": raw_str,
+                "index_name": str(index_name or "").strip(),
+                "index_type": index_type,
+            })
+
+    deduped = []
+    seen_ids = set()
+    for raw in raw_items:
+        norm = _parse_raw_selected_index_item(raw)
+        if not norm:
+            continue
+        key = norm["index_id"] if norm["index_id"].startswith("midx_") else norm["index_id"].upper()
+        if key in seen_ids:
+            continue
+        seen_ids.add(key)
+        deduped.append(norm)
+    return deduped
+
+
+def is_multi_index_selection(selected_indices=None, target=None):
+    """Returns True when a config/strategy represents a merged multi-index universe (2+ indices)."""
+    if isinstance(selected_indices, (list, tuple)) and len(selected_indices) > 1:
+        return True
+    if isinstance(target, dict):
+        sel = target.get("selected_indices")
+        if isinstance(sel, (list, tuple)) and len(sel) > 1:
+            return True
+        if str(target.get("index_type") or "").strip().lower() == "multi":
+            parsed = parse_multi_index_selection(
+                selected_indices=sel,
+                index_id=target.get("index_id"),
+                index_type=target.get("index_type"),
+                index_name=target.get("index_name"),
+            )
+            return len(parsed) > 1
+    return False
+
+
+def build_multi_index_param_token(selected_indices):
+    """Canonical sorted uppercase ID token (order-independent) for deduplicating saved/cached multi-index results."""
+    parsed = parse_multi_index_selection(selected_indices=selected_indices)
+    tokens = sorted({
+        str(x["index_id"]).strip().upper()
+        for x in parsed if x.get("index_id")
+    })
+    return "+".join(tokens)
+
+
+def resolve_multi_index_metadata(selected_indices, username=None):
+    """
+    Resolves metadata across multiple selected indices without mutating single-index flow.
+    Returns dict with canonical index_id, '+'-joined index_name, index_type='multi',
+    resolved selected_indices list, and canonical param_token.
+    """
+    parsed = parse_multi_index_selection(selected_indices=selected_indices, username=username)
+    resolved = []
+    seen = set()
+    for item in parsed:
+        raw_id = item["index_id"]
+        res_name, res_type = _resolve_index_metadata(raw_id, username=username)
+        canon_id = raw_id if raw_type_is_manual(raw_id, res_type) else raw_id.upper()
+        if canon_id in seen:
+            continue
+        seen.add(canon_id)
+        display_name = str(res_name or item.get("index_name") or raw_id).strip()
+        resolved.append({
+            "index_id": raw_id if res_type == "manual" else canon_id,
+            "index_name": display_name,
+            "index_type": res_type,
+        })
+
+    if not resolved:
+        return {
+            "index_id": "",
+            "index_name": "",
+            "index_type": "nifty",
+            "selected_indices": [],
+            "param_token": "",
+        }
+    if len(resolved) == 1:
+        one = resolved[0]
+        return {
+            "index_id": one["index_id"],
+            "index_name": one["index_name"],
+            "index_type": one["index_type"],
+            "selected_indices": resolved,
+            "param_token": one["index_id"].upper(),
+        }
+
+    param_token = build_multi_index_param_token(resolved)
+    display_joined = " + ".join(x["index_name"] for x in resolved)
+    return {
+        "index_id": param_token,
+        "index_name": display_joined,
+        "index_type": "multi",
+        "selected_indices": resolved,
+        "param_token": param_token,
+    }
+
+
+def raw_type_is_manual(raw_id, res_type):
+    return str(res_type or "").lower() == "manual" or str(raw_id or "").startswith("midx_")
+
+
+def merge_multi_index_constituents(constituent_lists):
+    """
+    Merges constituent lists from multiple selected indices into a single deduplicated list:
+    - Zero duplicate symbols (normalized uppercase ticker).
+    - Preserves union of active [date_added, date_exited) intervals per symbol so a stock
+      is eligible on any target date when active in at least one selected index.
+    """
+    from modules.momentum_smallcases.momentum_smallcases_calculator import (
+        _extract_item_intervals,
+        _normalize_stock_symbol,
+    )
+
+    merged_by_sym = {}
+    ordered_syms = []
+
+    for c_list in (constituent_lists or []):
+        for item in (c_list or []):
+            raw_sym = item.get("symbol") if isinstance(item, dict) else str(item or "")
+            if not raw_sym:
+                continue
+            sym = _normalize_stock_symbol(raw_sym, apply_alias=False)
+            if not sym:
+                continue
+
+            ivs = _extract_item_intervals(item)
+            entry = merged_by_sym.get(sym)
+            if entry is None:
+                entry = {"symbol": sym, "intervals_set": set(), "intervals": []}
+                merged_by_sym[sym] = entry
+                ordered_syms.append(sym)
+
+            for d_add, d_exit in ivs:
+                iv_key = (d_add, d_exit)
+                if iv_key not in entry["intervals_set"]:
+                    entry["intervals_set"].add(iv_key)
+                    entry["intervals"].append(iv_key)
+
+    merged_constituents = []
+    for sym in ordered_syms:
+        raw_ivs = merged_by_sym[sym]["intervals"]
+        intervals_dicts = [
+            {
+                "date_added": d_add.isoformat() if d_add else None,
+                "date_exited": d_exit.isoformat() if d_exit else None,
+            }
+            for d_add, d_exit in raw_ivs
+        ]
+        has_open_start = any(d_add is None for d_add, _ in raw_ivs)
+        has_open_end = any(d_exit is None for _, d_exit in raw_ivs)
+        non_none_adds = [d_add for d_add, _ in raw_ivs if d_add is not None]
+        non_none_exits = [d_exit for _, d_exit in raw_ivs if d_exit is not None]
+
+        earliest_add = None if has_open_start else (min(non_none_adds).isoformat() if non_none_adds else None)
+        latest_exit = None if has_open_end else (max(non_none_exits).isoformat() if non_none_exits else None)
+
+        merged_constituents.append({
+            "symbol": sym,
+            "date_added": earliest_add,
+            "date_exited": latest_exit,
+            "intervals": intervals_dicts,
+        })
+
+    return merged_constituents
+
+
+def get_multi_index_constituents(selected_indices, username=None):
+    """
+    Separate multi-index constituent loader: loads each index via get_strategy_index_constituents
+    and merges them into one deduplicated union constituent list.
+    """
+    parsed = parse_multi_index_selection(selected_indices=selected_indices, username=username)
+    if not parsed:
+        return []
+    if len(parsed) == 1:
+        one = parsed[0]
+        return get_strategy_index_constituents(one["index_id"], one["index_type"], username=username)
+
+    constituent_lists = []
+    for item in parsed:
+        c_list = get_strategy_index_constituents(item["index_id"], item["index_type"], username=username) or []
+        if not c_list:
+            fallback_type = "nifty" if item["index_type"] == "manual" else "manual"
+            c_list = get_strategy_index_constituents(item["index_id"], fallback_type, username=username) or []
+        if c_list:
+            constituent_lists.append(c_list)
+    return merge_multi_index_constituents(constituent_lists)
+
+
+def build_multi_index_saved_name(common_cfg, row_cfg, result_obj=None):
+    """
+    Separate multi-index naming helper: formats saved label with '+'-joined index names:
+    '{Index1 + Index2}-{MM/YY}-top:{toppicks}-exit:{exit regime}-{daypermonth}'.
+    """
+    from modules.momentum_smallcases.momentum_smallcases_calculator import format_trading_days_label
+
+    c = _normalize_comparison_common(common_cfg)
+    r = _normalize_comparison_row_cfg(row_cfg, common_norm=c)
+    sel = r.get("selected_indices") or []
+    if len(sel) > 1:
+        joined_name = " + ".join(str(x.get("index_name") or x.get("index_id") or "").strip() for x in sel if x)
+    else:
+        joined_name = str(r.get("index_name") or (result_obj or {}).get("index_name") or r.get("index_id") or "Multi Index").strip()
+    sd = _parse_store_date(c["start_date"])
+    mm_yy = sd.strftime("%m/%y") if sd else c["start_date"]
+    td_token = format_trading_days_label(r["trading_days_per_month"], default=21, short=True)
+    return f"{joined_name}-{mm_yy}-top:{r['no_of_stocks']}-exit:{r['exit_regime_ranking']}-{td_token}"
+
+
 def calculate_strategy_next_rebalance(base_date, rebalance_day, holidays_set=None):
     """
     Computes next rebalance date based on rebalance_day, and adjusts
@@ -1218,6 +1475,7 @@ def get_user_strategies_summary(username=None):
                                 "index_id": "$$s.index_id",
                                 "index_name": "$$s.index_name",
                                 "index_type": "$$s.index_type",
+                                "selected_indices": "$$s.selected_indices",
                                 "no_of_stocks": "$$s.no_of_stocks",
                                 "exit_regime_ranking": "$$s.exit_regime_ranking",
                                 "rebalance_day": "$$s.rebalance_day",
@@ -1264,7 +1522,7 @@ def get_user_strategies_summary(username=None):
                 k: s.get(k)
                 for k in (
                     "id", "name", "start_date", "effective_start_date",
-                    "index_id", "index_name", "index_type",
+                    "index_id", "index_name", "index_type", "selected_indices",
                     "no_of_stocks", "exit_regime_ranking", "rebalance_day",
                     "trim_existing", "trading_days_per_month",
                     "initial_amount", "amount_to_invest", "total_capital",
@@ -1310,6 +1568,7 @@ def get_user_strategies_for_compare(username=None):
                                 "index_id": "$$s.index_id",
                                 "index_name": "$$s.index_name",
                                 "index_type": "$$s.index_type",
+                                "selected_indices": "$$s.selected_indices",
                                 "no_of_stocks": "$$s.no_of_stocks",
                                 "exit_regime_ranking": "$$s.exit_regime_ranking",
                                 "rebalance_day": "$$s.rebalance_day",
@@ -1593,6 +1852,7 @@ def create_user_strategy(
     trim_existing=False,
     trading_days_per_month=21,
     apply_tax=True,
+    selected_indices=None,
 ):
     """Creates a new Momentum Smallcase strategy with equal weight allocation."""
     from modules.momentum_smallcases.momentum_smallcases_calculator import (
@@ -1621,7 +1881,12 @@ def create_user_strategy(
     if start_d > today_d:
         raise ValueError(f"Start date ({start_d.strftime('%d/%m/%Y')}) cannot be in the future (today is {today_d.strftime('%d/%m/%Y')}).")
 
-    if not index_id:
+    parsed_selection = parse_multi_index_selection(
+        selected_indices=selected_indices,
+        index_id=index_id,
+        username=username,
+    )
+    if not parsed_selection:
         raise ValueError("Index selection is required")
 
     try:
@@ -1662,8 +1927,17 @@ def create_user_strategy(
     from modules.momentum_smallcases.momentum_smallcases_calculator import normalize_trading_days_mode
     td_val = normalize_trading_days_mode(trading_days_per_month, default=21)
 
-    # Identify index name & type without loading full index stock arrays or user strategies
-    index_name, index_type = _resolve_index_metadata(index_id, username=username)
+    # Identify index name & type (dispatches multi-index to separate multi-index resolver)
+    resolved_selected_indices = None
+    if is_multi_index_selection(selected_indices=parsed_selection):
+        multi_meta = resolve_multi_index_metadata(parsed_selection, username=username)
+        index_id = multi_meta["index_id"]
+        index_name = multi_meta["index_name"]
+        index_type = multi_meta["index_type"]
+        resolved_selected_indices = multi_meta["selected_indices"]
+    else:
+        index_id = parsed_selection[0]["index_id"]
+        index_name, index_type = _resolve_index_metadata(index_id, username=username)
 
     # Check holiday adjustment for start date (reuse fetched holidays_set for next rebalance)
     holidays_set = get_official_trading_holidays()
@@ -1695,6 +1969,7 @@ def create_user_strategy(
         "index_id": index_id,
         "index_name": index_name,
         "index_type": index_type,
+        **({"selected_indices": resolved_selected_indices} if resolved_selected_indices else {}),
         "no_of_stocks": no_of_stocks,
         "exit_regime_ranking": exit_regime,
         "rebalance_day": rebal_day,
@@ -1835,12 +2110,20 @@ def run_strategy_init(strategy_id, username=None, _target_ref=None, _preloaded_c
             f"Smallcase start date cannot be in the future (today is {today_d.strftime('%d/%m/%Y')})."
         )
 
-    # 1. Fetch universe constituents
-    constituents = _preloaded_constituents if _preloaded_constituents is not None else get_strategy_index_constituents(
-        target["index_id"],
-        target.get("index_type", "manual"),
-        username=username
-    )
+    # 1. Fetch universe constituents (dispatches multi-index to separate merger)
+    if _preloaded_constituents is not None:
+        constituents = _preloaded_constituents
+    elif is_multi_index_selection(target=target):
+        constituents = get_multi_index_constituents(
+            target.get("selected_indices") or target.get("index_id"),
+            username=username
+        )
+    else:
+        constituents = get_strategy_index_constituents(
+            target["index_id"],
+            target.get("index_type", "manual"),
+            username=username
+        )
     if not constituents:
         raise ValueError(f"Index '{target.get('index_name')}' contains 0 constituent stocks. Please add stocks in Manual Indices.")
 
@@ -2030,11 +2313,19 @@ def run_strategy_rebalance(
         new_capital_logs.append(stepup_log)
 
     # Fetch index constituents up to rebalance date (reuse across Rebalance All iterations)
-    constituents = _preloaded_constituents if _preloaded_constituents is not None else get_strategy_index_constituents(
-        target["index_id"],
-        target.get("index_type", "manual"),
-        username=username
-    )
+    if _preloaded_constituents is not None:
+        constituents = _preloaded_constituents
+    elif is_multi_index_selection(target=target):
+        constituents = get_multi_index_constituents(
+            target.get("selected_indices") or target.get("index_id"),
+            username=username
+        )
+    else:
+        constituents = get_strategy_index_constituents(
+            target["index_id"],
+            target.get("index_type", "manual"),
+            username=username
+        )
     if not constituents:
         raise ValueError("No constituents found for index")
 
@@ -2657,11 +2948,17 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
         )
 
     # 0. Pre-load constituents & holidays ONCE, and pre-warm daily quotes for [earliest needed date - 460d .. cutoff_d]
-    constituents = get_strategy_index_constituents(
-        target["index_id"],
-        target.get("index_type", "manual"),
-        username=username
-    )
+    if is_multi_index_selection(target=target):
+        constituents = get_multi_index_constituents(
+            target.get("selected_indices") or target.get("index_id"),
+            username=username
+        )
+    else:
+        constituents = get_strategy_index_constituents(
+            target["index_id"],
+            target.get("index_type", "manual"),
+            username=username
+        )
     holidays_set = get_official_trading_holidays()
     tax_slabs = load_listed_equity_tax_slabs()
     symbols_to_warm = _extract_strategy_symbols(target, constituents)
@@ -3339,9 +3636,23 @@ def _normalize_comparison_row_cfg(row_cfg, common_norm=None):
     from modules.momentum_smallcases.momentum_smallcases_calculator import DEFAULT_FORMULA, normalize_trading_days_mode
 
     r = dict(row_cfg or {}) if isinstance(row_cfg, dict) else {}
-    index_id = str(r.get("index_id") or "").strip()
-    index_name = str(r.get("index_name") or index_id or "Index").strip()
-    index_type = str(r.get("index_type") or ("manual" if index_id.startswith("midx_") else "nifty")).strip().lower()
+    parsed_sel = parse_multi_index_selection(
+        selected_indices=r.get("selected_indices"),
+        index_id=r.get("index_id"),
+        index_type=r.get("index_type"),
+        index_name=r.get("index_name"),
+    )
+    is_multi = is_multi_index_selection(selected_indices=parsed_sel)
+    if is_multi:
+        index_id = build_multi_index_param_token(parsed_sel)
+        index_name = str(r.get("index_name") or "").strip() or " + ".join(x["index_name"] for x in parsed_sel)
+        index_type = "multi"
+        selected_indices_out = parsed_sel
+    else:
+        index_id = str(r.get("index_id") or (parsed_sel[0]["index_id"] if parsed_sel else "") or "").strip()
+        index_name = str(r.get("index_name") or (parsed_sel[0]["index_name"] if parsed_sel else "") or index_id or "Index").strip()
+        index_type = str(r.get("index_type") or ("manual" if index_id.startswith("midx_") else "nifty")).strip().lower()
+        selected_indices_out = parsed_sel if parsed_sel else None
     try:
         no_of_stocks = max(1, int(r.get("no_of_stocks") or 12))
     except Exception:
@@ -3368,6 +3679,8 @@ def _normalize_comparison_row_cfg(row_cfg, common_norm=None):
         "trading_days_per_month": trading_days,
         "formula": raw_formula,
     }
+    if selected_indices_out:
+        out["selected_indices"] = selected_indices_out
     if common_norm:
         out["fee_pct"] = common_norm["fee_pct"]
         out["apply_tax"] = common_norm["apply_tax"]
@@ -3381,6 +3694,10 @@ def build_comparison_param_key(common_cfg, row_cfg):
     c = _normalize_comparison_common(common_cfg)
     r = _normalize_comparison_row_cfg(row_cfg, common_norm=c)
     formula_token = "DEFAULT" if r["formula"] == DEFAULT_FORMULA.strip() else r["formula"]
+    if r.get("index_type") == "multi" or is_multi_index_selection(selected_indices=r.get("selected_indices")):
+        idx_token = build_multi_index_param_token(r.get("selected_indices") or [])
+    else:
+        idx_token = r["index_id"].upper()
     return "|".join([
         c["start_date"],
         c["cutoff_date"],
@@ -3388,7 +3705,7 @@ def build_comparison_param_key(common_cfg, row_cfg):
         f"{c['stepup_amount']:.2f}",
         f"{c['fee_pct']:.4f}",
         "tax_on" if c["apply_tax"] else "tax_off",
-        r["index_id"].upper(),
+        idx_token,
         str(r["no_of_stocks"]),
         str(r["exit_regime_ranking"]),
         str(r["rebalance_day"]),
@@ -3399,11 +3716,13 @@ def build_comparison_param_key(common_cfg, row_cfg):
 
 
 def build_saved_comparison_name(common_cfg, row_cfg, result_obj=None):
-    """Formats saved entry label as '{indexname}-{MM/YY}-top:{toppicks}-exit:{exit regime}-{daypermonth}'."""
+    """Formats saved entry label (dispatches multi-index to separate build_multi_index_saved_name)."""
     from modules.momentum_smallcases.momentum_smallcases_calculator import format_trading_days_label
 
     c = _normalize_comparison_common(common_cfg)
     r = _normalize_comparison_row_cfg(row_cfg, common_norm=c)
+    if r.get("index_type") == "multi" or is_multi_index_selection(selected_indices=r.get("selected_indices")):
+        return build_multi_index_saved_name(c, r, result_obj=result_obj)
     res_name = str((result_obj or {}).get("index_name") or "").strip()
     idx_name = r["index_name"] or res_name or r["index_id"] or "Index"
     sd = _parse_store_date(c["start_date"])
@@ -3433,6 +3752,7 @@ def _slim_comparison_result_for_storage(result_obj, common_norm, row_norm):
         "index_id": src.get("index_id") or row_norm["index_id"],
         "index_name": src.get("index_name") or row_norm["index_name"],
         "index_type": src.get("index_type") or row_norm["index_type"],
+        **({"selected_indices": row_norm["selected_indices"]} if row_norm.get("selected_indices") else {}),
         "color": src.get("color") or "#3b82f6",
         "config": cfg,
         "points": slim_points,
@@ -3504,6 +3824,11 @@ def save_comparison_result(common_cfg, row_cfg, result_obj, username=None):
     safe_u = _safe_user(user)
     common_norm = _normalize_comparison_common(common_cfg)
     row_norm = _normalize_comparison_row_cfg(row_cfg, common_norm=common_norm)
+    if row_norm.get("index_type") == "multi" and row_norm.get("selected_indices"):
+        resolved_multi = resolve_multi_index_metadata(row_norm["selected_indices"], username=user)
+        row_norm["selected_indices"] = resolved_multi["selected_indices"]
+        if not str((row_cfg or {}).get("index_name") or "").strip() or "+" not in row_norm["index_name"]:
+            row_norm["index_name"] = resolved_multi["index_name"]
     if not row_norm["index_id"]:
         raise ValueError("Index ID is required to save comparison result.")
 

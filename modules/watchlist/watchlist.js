@@ -555,15 +555,7 @@
             overflow.innerHTML = `
                 <button type="button" class="wl-overflow-trigger" aria-label="Index actions" title="More actions" onclick="toggleActionOverflow(event, 'wl-index-overflow-menu')">⋮</button>
                 <div class="wl-overflow-menu" role="menu">
-                    <div class="wl-menu-section-title">Chart Engine</div>
-                    <button type="button" role="menuitem" onclick="setWatchlistChartMode('native', event)">
-                        <span>📊 Native chart</span>
-                        ${savedChartMode === 'native' ? '<span style="margin-left:auto; color:#10b981; font-weight:700;">✓</span>' : ''}
-                    </button>
-                    <button type="button" role="menuitem" onclick="setWatchlistChartMode('tradingview', event)">
-                        <span>📈 Tradingview chart</span>
-                        ${savedChartMode === 'tradingview' ? '<span style="margin-left:auto; color:#10b981; font-weight:700;">✓</span>' : ''}
-                    </button>
+                    ${buildChartEngineMenuItemsHtml(savedChartMode)}
                     <div class="wl-overflow-divider"></div>
                     <button type="button" role="menuitem" onclick="openWatchlistOfficialFeeds('${escapeHtml(indexName)}'); closeActionOverflow(event)">
                         <span>◉ Official Feeds</span>
@@ -621,6 +613,9 @@
             if (stocks.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-secondary); padding: 30px;">No constituents found for index "${escapeHtml(indexName)}".</td></tr>`;
             } else {
+                if ((localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native') === 'nse') {
+                    prefetchNseSymbolsForList(stocks.map(it => typeof it === 'string' ? it : (it && it.symbol)).filter(Boolean));
+                }
                 stocks.forEach(item => {
                     const sym = (typeof item === 'string') ? item : (item.symbol || '');
                     const cname = (typeof item === 'object' && item.company_name) ? item.company_name : '';
@@ -1107,15 +1102,62 @@
         window.triggerWatchlistRefresh = triggerWatchlistRefresh;
 
         // =========================================================
-        // WATCHLIST TRADINGVIEW POPUP WINDOW & SYNC CONTROLLER
+        // WATCHLIST TRADINGVIEW & NSE POPUP WINDOW CONTROLLER
         // =========================================================
         let _tvAppWindow = null;
+        let _nseAppWindow = null;
         let _tvBroadcastChannel = null;
+        let _nseResolvedSymbolMap = {};
+        try {
+            const cachedNseMap = localStorage.getItem('capital_desk_nse_sym_map');
+            if (cachedNseMap) _nseResolvedSymbolMap = JSON.parse(cachedNseMap) || {};
+        } catch(_) { _nseResolvedSymbolMap = {}; }
         try {
             if ('BroadcastChannel' in window) {
                 _tvBroadcastChannel = new BroadcastChannel('capital_desk_tv_sync');
             }
         } catch(_) {}
+
+        function buildChartEngineMenuItemsHtml(savedChartMode) {
+            const tick = '<span style="margin-left:auto; color:#10b981; font-weight:700;">✓</span>';
+            return `
+                <div class="wl-menu-section-title">Chart Engine</div>
+                <button type="button" role="menuitem" onclick="setWatchlistChartMode('native', event)">
+                    <span>📊 Native chart</span>
+                    ${savedChartMode === 'native' ? tick : ''}
+                </button>
+                <button type="button" role="menuitem" onclick="setWatchlistChartMode('tradingview', event)">
+                    <span>📈 Tradingview chart</span>
+                    ${savedChartMode === 'tradingview' ? tick : ''}
+                </button>
+                <button type="button" role="menuitem" onclick="setWatchlistChartMode('nse', event)">
+                    <span>🏛️ NSE chart</span>
+                    ${savedChartMode === 'nse' ? tick : ''}
+                </button>
+            `;
+        }
+
+        function getChartPopupWindowFeatures() {
+            const screenW = window.screen.availWidth || 1920;
+            const screenH = window.screen.availHeight || 1080;
+            const width = Math.min(1300, Math.max(900, Math.floor(screenW * 0.65)));
+            const height = Math.min(920, Math.max(650, Math.floor(screenH * 0.88)));
+            const left = Math.max(0, screenW - width - 20);
+            const top = Math.max(0, Math.floor((screenH - height) / 2));
+            return [
+                `width=${width}`,
+                `height=${height}`,
+                `left=${left}`,
+                `top=${top}`,
+                'menubar=no',
+                'toolbar=no',
+                'location=no',
+                'status=no',
+                'directories=no',
+                'scrollbars=yes',
+                'resizable=yes'
+            ].join(',');
+        }
 
         function formatTradingViewSymbol(sym) {
             if (!sym) return 'NSE:NIFTY';
@@ -1143,33 +1185,80 @@
             return 'NSE:' + clean;
         }
 
+        function formatNseChartSymbol(sym) {
+            if (!sym) return { nseSym: 'NIFTY 50', isNseSupported: true };
+            const s = String(sym).trim();
+            const u = s.toUpperCase();
+
+            // Explicitly non-NSE symbols (BSE, US Indices, Global Commodities, GIFT Nifty)
+            if (
+                u.endsWith('.BO') || u.endsWith('.BS') || u.endsWith('.BSE') || u.startsWith('BSE:') ||
+                u.includes('=F') || u === '^BSESN' || u === 'SENSEX' || u === 'BSE SENSEX' ||
+                u === '^IXIC' || u === 'NASDAQ' || u === 'NASDAQ COMPOSITE' ||
+                u === '^GSPC' || u === 'S&P 500' || u === 'SP500' ||
+                u === '^DJI' || u === 'DOW JONES' || u === 'DJI' ||
+                u === 'TVC:GOLD' || u === 'GOLD CFD' || u === 'GOLD CFD TVC' || u === 'GOLD' ||
+                u === 'TVC:SILVER' || u === 'SILVER CFD' || u === 'SILVER CFD TVC' || u === 'SILVER' ||
+                u === 'GIFTNIFTY' || u === 'GIFT NIFTY' || u === 'NSEIX:NIFTY1!'
+            ) {
+                return { nseSym: null, isNseSupported: false };
+            }
+
+            if (u === '^NSEI' || u === 'NIFTY' || u === 'NIFTY 50' || u === 'NIFTY50') return { nseSym: 'NIFTY 50', isNseSupported: true };
+            if (u === '^NSEBANK' || u === '^BANKNIFTY' || u === 'BANKNIFTY' || u === 'NIFTY BANK' || u === 'BANK NIFTY') return { nseSym: 'NIFTY BANK', isNseSupported: true };
+            if (u === '^CNXIT' || u === 'NIFTY IT' || u === 'NIFTYIT') return { nseSym: 'NIFTY IT', isNseSupported: true };
+            if (u === '^CRSMID' || u === 'NIFTY MIDCAP' || u === 'NIFTY MIDCAP 100') return { nseSym: 'NIFTY MIDCAP 100', isNseSupported: true };
+            if (u === '^INDIAVIX' || u === 'INDIA VIX') return { nseSym: 'INDIA VIX', isNseSupported: true };
+            if (u.startsWith('^')) return { nseSym: null, isNseSupported: false };
+
+            if (_nseResolvedSymbolMap && _nseResolvedSymbolMap[u]) {
+                return { nseSym: _nseResolvedSymbolMap[u], isNseSupported: true };
+            }
+
+            const base = u.replace(/^(NSE:)/i, '').replace(/\.(NS|NSE)$/i, '').trim();
+            if (_nseResolvedSymbolMap && _nseResolvedSymbolMap[base]) {
+                return { nseSym: _nseResolvedSymbolMap[base], isNseSupported: true };
+            }
+            if (/-(EQ|BE|SM|ST|BZ|GC|GS)$/i.test(base)) {
+                return { nseSym: base, isNseSupported: true };
+            }
+            return { nseSym: `${base}-EQ`, isNseSupported: true };
+        }
+
+        const _nsePrefetchInFlight = new Set();
+        async function prefetchNseSymbolsForList(symbols) {
+            if (!Array.isArray(symbols) || symbols.length === 0) return;
+            const pending = symbols.filter(sym => {
+                if (!sym) return false;
+                const u = String(sym).trim().toUpperCase();
+                const parsed = formatNseChartSymbol(sym);
+                return parsed.isNseSupported && !_nseResolvedSymbolMap[u] && !_nsePrefetchInFlight.has(u);
+            }).slice(0, 50);
+            if (pending.length === 0) return;
+            pending.forEach(s => _nsePrefetchInFlight.add(String(s).trim().toUpperCase()));
+            try {
+                const res = await fetch('/api/nse/resolve_symbols', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ symbols: pending })
+                });
+                const data = await res.json();
+                if (data && data.success && data.symbols) {
+                    Object.entries(data.symbols).forEach(([k, v]) => {
+                        if (k && v) _nseResolvedSymbolMap[String(k).toUpperCase()] = v;
+                    });
+                    try { localStorage.setItem('capital_desk_nse_sym_map', JSON.stringify(_nseResolvedSymbolMap)); } catch(_) {}
+                }
+            } catch(_) {}
+            finally {
+                pending.forEach(s => _nsePrefetchInFlight.delete(String(s).trim().toUpperCase()));
+            }
+        }
+
         function openTradingViewAppWindow(sym) {
             const tvSym = formatTradingViewSymbol(sym);
             const clean = (typeof cleanDisplaySymbol === 'function') ? cleanDisplaySymbol(sym) : sym;
-            
-            // App Popup Window sizing & positioning
-            const screenW = window.screen.availWidth || 1920;
-            const screenH = window.screen.availHeight || 1080;
-            
-            const width = Math.min(1300, Math.max(900, Math.floor(screenW * 0.65)));
-            const height = Math.min(920, Math.max(650, Math.floor(screenH * 0.88)));
-            
-            const left = Math.max(0, screenW - width - 20);
-            const top = Math.max(0, Math.floor((screenH - height) / 2));
-            
-            const windowFeatures = [
-                `width=${width}`,
-                `height=${height}`,
-                `left=${left}`,
-                `top=${top}`,
-                'menubar=no',
-                'toolbar=no',
-                'location=no',
-                'status=no',
-                'directories=no',
-                'scrollbars=yes',
-                'resizable=yes'
-            ].join(',');
+            const windowFeatures = getChartPopupWindowFeatures();
 
             if (typeof showToast === 'function') {
                 showToast(`Syncing ${clean} to TradingView Window...`, 'info', 1800);
@@ -1206,23 +1295,70 @@
             }
         }
 
+        function openNseChartAppWindow(sym) {
+            const clean = (typeof cleanDisplaySymbol === 'function') ? cleanDisplaySymbol(sym) : sym;
+            const { nseSym, isNseSupported } = formatNseChartSymbol(sym);
+
+            if (!isNseSupported || !nseSym) {
+                if (typeof showToast === 'function') {
+                    showToast(`${clean} is not an NSE instrument — opening Native Chart`, 'info', 2200);
+                }
+                if (typeof openInHouseChart === 'function') openInHouseChart(sym);
+                else if (typeof window.openInHouseChart === 'function') window.openInHouseChart(sym);
+                return;
+            }
+
+            if (typeof showToast === 'function') {
+                showToast(`Opening ${clean} in NSE Chart Window...`, 'info', 1800);
+            }
+
+            if (_nseAppWindow) {
+                try {
+                    _nseAppWindow.close();
+                } catch(_) {}
+                _nseAppWindow = null;
+            }
+
+            const nseUrl = `https://charting.nseindia.in/?symbol=${encodeURIComponent(nseSym)}&interval=1D`;
+            const windowFeatures = getChartPopupWindowFeatures();
+            try {
+                _nseAppWindow = window.open(nseUrl, 'CapitalDesk_NSE_Window', windowFeatures);
+            } catch(err) {
+                console.warn('NSE chart popup fallback:', err);
+                _nseAppWindow = window.open(nseUrl, 'CapitalDesk_NSE_Window');
+            }
+
+            if (_nseAppWindow) {
+                try {
+                    _nseAppWindow.focus();
+                } catch(_) {}
+            }
+        }
+
         function handleWatchlistStockClick(sym) {
             const chartMode = localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native';
             if (chartMode === 'tradingview') {
                 openTradingViewAppWindow(sym);
+            } else if (chartMode === 'nse') {
+                openNseChartAppWindow(sym);
             } else {
                 if (typeof openInHouseChart === 'function') openInHouseChart(sym);
                 else if (typeof window.openInHouseChart === 'function') window.openInHouseChart(sym);
             }
         }
         window.openTradingViewAppWindow = openTradingViewAppWindow;
+        window.openNseChartAppWindow = openNseChartAppWindow;
         window.addEventListener('beforeunload', () => {
             if (_tvAppWindow && !_tvAppWindow.closed) {
                 try { _tvAppWindow.close(); } catch (_) {}
             }
+            if (_nseAppWindow && !_nseAppWindow.closed) {
+                try { _nseAppWindow.close(); } catch (_) {}
+            }
         });
         window.handleWatchlistStockClick = handleWatchlistStockClick;
         window.formatTradingViewSymbol = formatTradingViewSymbol;
+        window.formatNseChartSymbol = formatNseChartSymbol;
 
         let selectedWatchlistStocks = new Set();
 
@@ -1480,14 +1616,24 @@
             if (typeof showToast === 'function') {
                 if (mode === 'tradingview') {
                     showToast('Tradingview chart active: Clicking any stock opens/syncs TradingView App Popup', 'info', 2800);
+                } else if (mode === 'nse') {
+                    showToast('NSE chart active: Clicking any NSE stock opens charting.nseindia.in Window', 'info', 2800);
                 } else {
                     showToast('Native chart active: Clicking any stock opens Capital Desk in-house chart', 'info', 2000);
                 }
             }
+            if (mode === 'nse') {
+                const activeSyms = (window.currentWatchlistSourceMode === 'indices')
+                    ? (window.activeIndicesStocks || []).map(s => typeof s === 'string' ? s : s.symbol).filter(Boolean)
+                    : ((watchlistsData && activeWatchlistName && watchlistsData[activeWatchlistName]) || []);
+                prefetchNseSymbolsForList(activeSyms);
+            }
             const rows = document.querySelectorAll('.wl-table tr.pf-row');
             rows.forEach(r => {
                 if (window.innerWidth <= 768) {
-                    r.title = mode === 'tradingview' ? 'Click row to sync TradingView chart' : 'Click row to view interactive technical chart';
+                    if (mode === 'tradingview') r.title = 'Click row to sync TradingView chart';
+                    else if (mode === 'nse') r.title = 'Click row to open NSE Chart';
+                    else r.title = 'Click row to view interactive technical chart';
                 }
             });
             renderWatchlists();
@@ -1496,7 +1642,7 @@
 
         function toggleWlMobileChartMode() {
             const currentMode = localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native';
-            const nextMode = currentMode === 'native' ? 'tradingview' : 'native';
+            const nextMode = currentMode === 'native' ? 'tradingview' : (currentMode === 'tradingview' ? 'nse' : 'native');
             setWatchlistChartMode(nextMode);
         }
         window.toggleWlMobileChartMode = toggleWlMobileChartMode;
@@ -1893,15 +2039,7 @@
                 watchlistOverflow.innerHTML = `
                     <button type="button" class="wl-overflow-trigger" aria-label="More watchlist actions" title="More actions" onclick="toggleActionOverflow(event, 'watchlist-overflow-menu')">⋮</button>
                     <div class="wl-overflow-menu" role="menu">
-                        <div class="wl-menu-section-title">Chart Engine</div>
-                        <button type="button" role="menuitem" onclick="setWatchlistChartMode('native', event)">
-                            <span>📊 Native chart</span>
-                            ${savedChartMode === 'native' ? '<span style="margin-left:auto; color:#10b981; font-weight:700;">✓</span>' : ''}
-                        </button>
-                        <button type="button" role="menuitem" onclick="setWatchlistChartMode('tradingview', event)">
-                            <span>📈 Tradingview chart</span>
-                            ${savedChartMode === 'tradingview' ? '<span style="margin-left:auto; color:#10b981; font-weight:700;">✓</span>' : ''}
-                        </button>
+                        ${buildChartEngineMenuItemsHtml(savedChartMode)}
                         <div class="wl-overflow-divider"></div>
                         <button type="button" role="menuitem" onclick="openWatchlistOfficialFeeds('${escapeHtml(activeWatchlistName)}'); closeActionOverflow(event)">
                             <span>◉ Official Feeds</span>
@@ -1965,6 +2103,9 @@
             if (symbols.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--text-secondary); padding: 25px;">No stocks added to this watchlist yet. Use the search box above to add stocks!</td></tr>';
             } else {
+                if ((localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native') === 'nse') {
+                    prefetchNseSymbolsForList(symbols);
+                }
                 symbols.forEach(sym => {
                     const bInfo = getSymbolBadge(sym);
                     const info = stockPricesData[sym];
@@ -1979,7 +2120,9 @@
                     tr.dataset.changePct = (hasData && info.change_pct !== undefined) ? String(info.change_pct) : '0';
                     const currentMode = localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native';
                     if (window.innerWidth <= 768) {
-                        tr.title = currentMode === 'tradingview' ? 'Click row to sync TradingView chart' : 'Click row to view interactive technical chart';
+                        if (currentMode === 'tradingview') tr.title = 'Click row to sync TradingView chart';
+                        else if (currentMode === 'nse') tr.title = 'Click row to open NSE Chart';
+                        else tr.title = 'Click row to view interactive technical chart';
                     }
                     tr.onclick = (e) => {
                         if (e.target.closest('.wl-row-menu-btn') || e.target.closest('.menu-dropdown-content') || e.target.closest('button')) return;
@@ -2210,8 +2353,8 @@
                             <div class="wl-sheet-item-left">
                                 <span class="wl-sheet-icon">📊</span>
                                 <div>
-                                    <div class="wl-sheet-title">Chart: ${localStorage.getItem('capital_desk_watchlist_chart_mode') === 'tradingview' ? 'Tradingview Chart' : 'Native Chart'}</div>
-                                    <div class="wl-sheet-sub">Tap to switch chart modal engine</div>
+                                    <div class="wl-sheet-title">Chart: ${(() => { const m = localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native'; return m === 'tradingview' ? 'Tradingview Chart' : (m === 'nse' ? 'NSE Chart' : 'Native Chart'); })()}</div>
+                                    <div class="wl-sheet-sub">Tap to switch chart engine (Native / TV / NSE)</div>
                                 </div>
                             </div>
                             <span class="wl-sheet-chevron">⇄</span>
@@ -3731,6 +3874,8 @@
                 const currentMode = localStorage.getItem('capital_desk_watchlist_chart_mode') || 'native';
                 if (currentMode === 'tradingview') {
                     wlTooltipEl.innerHTML = `Click to sync <b>${escapeHtml(compName)}</b> in TradingView App Window`;
+                } else if (currentMode === 'nse') {
+                    wlTooltipEl.innerHTML = `Click to open <b>${escapeHtml(compName)}</b> in NSE Chart Window`;
                 } else {
                     wlTooltipEl.innerHTML = `Click to view <b>${escapeHtml(compName)}</b> technical chart`;
                 }

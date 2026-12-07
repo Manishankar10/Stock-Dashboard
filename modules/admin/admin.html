@@ -2169,6 +2169,28 @@
                             </div>
                         </div>
 
+                        <!-- Setting: Market & Chart Data Source -->
+                        <div class="settings-card-item" style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 18px; grid-column: 1 / -1;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
+                                <label for="setting-market-data-source" style="font-weight: 700; font-size: 13.5px; color: var(--text-primary); margin: 0;">
+                                    🌐 Market &amp; Chart Data Source (Where to Fetch Data)
+                                </label>
+                                <span style="font-size: 11px; font-weight: 600; color: #38bdf8; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.28); padding: 2px 8px; border-radius: 5px;">⚡ Cached in RAM &amp; LocalStorage</span>
+                            </div>
+                            <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 12px 0; line-height: 1.4;">
+                                Choose the primary server provider for Native Chart OHLCV candles and live market quotes. Stored in hot in-memory cache + SQLite token store + browser cache for ultra-fast switching; automatically falls back to Yahoo Finance for BSE (.BO), Global Indices, and Commodities.
+                            </p>
+                            <div class="settings-input-group" style="display: flex; flex-direction: column; gap: 8px;">
+                                <select id="setting-market-data-source"
+                                    style="width: 100%; max-width: 560px; padding: 10px 14px; font-size: 14px; font-weight: 600; border-radius: 8px; border: 1px solid var(--border-input); background: var(--bg-card); color: var(--text-primary); cursor: pointer;">
+                                    <option value="yahoo">Only Yahoo Finance</option>
+                                    <option value="nse">Only NSE (includes charts, data - Auto Yahoo Fallback)</option>
+                                    <option value="nse_charts">Native Chart Modal - NSE Data (Auto Yahoo Fallback)</option>
+                                </select>
+                                <span style="font-size: 11.5px; color: var(--text-secondary);">Changing this setting immediately flushes active price &amp; chart caches so the new source takes effect right away.</span>
+                            </div>
+                        </div>
+
                         <!-- Setting 3: Research Document Websites -->
                         <div class="settings-card-item" style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 10px; padding: 18px; grid-column: 1 / -1;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
@@ -4477,12 +4499,18 @@
                     const wlRefreshInput = document.getElementById('setting-watchlist-refresh');
                     const pfRefreshInput = document.getElementById('setting-portfolio-refresh');
                     const chartRefreshInput = document.getElementById('setting-chart-refresh');
+                    const dataSourceSelect = document.getElementById('setting-market-data-source');
                     const resWebInput = document.getElementById('setting-research-websites');
                     if (maxWlInput) maxWlInput.value = data.settings.max_watchlists_per_user || 10;
                     if (maxStkInput) maxStkInput.value = data.settings.max_stocks_per_watchlist || 50;
                     if (wlRefreshInput) wlRefreshInput.value = data.settings.watchlist_refresh_interval_sec || 30;
                     if (pfRefreshInput) pfRefreshInput.value = data.settings.portfolio_refresh_interval_sec || 30;
                     if (chartRefreshInput) chartRefreshInput.value = data.settings.chart_refresh_interval_sec || 10;
+                    if (dataSourceSelect) {
+                        const dsVal = data.settings.market_data_source || 'yahoo';
+                        dataSourceSelect.value = dsVal;
+                        try { localStorage.setItem('capital_desk_market_data_source', dsVal); } catch(e) {}
+                    }
                     if (resWebInput) resWebInput.value = data.settings.research_document_websites || 'trendlyne.com, screener.in, bseindia.com, hdfcsec.com, sbisecurities.in, icicidirect.com';
                 }
             } catch (e) {
@@ -4497,6 +4525,7 @@
             const wlRefreshInput = document.getElementById('setting-watchlist-refresh');
             const pfRefreshInput = document.getElementById('setting-portfolio-refresh');
             const chartRefreshInput = document.getElementById('setting-chart-refresh');
+            const dataSourceSelect = document.getElementById('setting-market-data-source');
             const resWebInput = document.getElementById('setting-research-websites');
 
             const maxWl = parseInt(maxWlInput ? maxWlInput.value : '10', 10);
@@ -4504,6 +4533,7 @@
             const wlRefresh = parseInt(wlRefreshInput ? wlRefreshInput.value : '30', 10);
             const pfRefresh = parseInt(pfRefreshInput ? pfRefreshInput.value : '30', 10);
             const chartRefresh = parseInt(chartRefreshInput ? chartRefreshInput.value : '10', 10);
+            const marketDataSource = dataSourceSelect ? dataSourceSelect.value : 'yahoo';
             const resWebsites = resWebInput ? resWebInput.value.trim() : 'trendlyne.com, screener.in, bseindia.com, hdfcsec.com, sbisecurities.in, icicidirect.com';
 
             if (isNaN(maxWl) || maxWl < 1) {
@@ -4544,6 +4574,7 @@
                         watchlist_refresh_interval_sec: wlRefresh,
                         portfolio_refresh_interval_sec: pfRefresh,
                         chart_refresh_interval_sec: chartRefresh,
+                        market_data_source: marketDataSource,
                         research_document_websites: resWebsites
                     })
                 });
@@ -4553,6 +4584,8 @@
                     window.APP_SETTINGS.watchlist_refresh_interval_sec = wlRefresh;
                     window.APP_SETTINGS.portfolio_refresh_interval_sec = pfRefresh;
                     window.APP_SETTINGS.chart_refresh_interval_sec = chartRefresh;
+                    window.APP_SETTINGS.market_data_source = marketDataSource;
+                    try { localStorage.setItem('capital_desk_market_data_source', marketDataSource); } catch(e) {}
 
                     if (typeof window.scheduleNextLiveRefresh === 'function') {
                         window.scheduleNextLiveRefresh();

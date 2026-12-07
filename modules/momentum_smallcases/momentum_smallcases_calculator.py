@@ -114,6 +114,7 @@ _db_prices_cache = {}
 _db_prices_parsed_cache = {}
 _db_prices_range_cache = {}
 _db_known_symbols = set()
+_db_missing_symbols = set()
 _db_cache_lock = threading.Lock()
 _earliest_price_cache = {}
 _earliest_price_lock = threading.Lock()
@@ -214,6 +215,10 @@ def _batch_load_earliest_dates(symbols):
     still_missing = []
     with _db_cache_lock:
         for sym in missing:
+            if sym in _db_missing_symbols:
+                with _earliest_price_lock:
+                    _earliest_price_cache[sym] = None
+                continue
             parsed = _db_prices_parsed_cache.get(sym)
             if parsed and parsed[0]:
                 with _earliest_price_lock:
@@ -239,13 +244,22 @@ def _batch_load_earliest_dates(symbols):
                 {"_id": {"$in": still_missing}},
                 {"start_date": 1, "min_date": 1}
             )
+            seen_syms = set()
             with _earliest_price_lock:
                 for doc in cursor:
                     sym = str(doc.get("_id") or "").strip().upper()
+                    if not sym:
+                        continue
+                    seen_syms.add(sym)
                     s_date = doc.get("start_date") or doc.get("min_date")
                     first_d = parse_date_fast(s_date)
-                    if sym and first_d:
-                        _earliest_price_cache[sym] = first_d
+                    _earliest_price_cache[sym] = first_d
+                not_found = [sym for sym in still_missing if sym not in seen_syms]
+                for sym in not_found:
+                    _earliest_price_cache[sym] = None
+            if not_found:
+                with _db_cache_lock:
+                    _db_missing_symbols.update(not_found)
             return
     except Exception as e:
         logger.debug(f"Batch earliest date load fallback for {len(still_missing)} symbols: {e}")
@@ -314,6 +328,8 @@ def _get_cached_db_arrays(fetch_sym, target_cutoff_date=None, min_date=None):
         lb_min = (cutoff_d - timedelta(days=450)).isoformat() if cutoff_d else cutoff_str
 
     with _db_cache_lock:
+        if fetch_sym in _db_missing_symbols:
+            return None
         if fetch_sym not in _db_prices_cache:
             return None
         cached_range = _db_prices_range_cache.get(fetch_sym)
@@ -352,6 +368,8 @@ def get_stock_closing_prices_from_db(symbol, target_cutoff_str=None):
 
     # 1. Check in-memory cache (verify cached range covers lookback + target_cutoff_str)
     with _db_cache_lock:
+        if fetch_sym in _db_missing_symbols:
+            return None
         if fetch_sym in _db_prices_cache:
             cached_range = _db_prices_range_cache.get(fetch_sym)
             if target_cutoff_str:
@@ -429,6 +447,9 @@ def get_stock_closing_prices_from_db(symbol, target_cutoff_str=None):
                 else:
                     hi = mid
             return series[:lo]
+        else:
+            with _db_cache_lock:
+                _db_missing_symbols.add(fetch_sym)
     except Exception as e:
         logger.warning(f"Error querying stock_closing_prices from DB for {fetch_sym}: {e}")
 
@@ -442,6 +463,7 @@ def clear_db_prices_cache():
         _db_prices_parsed_cache.clear()
         _db_prices_range_cache.clear()
         _db_known_symbols.clear()
+        _db_missing_symbols.clear()
     with _earliest_price_lock:
         _earliest_price_cache.clear()
 
@@ -480,54 +502,64 @@ def prewarm_stock_prices_cache(symbols=None, min_date=None, max_date=None):
             max_date=max_date,
             include_monthly=False,
         )
-        if not docs:
-            return len(_db_prices_cache)
+        returned_syms = set()
+        if docs:
+            with _db_cache_lock:
+                for sym, doc in docs.items():
+                    if not doc:
+                        continue
+                    clean_s = _normalize_stock_symbol(sym, apply_alias=False)
+                    returned_syms.add(clean_s)
+                    _db_known_symbols.add(clean_s)
+                    _db_missing_symbols.discard(clean_s)
+                    series_dict = {}
 
-        with _db_cache_lock:
-            for sym, doc in docs.items():
-                if not doc:
-                    continue
-                clean_s = _normalize_stock_symbol(sym, apply_alias=False)
-                _db_known_symbols.add(clean_s)
-                series_dict = {}
+                    # Pattern 2: Exact daily prices from server-side filtered window
+                    for p in doc.get("prices", []):
+                        d = str(p.get("d") or "")[:10]
+                        c = p.get("c")
+                        if d and c is not None and float(c) > 0:
+                            if req_min and d < req_min:
+                                continue
+                            if req_max and d > req_max:
+                                continue
+                            series_dict[d] = round(float(c), 2)
 
-                # Pattern 2: Exact daily prices from server-side filtered window
-                for p in doc.get("prices", []):
-                    d = str(p.get("d") or "")[:10]
-                    c = p.get("c")
-                    if d and c is not None and float(c) > 0:
-                        if req_min and d < req_min:
-                            continue
-                        if req_max and d > req_max:
-                            continue
-                        series_dict[d] = round(float(c), 2)
+                    series = [(d, series_dict[d]) for d in sorted(series_dict.keys())]
+                    prev_range = _db_prices_range_cache.get(clean_s)
+                    if series and clean_s in _db_prices_cache and _db_prices_cache[clean_s]:
+                        merged_dict = dict(_db_prices_cache[clean_s])
+                        merged_dict.update(series_dict)
+                        series = [(d, merged_dict[d]) for d in sorted(merged_dict.keys())]
+                    elif not series and clean_s in _db_prices_cache and _db_prices_cache[clean_s]:
+                        series = _db_prices_cache[clean_s]
 
-                series = [(d, series_dict[d]) for d in sorted(series_dict.keys())]
-                prev_range = _db_prices_range_cache.get(clean_s)
-                if series and clean_s in _db_prices_cache and _db_prices_cache[clean_s]:
-                    merged_dict = dict(_db_prices_cache[clean_s])
-                    merged_dict.update(series_dict)
-                    series = [(d, merged_dict[d]) for d in sorted(merged_dict.keys())]
-                elif not series and clean_s in _db_prices_cache and _db_prices_cache[clean_s]:
-                    series = _db_prices_cache[clean_s]
+                    if prev_range == (None, None) or (req_min is None and req_max is None):
+                        new_range = (None, None)
+                    elif prev_range is None:
+                        new_range = (req_min, req_max)
+                    else:
+                        p_min, p_max = prev_range
+                        new_min = None if (p_min is None or req_min is None) else min(p_min, req_min)
+                        new_max = None if (p_max is None or req_max is None) else max(p_max, req_max)
+                        new_range = (new_min, new_max)
 
-                if prev_range == (None, None) or (req_min is None and req_max is None):
-                    new_range = (None, None)
-                elif prev_range is None:
-                    new_range = (req_min, req_max)
-                else:
-                    p_min, p_max = prev_range
-                    new_min = None if (p_min is None or req_min is None) else min(p_min, req_min)
-                    new_max = None if (p_max is None or req_max is None) else max(p_max, req_max)
-                    new_range = (new_min, new_max)
+                    _store_db_series_locked(clean_s, series, new_range)
 
-                _store_db_series_locked(clean_s, series, new_range)
+                    s_date = doc.get("start_date") or doc.get("min_date")
+                    first_d = parse_date_fast(s_date or (series[0][0] if series else None))
+                    if first_d:
+                        with _earliest_price_lock:
+                            _earliest_price_cache[clean_s] = first_d
 
-                s_date = doc.get("start_date") or doc.get("min_date")
-                first_d = parse_date_fast(s_date or (series[0][0] if series else None))
-                if first_d:
-                    with _earliest_price_lock:
-                        _earliest_price_cache[clean_s] = first_d
+        if target_syms:
+            absent_syms = [s for s in target_syms if s not in returned_syms]
+            if absent_syms:
+                with _db_cache_lock:
+                    _db_missing_symbols.update(absent_syms)
+                with _earliest_price_lock:
+                    for s in absent_syms:
+                        _earliest_price_cache.setdefault(s, None)
 
         return len(_db_prices_cache)
     except Exception as e:
@@ -775,6 +807,9 @@ def fetch_stock_daily_series(symbol, target_cutoff_date=None, force_refresh=Fals
     return parsed_series
 
 
+_ORIG_FETCH_DAILY_SERIES = fetch_stock_daily_series
+
+
 # ==============================================================================
 # MOMENTUM FORMULA & METRICS EVALUATION
 # ==============================================================================
@@ -857,33 +892,40 @@ def calculate_stock_momentum_metrics(symbol, target_date, in_trading_hours=False
     else:
         calc_cutoff = None
 
-    series = fetch_stock_daily_series(symbol, target_cutoff_date=calc_cutoff, db_only=db_only)
-    if not series:
-        return None
+    dates = None
+    prices = None
+    if fetch_stock_daily_series is _ORIG_FETCH_DAILY_SERIES:
+        fetch_sym = _normalize_stock_symbol(symbol, apply_alias=True)
+        cached_arrays = _get_cached_db_arrays(fetch_sym, calc_cutoff)
+        if cached_arrays is not None:
+            dates, prices = cached_arrays
+            if not dates or len(dates) < 2:
+                return None
 
-    eval_series = series
-    if not eval_series or len(eval_series) < 2:
-        return None
+    if dates is None:
+        series = fetch_stock_daily_series(symbol, target_cutoff_date=calc_cutoff, db_only=db_only)
+        if not series or len(series) < 2:
+            return None
 
-    first_d_sample = eval_series[0][0]
-    if isinstance(first_d_sample, date) and not isinstance(first_d_sample, datetime):
-        if target_d is not None:
-            pairs = [(d, float(p)) for d, p in eval_series if d < target_d]
-            dates = [d for d, _ in pairs]
-            prices = [p for _, p in pairs]
+        first_d_sample = series[0][0]
+        if isinstance(first_d_sample, date) and not isinstance(first_d_sample, datetime):
+            if target_d is not None:
+                pairs = [(d, float(p)) for d, p in series if d < target_d]
+                dates = [d for d, _ in pairs]
+                prices = [p for _, p in pairs]
+            else:
+                dates = [d for d, _ in series]
+                prices = [float(p) for _, p in series]
         else:
-            dates = [d for d, _ in eval_series]
-            prices = [float(p) for _, p in eval_series]
-    else:
-        dates = []
-        prices = []
-        for d, p in eval_series:
-            d_obj = parse_date_fast(d)
-            if d_obj is not None:
-                if target_d is not None and d_obj >= target_d:
-                    continue
-                dates.append(d_obj)
-                prices.append(float(p))
+            dates = []
+            prices = []
+            for d, p in series:
+                d_obj = parse_date_fast(d)
+                if d_obj is not None:
+                    if target_d is not None and d_obj >= target_d:
+                        continue
+                    dates.append(d_obj)
+                    prices.append(float(p))
 
     n = len(prices)
     if n < 2:

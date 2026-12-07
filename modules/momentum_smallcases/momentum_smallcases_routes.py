@@ -307,6 +307,7 @@ def create_strategy_api():
             trim_existing=trim_existing,
             trading_days_per_month=trading_days,
             apply_tax=apply_tax,
+            selected_indices=body.get("selected_indices"),
         )
         return jsonify({"success": True, "strategy": new_strat, "message": "Momentum Smallcase created successfully"}), 201
     except ValueError as ve:

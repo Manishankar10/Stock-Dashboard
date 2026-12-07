@@ -32,6 +32,11 @@ from modules.momentum_smallcases.momentum_smallcases_calculator import (
 )
 from modules.momentum_smallcases.momentum_smallcases_store import (
     get_strategy_index_constituents,
+    get_multi_index_constituents,
+    parse_multi_index_selection,
+    is_multi_index_selection,
+    resolve_multi_index_metadata,
+    build_multi_index_param_token,
     calculate_strategy_next_rebalance,
 )
 from modules.momentum_smallcases.momentum_smallcases_chart import (
@@ -135,11 +140,44 @@ def _parse_fee_pct(common_config):
     return round(fee_pct, 4)
 
 
+def _resolve_comparator_row_meta_multi(idx_cfg, username=None):
+    """
+    Separate helper for multi-index comparison rows: resolves combined ID, '+'-joined name,
+    index_type='multi', selected_indices list, and merges deduplicated constituents cleanly.
+    """
+    parsed = parse_multi_index_selection(
+        selected_indices=idx_cfg.get("selected_indices"),
+        index_id=idx_cfg.get("index_id"),
+        index_type=idx_cfg.get("index_type"),
+        index_name=idx_cfg.get("index_name"),
+        username=username,
+    )
+    meta = resolve_multi_index_metadata(parsed, username=username)
+    constituents = get_multi_index_constituents(meta["selected_indices"], username=username) or []
+    return {
+        "index_id": meta["index_id"],
+        "index_name": str(idx_cfg.get("index_name") or "").strip() or meta["index_name"],
+        "index_type": "multi",
+        "selected_indices": meta["selected_indices"],
+        "constituents": constituents,
+        "cache_key": build_multi_index_param_token(meta["selected_indices"]),
+    }
+
+
 def _make_sim_cache_key(start_d, cutoff_d, amount_to_invest, stepup_amount, idx_cfg, fee_pct=None):
     """Generates an immutable tuple key representing the exact input parameters for one index."""
     if fee_pct is None:
         fee_pct = round(TRANSACTION_FEE_RATE * 100.0, 4)
-    idx_id = str(idx_cfg.get("index_id") or "").strip().upper()
+    parsed_sel = parse_multi_index_selection(
+        selected_indices=idx_cfg.get("selected_indices"),
+        index_id=idx_cfg.get("index_id"),
+        index_type=idx_cfg.get("index_type"),
+        index_name=idx_cfg.get("index_name"),
+    )
+    if is_multi_index_selection(selected_indices=parsed_sel):
+        idx_id = build_multi_index_param_token(parsed_sel)
+    else:
+        idx_id = str(idx_cfg.get("index_id") or "").strip().upper()
     no_of_stocks = int(idx_cfg.get("no_of_stocks") or 12)
     exit_regime = int(idx_cfg.get("exit_regime_ranking") or 22)
     rebal_day = int(idx_cfg.get("rebalance_day") or 21)
@@ -198,21 +236,43 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
 
     results = []
     try:
-        all_constituents_by_index = {}
+        all_constituents_by_row_key = {}
+        resolved_row_metas = {}
         all_symbols_to_warm = set()
 
         for i, idx_cfg in enumerate(index_configs):
             if not isinstance(idx_cfg, dict):
                 continue
-            idx_id = idx_cfg.get("index_id")
-            idx_type = idx_cfg.get("index_type")
-            if not idx_type:
-                idx_type = "manual" if str(idx_id).startswith("midx_") else "nifty"
-            constituents = get_strategy_index_constituents(idx_id, idx_type, username=username) or []
-            if not constituents:
-                fallback_type = "nifty" if idx_type == "manual" else "manual"
-                constituents = get_strategy_index_constituents(idx_id, fallback_type, username=username) or []
-            all_constituents_by_index[idx_id] = constituents
+            parsed_sel = parse_multi_index_selection(
+                selected_indices=idx_cfg.get("selected_indices"),
+                index_id=idx_cfg.get("index_id"),
+                index_type=idx_cfg.get("index_type"),
+                index_name=idx_cfg.get("index_name"),
+                username=username,
+            )
+            if is_multi_index_selection(selected_indices=parsed_sel):
+                multi_info = _resolve_comparator_row_meta_multi(idx_cfg, username=username)
+                constituents = multi_info["constituents"]
+                row_key = multi_info["cache_key"]
+                resolved_row_metas[i] = multi_info
+            else:
+                idx_id = parsed_sel[0]["index_id"] if parsed_sel else idx_cfg.get("index_id")
+                idx_type = (parsed_sel[0]["index_type"] if parsed_sel else None) or idx_cfg.get("index_type")
+                if not idx_type:
+                    idx_type = "manual" if str(idx_id).startswith("midx_") else "nifty"
+                constituents = get_strategy_index_constituents(idx_id, idx_type, username=username) or []
+                if not constituents:
+                    fallback_type = "nifty" if idx_type == "manual" else "manual"
+                    constituents = get_strategy_index_constituents(idx_id, fallback_type, username=username) or []
+                row_key = f"single:{idx_id}:{idx_type}"
+                resolved_row_metas[i] = {
+                    "index_id": idx_id,
+                    "index_name": idx_cfg.get("index_name") or idx_id,
+                    "index_type": idx_type,
+                    "selected_indices": parsed_sel if parsed_sel else None,
+                    "cache_key": row_key,
+                }
+            all_constituents_by_row_key[row_key] = constituents
 
             # Only prewarm symbols whose [date_added, date_exited) interval overlaps [start_d, cutoff_d]
             window_constituents = filter_constituents_for_window(constituents, start_d, cutoff_d)
@@ -244,8 +304,11 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
                     color = f"hsl({hue}, 80%, 50%)"
             used_colors.add(color.lower())
 
-            idx_id = idx_cfg.get("index_id")
-            idx_name = idx_cfg.get("index_name") or idx_id
+            row_meta = resolved_row_metas.get(i) or {}
+            idx_id = row_meta.get("index_id") or idx_cfg.get("index_id")
+            idx_name = row_meta.get("index_name") or idx_cfg.get("index_name") or idx_id
+            idx_type = row_meta.get("index_type") or idx_cfg.get("index_type") or "nifty"
+            sel_indices = row_meta.get("selected_indices")
             no_of_stocks = int(idx_cfg.get("no_of_stocks") or 12)
             exit_regime = int(idx_cfg.get("exit_regime_ranking") or 22)
             rebal_day = int(idx_cfg.get("rebalance_day") or 21)
@@ -254,7 +317,7 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
             trading_days_per_month = normalize_trading_days_mode(idx_cfg.get("trading_days_per_month"), default=21)
             formula_str = (idx_cfg.get("formula") or DEFAULT_FORMULA).strip()
 
-            constituents = all_constituents_by_index.get(idx_id) or []
+            constituents = all_constituents_by_row_key.get(row_meta.get("cache_key")) or []
             if not constituents:
                 logger.warning(f"No constituents found for index '{idx_name}' ({idx_id}); skipping.")
                 continue
@@ -282,6 +345,13 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
                     tax_slabs=tax_slabs,
                 )
                 if sim_result:
+                    sim_result["index_type"] = idx_type
+                    if isinstance(sim_result.get("config"), dict):
+                        sim_result["config"]["index_type"] = idx_type
+                        if sel_indices and len(sel_indices) > 1:
+                            sim_result["config"]["selected_indices"] = sel_indices
+                    if sel_indices and len(sel_indices) > 1:
+                        sim_result["selected_indices"] = sel_indices
                     results.append(sim_result)
             except Exception as e:
                 logger.error(f"Error simulating index '{idx_name}': {e}", exc_info=True)
@@ -306,6 +376,8 @@ def run_index_comparison_simulation(common_config, index_configs, username=None)
             "id": res.get("id", f"idx_{len(summary_rows)+1}"),
             "index_id": res.get("index_id", ""),
             "index_name": res.get("index_name", "Index"),
+            "index_type": res.get("index_type", "nifty"),
+            **({"selected_indices": res["selected_indices"]} if res.get("selected_indices") else {}),
             "color": res.get("color", "#3b82f6"),
             "no_of_stocks": cfg.get("no_of_stocks"),
             "exit_regime_ranking": cfg.get("exit_regime_ranking"),

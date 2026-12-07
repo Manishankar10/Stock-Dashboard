@@ -17,6 +17,8 @@ from openpyxl.utils import get_column_letter
 from modules.momentum_smallcases.momentum_smallcases_store import (
     get_user_strategy,
     get_strategy_index_constituents,
+    get_multi_index_constituents,
+    is_multi_index_selection,
 )
 from modules.momentum_smallcases.momentum_smallcases_calculator import (
     calculate_stock_momentum_metrics,
@@ -246,11 +248,17 @@ def get_run_all_ranked_stocks(strategy_id, run_index=None, username=None):
                 target_run["all_ranked_stocks"] = leg
                 return full_strat, full_strat["runs"][idx], leg
 
-    constituents = get_strategy_index_constituents(
-        strat.get("index_id"),
-        strat.get("index_type", "manual"),
-        username=username
-    )
+    if is_multi_index_selection(target=strat):
+        constituents = get_multi_index_constituents(
+            strat.get("selected_indices") or strat.get("index_id"),
+            username=username
+        )
+    else:
+        constituents = get_strategy_index_constituents(
+            strat.get("index_id"),
+            strat.get("index_type", "manual"),
+            username=username
+        )
     if not constituents:
         raise ValueError(f"No constituents found for index '{strat.get('index_name')}'")
 
@@ -574,11 +582,17 @@ def export_ranked_stocks_to_bytes(strategy_id, run_index=None, username=None, sc
             pending_updates = {}
             prewarm_syms = set()
             if missing_indices:
-                constituents = get_strategy_index_constituents(
-                    strat.get("index_id"),
-                    strat.get("index_type", "manual"),
-                    username=username
-                )
+                if is_multi_index_selection(target=strat):
+                    constituents = get_multi_index_constituents(
+                        strat.get("selected_indices") or strat.get("index_id"),
+                        username=username
+                    )
+                else:
+                    constituents = get_strategy_index_constituents(
+                        strat.get("index_id"),
+                        strat.get("index_type", "manual"),
+                        username=username
+                    )
                 if not constituents:
                     raise ValueError(f"No constituents found for index '{strat.get('index_name')}'")
                 prewarm_syms.update(c["symbol"] if isinstance(c, dict) else str(c) for c in constituents)

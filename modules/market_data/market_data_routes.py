@@ -19,6 +19,12 @@ from modules.common.market_fetcher import (
     fetcher
 )
 from modules.common.indicators import calculate_indicators
+from modules.common.system_settings import get_market_data_source
+from modules.common.nse_charting import (
+    chart_history_cache,
+    fetch_nse_chart_history,
+    resolve_nse_symbols_batch,
+)
 
 market_data_bp = Blueprint("market_data_api", __name__)
 
@@ -161,47 +167,8 @@ def get_stock_data():
 
     return jsonify(result)
 
-@market_data_bp.route("/api/chart_history", methods=["GET"])
-def get_chart_history():
-    raw_symbol = request.args.get("symbol", "").strip()
-    time_range = request.args.get("range", "3y").strip()
-    interval_raw = request.args.get("interval", "1d").strip().lower()
-    
-    if not raw_symbol:
-        return jsonify({"error": "Symbol is required"}), 400
-
-    symbol = format_financial_symbol(raw_symbol)
-    fetch_sym = symbol
-    if symbol == "TVC:GOLD":
-        fetch_sym = "GC=F"
-    elif symbol == "TVC:SILVER":
-        fetch_sym = "SI=F"
-    elif symbol == "GIFTNIFTY":
-        fetch_sym = "^NSEI"
-
-    interval_map = {
-        '5m': '5m',
-        '15m': '15m',
-        '1h': '60m',
-        '60m': '60m',
-        '1d': '1d',
-        '1w': '1wk',
-        '1wk': '1wk',
-        '1m': '1mo',
-        '1mo': '1mo'
-    }
-    interval = interval_map.get(interval_raw, '1d')
-
-    time_range_clean = time_range.lower()
-    if time_range_clean in ('all', 'max'):
-        time_range = 'max'
-
-    # Auto-adjust time range for intraday intervals to prevent Yahoo 400 errors
-    if interval in ('5m', '15m') and time_range not in ('1d', '5d', '7d', '1mo'):
-        time_range = '1mo'
-    elif interval in ('60m', '1h') and time_range not in ('1d', '5d', '7d', '1mo', '3mo'):
-        time_range = '3mo'
-
+def _fetch_yahoo_chart_data(fetch_sym, symbol, interval, time_range):
+    """Fetch and normalize historical OHLCV bars from Yahoo Finance. Returns (name, candles, volume_data, last_error)."""
     hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
     res = None
     last_error = None
@@ -224,7 +191,7 @@ def get_chart_history():
             last_error = str(ex)
 
     if not res:
-        return jsonify({"error": f"Failed to fetch chart data for '{symbol}' ({last_error or 'No data returned'})"}), 400
+        return None, [], [], (last_error or 'No data returned')
 
     meta = res.get('meta', {})
     name = meta.get('shortName') or meta.get('longName') or symbol
@@ -234,7 +201,7 @@ def get_chart_history():
         name = "Silver Commodity CFD (TVC / USD)"
     elif symbol == "GIFTNIFTY":
         name = "GIFT Nifty Index"
-    
+
     timestamps = res.get('timestamp', []) or []
     indicators = res.get('indicators', {})
     quote_list = indicators.get('quote', [{}])
@@ -243,13 +210,13 @@ def get_chart_history():
         quote = {}
     adjclose_list = indicators.get('adjclose', [{}])
     adjclose = (adjclose_list[0].get('adjclose', []) if (adjclose_list and isinstance(adjclose_list, list) and len(adjclose_list) > 0 and isinstance(adjclose_list[0], dict)) else []) or []
-    
+
     opens = quote.get('open', []) or []
     highs = quote.get('high', []) or []
     lows = quote.get('low', []) or []
     closes = quote.get('close', []) or []
     volumes = quote.get('volume', []) or []
-    
+
     candles = []
     volume_data = []
     is_intraday = interval in ('5m', '15m', '30m', '60m', '1h', '90m')
@@ -258,7 +225,7 @@ def get_chart_history():
     except Exception:
         ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
     candle_map = {}
-    
+
     reg_price = meta.get('regularMarketPrice')
     reg_time = meta.get('regularMarketTime')
 
@@ -277,7 +244,7 @@ def get_chart_history():
         # Fallback to adjclose if close is None
         if close_v is None and adjclose and i < len(adjclose):
             close_v = adjclose[i]
-        
+
         # Fallback to meta price if still None on the last bar
         if close_v is None and i == len(timestamps) - 1:
             close_v = meta.get('regularMarketPrice') or meta.get('chartPreviousClose')
@@ -295,7 +262,7 @@ def get_chart_history():
         if low_v is None: low_v = min(open_v, close_v)
 
         dt = datetime.datetime.fromtimestamp(ts, tz=ist_tz)
-        
+
         if is_intraday:
             period_key = ts
             time_val = ts
@@ -321,12 +288,12 @@ def get_chart_history():
             idx = candle_map[period_key]
             existing_c = candles[idx]
             existing_v = volume_data[idx]
-            
+
             existing_c['high'] = max(existing_c['high'], high_val)
             existing_c['low'] = min(existing_c['low'], low_val)
             existing_c['close'] = close_val
             existing_c['volume'] = existing_c.get('volume', 0) + vol_val
-            
+
             existing_v['value'] += vol_val
             is_up = existing_c['close'] >= existing_c['open']
             existing_v['color'] = '#26a69a' if is_up else '#ef5350'
@@ -351,7 +318,6 @@ def get_chart_history():
     if reg_price and reg_time:
         reg_dt = datetime.datetime.fromtimestamp(reg_time, tz=ist_tz)
         reg_price_val = round(float(reg_price), 2)
-        is_daily = (interval == '1d')
 
         if is_intraday:
             intraday_step = {
@@ -370,7 +336,6 @@ def get_chart_history():
 
                 # If reg_time falls within the current candle's interval window:
                 if last_ts is not None and abs(reg_time - last_ts) < intraday_step:
-                    # Update existing candle in place; NEVER use day high / low
                     last_c['close'] = reg_price_val
                     last_c['high'] = max(last_c['high'], reg_price_val)
                     last_c['low'] = min(last_c['low'], reg_price_val)
@@ -378,7 +343,6 @@ def get_chart_history():
                     if last_v:
                         last_v['color'] = '#26a69a' if is_up else '#ef5350'
                 elif last_ts is not None and reg_time >= (last_ts + intraday_step):
-                    # A subsequent intraday bar has started: bucket cleanly
                     new_ts = last_ts + intraday_step * int((reg_time - last_ts) // intraday_step)
                     reg_open_val = last_c['close']
                     candles.append({
@@ -504,24 +468,113 @@ def get_chart_history():
                     'value': int(meta.get('regularMarketVolume') or 0),
                     'color': '#26a69a' if is_up else '#ef5350'
                 })
-    # Deduplicate and sort candles and volume_data strictly by time ascending BEFORE calculating indicators
-    def get_time_sort_key(t):
-        if isinstance(t, (int, float)):
-            return (0, int(t))
-        return (1, str(t))
 
-    candle_dict = {}
-    for c in candles:
-        candle_dict[c['time']] = c
+    return name, candles, volume_data, None
 
-    sorted_times = sorted(candle_dict.keys(), key=get_time_sort_key)
-    candles = [candle_dict[t] for t in sorted_times]
 
-    volume_dict = {}
-    for v in volume_data:
-        volume_dict[v['time']] = v
+@market_data_bp.route("/api/nse/resolve_symbols", methods=["POST"])
+@login_required
+def api_resolve_nse_symbols():
+    """Batch resolve Capital Desk symbols to exact NSE Charting symbols (-EQ/-BE/-SM/Index) using cached tokens."""
+    data = request.get_json(silent=True) or {}
+    symbols = data.get("symbols") or []
+    if not isinstance(symbols, list):
+        return jsonify({"error": "symbols must be a list"}), 400
+    return jsonify({"success": True, "symbols": resolve_nse_symbols_batch(symbols)})
 
-    volume_data = [volume_dict[t] for t in sorted_times if t in volume_dict]
+
+@market_data_bp.route("/api/chart_history", methods=["GET"])
+def get_chart_history():
+    raw_symbol = request.args.get("symbol", "").strip()
+    time_range = request.args.get("range", "3y").strip()
+    interval_raw = request.args.get("interval", "1d").strip().lower()
+    source_override = request.args.get("source", "").strip().lower()
+
+    if not raw_symbol:
+        return jsonify({"error": "Symbol is required"}), 400
+
+    symbol = format_financial_symbol(raw_symbol)
+    fetch_sym = symbol
+    if symbol == "TVC:GOLD":
+        fetch_sym = "GC=F"
+    elif symbol == "TVC:SILVER":
+        fetch_sym = "SI=F"
+    elif symbol == "GIFTNIFTY":
+        fetch_sym = "^NSEI"
+
+    interval_map = {
+        '5m': '5m',
+        '15m': '15m',
+        '1h': '60m',
+        '60m': '60m',
+        '1d': '1d',
+        '1w': '1wk',
+        '1wk': '1wk',
+        '1m': '1mo',
+        '1mo': '1mo'
+    }
+    interval = interval_map.get(interval_raw, '1d')
+
+    time_range_clean = time_range.lower()
+    if time_range_clean in ('all', 'max'):
+        time_range = 'max'
+
+    # Auto-adjust time range for intraday intervals to prevent Yahoo 400 errors
+    if interval in ('5m', '15m') and time_range not in ('1d', '5d', '7d', '1mo'):
+        time_range = '1mo'
+    elif interval in ('60m', '1h') and time_range not in ('1d', '5d', '7d', '1mo', '3mo'):
+        time_range = '3mo'
+
+    configured_source = get_market_data_source()
+    preferred_source = source_override if source_override in ("yahoo", "nse", "nse_charts") else configured_source
+    cache_key = f"{preferred_source}|{symbol}|{time_range}|{interval}"
+
+    cached_ohlcv = chart_history_cache.get(cache_key)
+    if cached_ohlcv:
+        name = cached_ohlcv['name']
+        candles = [dict(c) for c in cached_ohlcv['candles']]
+        volume_data = [dict(v) for v in cached_ohlcv['volume_data']]
+        active_source = cached_ohlcv['active_source']
+    else:
+        name = None
+        candles = []
+        volume_data = []
+        active_source = "yahoo"
+        last_error = None
+
+        if preferred_source in ("nse", "nse_charts"):
+            nse_result = fetch_nse_chart_history(raw_symbol, time_range=time_range, interval=interval)
+            if nse_result:
+                name, candles, volume_data = nse_result
+                active_source = "nse"
+
+        if not candles:
+            name, candles, volume_data, last_error = _fetch_yahoo_chart_data(fetch_sym, symbol, interval, time_range)
+            active_source = "yahoo"
+
+        if not candles:
+            return jsonify({"error": f"Failed to fetch chart data for '{symbol}' ({last_error or 'No data returned'})"}), 400
+
+        # Deduplicate and sort candles and volume_data strictly by time ascending BEFORE caching / indicators
+        def get_time_sort_key(t):
+            if isinstance(t, (int, float)):
+                return (0, int(t))
+            return (1, str(t))
+
+        candle_dict = {c['time']: c for c in candles}
+        sorted_times = sorted(candle_dict.keys(), key=get_time_sort_key)
+        candles = [candle_dict[t] for t in sorted_times]
+
+        volume_dict = {v['time']: v for v in volume_data}
+        volume_data = [volume_dict[t] for t in sorted_times if t in volume_dict]
+
+        # Short TTL (5s) avoids stalling 10s live polling while making rapid indicator/UI reloads instant
+        chart_history_cache.set(cache_key, {
+            'name': name,
+            'candles': candles,
+            'volume_data': volume_data,
+            'active_source': active_source,
+        }, ttl=5)
 
     indicators_param = request.args.get("indicators")
     enabled_indicators = None
@@ -571,6 +624,7 @@ def get_chart_history():
     return jsonify({
         'symbol': symbol,
         'name': name,
+        'data_source': active_source,
         'candles': candles,
         'volume': volume_data,
         'volume_ma': volume_ma,

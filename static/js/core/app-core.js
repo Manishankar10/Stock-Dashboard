@@ -373,6 +373,9 @@
                 'editDrawingModal': () => {
                     if (typeof window.closeEditDrawingModal === 'function') window.closeEditDrawingModal();
                 },
+                'naturalNoSettingsModal': () => {
+                    if (typeof window.closeNaturalNoSettingsModal === 'function') window.closeNaturalNoSettingsModal();
+                },
                 'stockWatchlistActionModal': () => {
                     if (typeof window.closeStockWatchlistActionModal === 'function') window.closeStockWatchlistActionModal();
                 },

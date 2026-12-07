@@ -425,6 +425,13 @@
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkSma200" onchange="toggleIndicators()"> <span style="color:#e11d48">200 DMA</span></label>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkEma9" onchange="toggleIndicators()"> <span style="color:#06b6d4">EMA 9</span></label>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkGann2Day" onchange="toggleIndicators()"> <span style="color:#ffffff">Gann 2-Day Low</span></label>
+                                <div class="popover-item-checkbox natno-popover-row">
+                                    <label class="natno-popover-label">
+                                        <input type="checkbox" id="chkNaturalNo" onchange="toggleIndicators()">
+                                        <span style="color:#94a3b8; font-weight: 600;">Natural No. (Degrees)</span>
+                                    </label>
+                                    <button type="button" class="natno-gear-btn" onclick="event.preventDefault(); event.stopPropagation(); closeAllChartPopovers(); openNaturalNoSettingsModal();" title="Natural No. Degree Settings">⚙️</button>
+                                </div>
                                 <div class="popover-divider"></div>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkRsi" checked onchange="toggleIndicators()"> <span style="color:#e040fb">RSI 14</span></label>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkMacd" onchange="toggleIndicators()"> <span style="color:#3b82f6">MACD</span></label>
@@ -704,6 +711,7 @@
                     </div>
                     <div class="legend-item" id="legRsiGroup">RSI: <span class="legend-val" style="color:#e040fb" id="legRsi">-</span></div>
                     <div class="legend-item" id="legMacdGroup" style="display: none;">MACD: <span class="legend-val" style="color:#3b82f6" id="legMacd">-</span></div>
+                    <div class="legend-item" id="legNaturalNoGroup" style="display: none; cursor: pointer;" onclick="openNaturalNoSettingsModal()" title="Click to configure Natural No. degrees">Natural No.: <span class="legend-val" style="color:#94a3b8" id="legNaturalNoSummary">8/8 deg</span> ⚙️</div>
                 </div>
                 <!-- Web Favorite Tools Shortcuts at the end of this row (Refer Image 2) -->
                 <div class="chart-web-fav-bar" id="chartWebFavBar"></div>
@@ -1545,6 +1553,64 @@
                 <div style="display: flex; gap: 8px;">
                     <button type="button" class="btn-secondary" style="padding: 8px 14px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="closeEditDrawingModal()">Cancel</button>
                     <button type="button" class="btn-primary" style="padding: 8px 16px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="submitSaveEditDrawing()">💾 Save Changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         NATURAL NO. (DEGREES) INDICATOR SETTINGS MODAL
+    ========================================================= -->
+    <div id="naturalNoSettingsModal" class="small-modal" style="display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 100110; background: rgba(15,23,42,0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); align-items: center; justify-content: center;">
+        <div class="small-modal-content natno-modal-content" style="width: 580px; max-width: 95vw; padding: 18px 20px; border-radius: 14px; background: var(--modal-bg, #1e222d); border: 1px solid var(--border-color, #363a45); box-shadow: 0 20px 50px rgba(0,0,0,0.6); margin: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color, #363a45); padding-bottom: 11px; margin-bottom: 12px;">
+                <div>
+                    <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-primary, #ffffff); display: flex; align-items: center; gap: 8px;">
+                        <span>📐</span> <span>Natural No. (Degrees) Settings</span>
+                    </h3>
+                    <div id="natNoClickedLevelHint" style="font-size: 11.5px; color: var(--text-secondary, #94a3b8); margin-top: 3px; display: none;"></div>
+                </div>
+                <span style="font-size: 22px; cursor: pointer; color: var(--text-secondary, #94a3b8); line-height: 1; padding: 2px 6px;" onclick="closeNaturalNoSettingsModal()" title="Close">&times;</span>
+            </div>
+
+            <!-- Top Controls Bar -->
+            <div class="natno-top-controls">
+                <div class="natno-toggles-left">
+                    <label class="natno-inline-check">
+                        <input type="checkbox" id="natNoMasterEnabled" onchange="onNaturalNoMasterToggle(this.checked)">
+                        <span>Show Indicator</span>
+                    </label>
+                    <label class="natno-inline-check">
+                        <input type="checkbox" id="natNoShowLabels" onchange="onNaturalNoShowLabelsToggle(this.checked)">
+                        <span>Show Labels</span>
+                    </label>
+                </div>
+                <div class="natno-quick-btns">
+                    <button type="button" class="natno-quick-btn" onclick="setNaturalNoBulkVisibility('all')" title="Show all 8 degrees">All</button>
+                    <button type="button" class="natno-quick-btn" onclick="setNaturalNoBulkVisibility('major')" title="Show only 90°, 180°, 360°">90·180·360</button>
+                    <button type="button" class="natno-quick-btn" onclick="setNaturalNoBulkVisibility('none')" title="Hide all degrees">None</button>
+                </div>
+            </div>
+
+            <!-- Grouped Degree Table Card -->
+            <div class="natno-table-card">
+                <div class="natno-grid-header">
+                    <span>Degree</span>
+                    <span style="text-align: center;">Color</span>
+                    <span>Opacity</span>
+                    <span style="text-align: center;">Width</span>
+                    <span style="text-align: center;">Preview</span>
+                </div>
+                <!-- Dynamically Rendered Degree Rows (45° .. 360°) -->
+                <div id="natNoDegreesList" class="natno-degrees-list"></div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 14px; margin-top: 4px; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" style="padding: 7px 12px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="resetNaturalNoSettingsToDefaults()">↺ Reset Defaults</button>
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="btn-secondary" style="padding: 7px 14px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="closeNaturalNoSettingsModal()">Cancel</button>
+                    <button type="button" class="btn-primary" style="padding: 7px 16px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="saveNaturalNoSettingsModal()">💾 Save Changes</button>
                 </div>
             </div>
         </div>

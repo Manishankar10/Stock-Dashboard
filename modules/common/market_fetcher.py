@@ -330,6 +330,19 @@ class StockFetcher:
             if gift_quote:
                 return gift_quote
 
+        # Admin-configured primary data source ('nse' serves NSE stocks & indices via charting.nseindia.in)
+        try:
+            from modules.common.system_settings import get_market_data_source
+            if get_market_data_source() == "nse":
+                from modules.common.nse_charting import fetch_nse_quote
+                nse_quote = fetch_nse_quote(symbol)
+                if nse_quote and not nse_quote.get("error"):
+                    if use_cache:
+                        stock_cache.set(symbol, nse_quote)
+                    return nse_quote
+        except Exception:
+            pass
+
         t_now = int(time.time())
         hosts = ['query2.finance.yahoo.com', 'query1.finance.yahoo.com']
 

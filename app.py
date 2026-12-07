@@ -193,6 +193,7 @@ def inject_user_context():
         "watchlist_refresh_interval_sec": sys_settings.get("watchlist_refresh_interval_sec", 30),
         "portfolio_refresh_interval_sec": sys_settings.get("portfolio_refresh_interval_sec", 30),
         "chart_refresh_interval_sec": sys_settings.get("chart_refresh_interval_sec", 10),
+        "market_data_source": sys_settings.get("market_data_source", "yahoo"),
     }
 
 @app.route("/manifest.json")
