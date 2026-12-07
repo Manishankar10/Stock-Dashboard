@@ -521,6 +521,7 @@
             `;
             mobRefreshBtn.onclick = () => triggerWatchlistRefresh(mobRefreshBtn);
             searchRow.appendChild(mobRefreshBtn);
+            searchRow.appendChild(createWlMobileMenuButton());
             controlsDiv.appendChild(searchRow);
 
             // Desktop file & overflow controls
@@ -1985,24 +1986,7 @@
                 searchRow.appendChild(mobRefreshBtn);
 
                 // Responsive Mobile Menu Button (Placed at right end of search bar)
-                const mobileMenuBtn = document.createElement('button');
-                mobileMenuBtn.type = 'button';
-                mobileMenuBtn.className = 'wl-mobile-menu-btn';
-                mobileMenuBtn.id = 'wl-mobile-menu-btn';
-                mobileMenuBtn.title = 'Watchlist Options & Actions';
-                mobileMenuBtn.setAttribute('aria-label', 'Watchlist Menu');
-                mobileMenuBtn.innerHTML = `
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="4" y1="7" x2="20" y2="7"></line>
-                        <line x1="4" y1="12" x2="20" y2="12"></line>
-                        <line x1="4" y1="17" x2="20" y2="17"></line>
-                    </svg>
-                `;
-                mobileMenuBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    openWlMobileMenuModal();
-                };
-                searchRow.appendChild(mobileMenuBtn);
+                searchRow.appendChild(createWlMobileMenuButton());
                 controlsDiv.appendChild(searchRow);
 
                 // Desktop file controls (kept intact for web version)
@@ -2318,6 +2302,27 @@
         // =========================================================
         // RESPONSIVE MOBILE MENU BOTTOM SHEET
         // =========================================================
+        function createWlMobileMenuButton() {
+            const mobileMenuBtn = document.createElement('button');
+            mobileMenuBtn.type = 'button';
+            mobileMenuBtn.className = 'wl-mobile-menu-btn';
+            mobileMenuBtn.id = 'wl-mobile-menu-btn';
+            mobileMenuBtn.title = 'Watchlist Options & Actions';
+            mobileMenuBtn.setAttribute('aria-label', 'Watchlist Menu');
+            mobileMenuBtn.innerHTML = `
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="4" y1="7" x2="20" y2="7"></line>
+                    <line x1="4" y1="12" x2="20" y2="12"></line>
+                    <line x1="4" y1="17" x2="20" y2="17"></line>
+                </svg>
+            `;
+            mobileMenuBtn.onclick = (e) => {
+                e.stopPropagation();
+                openWlMobileMenuModal();
+            };
+            return mobileMenuBtn;
+        }
+
         function openWlMobileMenuModal() {
             let modal = document.getElementById('wlMobileMenuModal');
             if (!modal) {
@@ -2441,23 +2446,13 @@
                                     <span class="wl-sheet-icon">🗑️</span>
                                     <div>
                                         <div class="wl-sheet-title" style="color:#ef4444;">Delete Watchlist</div>
-                                        <div class="wl-sheet-sub">Permanently delete current watchlist</div>
+                                        <div class="wl-sheet-sub">Permanently delete "${escapeHtml(currentTitleName)}"</div>
                                     </div>
                                 </div>
                                 <span class="wl-sheet-chevron">›</span>
                             </div>
                         </div>
                         ` : ''}
-                                <div class="wl-sheet-item-left">
-                                    <span class="wl-sheet-icon danger">🗑️</span>
-                                    <div>
-                                        <div class="wl-sheet-title danger">Delete Watchlist</div>
-                                        <div class="wl-sheet-sub">Permanently delete "${escapeHtml(currentWl)}"</div>
-                                    </div>
-                                </div>
-                                <span class="wl-sheet-chevron danger">✕</span>
-                            </div>
-                        </div>
                     </div>
                 </div>
             `;
