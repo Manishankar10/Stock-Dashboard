@@ -389,9 +389,21 @@
                 
                 <!-- Live Parse Preview -->
                 <div id="mIndexLiveChipsContainer" style="margin-top: 10px; display: none;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 6px;">
-                        <span>Parsed Constituents (<strong id="mIndexLiveChipsCount">0</strong>):</span>
-                        <span id="mIndexLiveValidBadge" class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; font-size: 11px;">Valid Format</span>
+                    <div class="msc-chips-header-row">
+                        <span class="msc-chips-header-title">
+                            Parsed Constituents (<strong id="mIndexLiveChipsCount">0</strong>)<span id="mIndexLiveChipsMatchInfo" class="msc-chips-match-info" style="display: none;"></span>:
+                        </span>
+                        <div class="msc-chips-header-actions">
+                            <div class="msc-chips-search-wrap">
+                                <svg class="msc-chips-search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                </svg>
+                                <input type="text" id="mIndexChipsSearchInput" class="msc-chips-search-input" placeholder="Search constituent or date..." aria-label="Search parsed constituents" oninput="filterLiveStocksChipsPreview(this.value)" onkeydown="if(event.key==='Escape' && this.value){event.stopPropagation(); clearLiveStocksChipsSearch();}">
+                                <button type="button" id="mIndexChipsSearchClearBtn" class="msc-chips-search-clear" onclick="clearLiveStocksChipsSearch()" title="Clear search" aria-label="Clear search" style="display: none;">✕</button>
+                            </div>
+                            <span id="mIndexLiveValidBadge" class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; font-size: 11px;">Valid Format</span>
+                        </div>
                     </div>
                     <div id="mIndexLiveChipsList" class="msc-chips-wrap"></div>
                 </div>

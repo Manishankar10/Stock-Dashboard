@@ -462,6 +462,112 @@ body > .msc-global-process-loader[style*="none"] {
 }
 
 /* Chips / Badges for Parsed Stocks */
+.msc-chips-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+}
+
+.msc-chips-header-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+}
+
+.msc-chips-match-info {
+    font-size: 11px;
+    color: #10b981;
+    font-weight: 600;
+    margin-left: 3px;
+}
+
+.msc-chips-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    min-width: 195px;
+}
+
+.msc-chips-search-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 0 1 220px;
+    width: 100%;
+    max-width: 240px;
+}
+
+.msc-chips-search-icon {
+    position: absolute;
+    left: 8px;
+    color: var(--text-secondary);
+    pointer-events: none;
+    opacity: 0.75;
+}
+
+.msc-chips-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 24px 4px 25px;
+    font-size: 11.5px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, #2a2e39);
+    background: var(--bg-subtle, #131722);
+    color: var(--text-primary, #d1d4dc);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    font-family: inherit;
+}
+
+.msc-chips-search-input::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.75;
+}
+
+.msc-chips-search-input:focus {
+    border-color: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
+}
+
+.msc-chips-search-clear {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.msc-chips-search-clear:hover {
+    color: var(--text-primary);
+    background: rgba(148, 163, 184, 0.16);
+}
+
+.msc-chips-empty {
+    width: 100%;
+    text-align: center;
+    padding: 10px 6px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+
 .msc-chips-wrap {
     display: flex;
     flex-wrap: wrap;
@@ -484,6 +590,13 @@ body > .msc-global-process-loader[style*="none"] {
     border-radius: 4px;
     font-size: 11.5px;
     color: var(--text-primary);
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+}
+
+.msc-chip:hover {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: rgba(16, 185, 129, 0.6);
 }
 
 .msc-chip-sym {

@@ -6635,6 +6635,7 @@
         document.getElementById('mIndexModalTitle').innerText = 'Add Manual Index';
         document.getElementById('mIndexSaveBtn').innerText = 'Create Index';
 
+        clearLiveStocksChipsSearch({ skipRender: true, noFocus: true });
         updateLiveStocksChipsPreview('');
 
         const modal = document.getElementById('momentumIndexFormModal');
@@ -6679,6 +6680,7 @@
         document.getElementById('mIndexModalTitle').innerText = 'Edit Manual Index';
         document.getElementById('mIndexSaveBtn').innerText = 'Save Changes';
 
+        clearLiveStocksChipsSearch({ skipRender: true, noFocus: true });
         updateLiveStocksChipsPreview(stocksText);
 
         const modal = document.getElementById('momentumIndexFormModal');
@@ -6695,36 +6697,139 @@
         if (modal) modal.style.display = 'none';
     }
 
-    function updateLiveStocksChipsPreview(text) {
+    let liveParsedChipsCache = [];
+
+    function focusStockInTextarea(symbol, dateAdded) {
+        const textarea = document.getElementById('mIndexStocksInput');
+        if (!textarea || !symbol) return;
+        const text = textarea.value || '';
+        const escSym = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        let idx = -1;
+        let len = symbol.length;
+        if (dateAdded) {
+            const dParts = dateAdded.split('/');
+            if (dParts.length === 3) {
+                const dayNum = parseInt(dParts[0], 10);
+                const monNum = parseInt(dParts[1], 10);
+                const yr = dParts[2];
+                const re = new RegExp(`\\[\\s*${escSym}\\s*,\\s*0?${dayNum}[\\/\\-\\.]0?${monNum}[\\/\\-\\.](?:${yr}|${yr.slice(-2)})[^\\]]*\\]`, 'i');
+                const m = re.exec(text);
+                if (m) {
+                    idx = m.index;
+                    len = m[0].length;
+                }
+            }
+        }
+        if (idx === -1) {
+            const m2 = new RegExp(escSym, 'i').exec(text);
+            if (m2) {
+                idx = m2.index;
+                len = m2[0].length;
+            }
+        }
+        if (idx !== -1) {
+            textarea.focus();
+            textarea.setSelectionRange(idx, idx + len);
+            const linesBefore = text.slice(0, idx).split('\n').length - 1;
+            const totalLines = Math.max(1, text.split('\n').length);
+            textarea.scrollTop = Math.max(0, (linesBefore / totalLines) * textarea.scrollHeight - textarea.clientHeight / 3);
+        }
+    }
+
+    function renderLiveStocksChipsList() {
         const container = document.getElementById('mIndexLiveChipsContainer');
         const list = document.getElementById('mIndexLiveChipsList');
         const countEl = document.getElementById('mIndexLiveChipsCount');
+        const matchInfoEl = document.getElementById('mIndexLiveChipsMatchInfo');
+        const searchEl = document.getElementById('mIndexChipsSearchInput');
+        const clearBtn = document.getElementById('mIndexChipsSearchClearBtn');
         if (!container || !list) return;
 
-        const parsed = parseStocksClient(text);
-        if (parsed.length === 0) {
+        if (!list.dataset.chipClickBound) {
+            list.dataset.chipClickBound = '1';
+            list.addEventListener('click', (e) => {
+                const chip = e.target.closest('.msc-chip');
+                if (!chip) return;
+                focusStockInTextarea(chip.dataset.symbol || '', chip.dataset.date || '');
+            });
+        }
+
+        const total = liveParsedChipsCache.length;
+        if (total === 0) {
             container.style.display = 'none';
             list.innerHTML = '';
             if (countEl) countEl.innerText = '0';
+            if (matchInfoEl) {
+                matchInfoEl.innerText = '';
+                matchInfoEl.style.display = 'none';
+            }
+            if (clearBtn) clearBtn.style.display = 'none';
             return;
         }
 
         container.style.display = 'block';
-        if (countEl) countEl.innerText = parsed.length;
+        if (countEl) countEl.innerText = total;
+
+        const rawQuery = searchEl ? searchEl.value.trim() : '';
+        const query = rawQuery.toUpperCase();
+        if (clearBtn) clearBtn.style.display = rawQuery ? 'inline-flex' : 'none';
+
+        const filtered = query
+            ? liveParsedChipsCache.filter(s => {
+                const sym = String(s.symbol || '').toUpperCase();
+                const dAdd = String(s.date_added || '').toUpperCase();
+                const dExit = String(s.date_exited || '').toUpperCase();
+                return sym.includes(query) || dAdd.includes(query) || dExit.includes(query);
+            })
+            : liveParsedChipsCache;
+
+        if (matchInfoEl) {
+            if (query) {
+                matchInfoEl.innerText = ` · ${filtered.length} shown`;
+                matchInfoEl.style.display = 'inline';
+            } else {
+                matchInfoEl.innerText = '';
+                matchInfoEl.style.display = 'none';
+            }
+        }
+
+        if (filtered.length === 0) {
+            list.innerHTML = `<div class="msc-chips-empty">No constituents match "${escapeHtml(rawQuery)}"</div>`;
+            return;
+        }
 
         let chipsHtml = '';
-        parsed.forEach(s => {
+        filtered.forEach(s => {
             const dateLabel = s.date_exited
                 ? `${escapeHtml(s.date_added)} → ${escapeHtml(s.date_exited)}`
                 : escapeHtml(s.date_added);
             chipsHtml += `
-                <div class="msc-chip">
+                <div class="msc-chip" data-symbol="${escapeHtml(s.symbol)}" data-date="${escapeHtml(s.date_added || '')}" title="Click to highlight ${escapeHtml(s.symbol)} in Stocks input">
                     <span class="msc-chip-sym">${escapeHtml(s.symbol)}</span>
                     <span class="msc-chip-date">${dateLabel}</span>
                 </div>
             `;
         });
         list.innerHTML = chipsHtml;
+    }
+
+    function updateLiveStocksChipsPreview(text) {
+        liveParsedChipsCache = parseStocksClient(text);
+        renderLiveStocksChipsList();
+    }
+
+    function filterLiveStocksChipsPreview() {
+        renderLiveStocksChipsList();
+    }
+
+    function clearLiveStocksChipsSearch(opts = {}) {
+        const searchEl = document.getElementById('mIndexChipsSearchInput');
+        if (searchEl) searchEl.value = '';
+        if (opts && opts.skipRender) return;
+        renderLiveStocksChipsList();
+        if (searchEl && !(opts && opts.noFocus)) {
+            searchEl.focus();
+        }
     }
 
     function insertSampleStocksFormat() {
@@ -6741,6 +6846,7 @@
         const textarea = document.getElementById('mIndexStocksInput');
         if (textarea) {
             textarea.value = '';
+            clearLiveStocksChipsSearch({ skipRender: true, noFocus: true });
             updateLiveStocksChipsPreview('');
             textarea.focus();
         }
@@ -10253,6 +10359,8 @@
     window.confirmDeleteManualIndex = confirmDeleteTarget; // alias
     window.filterMomentumIndices = filterMomentumIndices;
     window.updateLiveStocksChipsPreview = updateLiveStocksChipsPreview;
+    window.filterLiveStocksChipsPreview = filterLiveStocksChipsPreview;
+    window.clearLiveStocksChipsSearch = clearLiveStocksChipsSearch;
     window.insertSampleStocksFormat = insertSampleStocksFormat;
     window.clearStocksInput = clearStocksInput;
     window.resolveStocksInput = resolveStocksInput;
