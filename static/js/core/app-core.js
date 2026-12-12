@@ -75,7 +75,7 @@
 
             const modal = target.closest(GLOBAL_MODAL_SELECTOR);
             if (!modal) return null;
-            if (modal.id === 'customModalOverlay') return null;
+            if (modal.id === 'customModalOverlay' || modal.id === 'globalStockSearchOverlay' || modal.id === 'globalStockSearchCard') return null;
 
             if (modal.matches && modal.matches('#tx-deal-fields-popover, .tx-deal-fields-popover, .popover, [role="tooltip"], .chart-popover-menu')) {
                 return modal;
@@ -488,7 +488,7 @@
             const modalCandidates = Array.from(document.querySelectorAll(
                 GLOBAL_MODAL_SELECTOR
             )).filter(m => {
-                if (!m || m.id === 'customModalOverlay' || m.id === 'mobile-sidebar') return false;
+                if (!m || m.id === 'customModalOverlay' || m.id === 'mobile-sidebar' || m.id === 'globalStockSearchOverlay' || m.id === 'globalStockSearchCard') return false;
                 if (m.matches && m.matches('#tx-deal-fields-popover, .tx-deal-fields-popover, .popover, [role="tooltip"], .chart-popover-menu, .menu-dropdown-content, .autocomplete-dropdown')) return false;
                 return isModalElementVisible(m);
             });
@@ -1888,10 +1888,12 @@
 
         function openGlobalSearchPopup() {
             const overlay = document.getElementById('globalStockSearchOverlay');
+            const card = document.getElementById('globalStockSearchCard');
             const input = document.getElementById('global-stock-search-input');
             const trigger = document.getElementById('sidebar-nav-search');
             if (!overlay) return;
 
+            if (card) card.style.display = 'flex';
             overlay.style.display = 'flex';
             if (trigger) trigger.classList.add('is-open');
 
