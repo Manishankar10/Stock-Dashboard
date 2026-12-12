@@ -28,10 +28,16 @@
     width: 100%;
 }
 
-.cd-search-auto.cd-search-auto-flex {
+.cd-search-auto.cd-search-auto-flex,
+.sc-bulk-search-wrap .cd-search-auto {
     display: flex;
     flex: 1 1 0%;
     min-width: 0;
+}
+
+.global-search-input-cell .cd-search-auto {
+    display: flex;
+    width: 100%;
 }
 
 .cd-search-auto > input.cd-search-auto-input {
@@ -41,7 +47,9 @@
 }
 
 .cd-search-auto.cd-search-auto-full > input.cd-search-auto-input,
-.cd-search-auto.cd-search-auto-flex > input.cd-search-auto-input {
+.cd-search-auto.cd-search-auto-flex > input.cd-search-auto-input,
+.sc-bulk-search-wrap .cd-search-auto > input.cd-search-auto-input,
+.global-search-input-cell .cd-search-auto > input.cd-search-auto-input {
     width: 100% !important;
 }
 

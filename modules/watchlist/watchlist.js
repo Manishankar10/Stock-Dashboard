@@ -2952,6 +2952,9 @@
                     if (typeof window.closeMobileHeaderSearch === 'function') {
                         window.closeMobileHeaderSearch();
                     }
+                    if (typeof window.closeGlobalSearchPopup === 'function') {
+                        window.closeGlobalSearchPopup();
+                    }
                     try {
                         if (typeof item.action === 'function') {
                             item.action();

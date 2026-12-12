@@ -416,6 +416,9 @@ const AppRouter = {
 // Global switchTab function (replaces monolithic inline switchTab)
 function switchTab(tabName, pushState = true) {
     if (!tabName) tabName = 'watchlists';
+    if (typeof window.closeGlobalSearchPopup === 'function') {
+        window.closeGlobalSearchPopup();
+    }
     currentTab = tabName;
     window.currentTab = tabName;
 

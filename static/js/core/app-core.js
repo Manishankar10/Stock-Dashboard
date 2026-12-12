@@ -66,7 +66,7 @@
 
         function getTopModalContainer(target) {
             if (!target || !(target instanceof HTMLElement)) return null;
-            if (target.id === 'customModalOverlay' || target.id === 'customModalBox') return null;
+            if (target.id === 'customModalOverlay' || target.id === 'customModalBox' || target.id === 'globalStockSearchOverlay' || target.id === 'globalStockSearchCard') return null;
 
             // Treat floating popovers or tooltips as self-contained containers
             if (target.matches && target.matches('#tx-deal-fields-popover, .tx-deal-fields-popover, .popover, [role="tooltip"], .chart-popover-menu')) {
@@ -319,6 +319,17 @@
         // Stacked modals close in reverse z-index order (topmost first).
         // =========================================================
         function closeTopmostActiveModal() {
+            // 0. If watchlist stock action popover is open above global search, dismiss it first
+            const wlPopover = document.getElementById('wl-global-stock-popover');
+            if (wlPopover && wlPopover.style.display === 'block') {
+                if (typeof window.closeAllWlMenus === 'function') {
+                    window.closeAllWlMenus();
+                } else {
+                    wlPopover.style.display = 'none';
+                }
+                return true;
+            }
+
             // 1. System alert / confirmation modal
             const customOverlay = document.getElementById('customModalOverlay');
             if (customOverlay && isModalElementVisible(customOverlay)) {
@@ -483,6 +494,15 @@
             });
 
             if (modalCandidates.length === 0) {
+                const gsOverlay = document.getElementById('globalStockSearchOverlay');
+                if (gsOverlay && gsOverlay.style.display !== 'none') {
+                    if (typeof window.closeGlobalSearchPopup === 'function') {
+                        window.closeGlobalSearchPopup();
+                    } else {
+                        gsOverlay.style.display = 'none';
+                    }
+                    return true;
+                }
                 return false;
             }
 
@@ -1857,6 +1877,345 @@
             }
         }
         window.handleMobileSearchSettingClick = handleMobileSearchSettingClick;
+
+
+        // =========================================================
+        // GLOBAL SIDEBAR STOCK SEARCH POPUP (30% Centered, Watchlist Actions)
+        // =========================================================
+        let _globalSearchTimeout = null;
+        let _globalSearchReqSeq = 0;
+        let _globalSearchSelectedIdx = -1;
+
+        function openGlobalSearchPopup() {
+            const overlay = document.getElementById('globalStockSearchOverlay');
+            const input = document.getElementById('global-stock-search-input');
+            const trigger = document.getElementById('sidebar-nav-search');
+            if (!overlay) return;
+
+            overlay.style.display = 'flex';
+            if (trigger) trigger.classList.add('is-open');
+
+            if (typeof window.enhanceSearchInput === 'function' && input) {
+                window.enhanceSearchInput(input);
+            }
+
+            _globalSearchSelectedIdx = -1;
+            const q = input ? input.value.trim() : '';
+            if (q.length >= 2) {
+                handleGlobalSearchInput();
+            } else {
+                renderGlobalSearchDefaultView(q);
+            }
+
+            if (input) {
+                setTimeout(() => {
+                    input.focus();
+                    if (input.value) input.select();
+                }, 40);
+            }
+        }
+        window.openGlobalSearchPopup = openGlobalSearchPopup;
+
+        function closeGlobalSearchPopup() {
+            const overlay = document.getElementById('globalStockSearchOverlay');
+            const trigger = document.getElementById('sidebar-nav-search');
+            if (overlay) overlay.style.display = 'none';
+            if (trigger) trigger.classList.remove('is-open');
+            _globalSearchSelectedIdx = -1;
+            if (typeof window.closeAllWlMenus === 'function') {
+                window.closeAllWlMenus();
+            }
+        }
+        window.closeGlobalSearchPopup = closeGlobalSearchPopup;
+
+        function toggleGlobalSearchPopup() {
+            const overlay = document.getElementById('globalStockSearchOverlay');
+            if (overlay && overlay.style.display === 'flex') {
+                closeGlobalSearchPopup();
+            } else {
+                openGlobalSearchPopup();
+            }
+        }
+        window.toggleGlobalSearchPopup = toggleGlobalSearchPopup;
+
+        function getWatchlistQuickStocks(filterQuery = '') {
+            const allWl = (typeof window.watchlistsData !== 'undefined' && window.watchlistsData) ? window.watchlistsData : {};
+            const activeName = (typeof window.activeWatchlistName !== 'undefined' && window.activeWatchlistName) ? window.activeWatchlistName : '';
+            const prices = (typeof window.stockPricesData !== 'undefined' && window.stockPricesData) ? window.stockPricesData : {};
+
+            const seen = new Set();
+            const items = [];
+            const q = String(filterQuery || '').trim().toUpperCase();
+
+            const pushSymbol = (sym, wlLabel) => {
+                if (!sym) return;
+                const clean = typeof window.cleanDisplaySymbol === 'function' ? window.cleanDisplaySymbol(sym) : sym.replace(/\.(NS|BS|BO)$/i, '');
+                const info = prices[sym] || {};
+                const compName = info.name || (window.POPULAR_INDIAN_STOCKS && window.POPULAR_INDIAN_STOCKS[clean.toUpperCase()]) || '';
+                if (q && !sym.toUpperCase().includes(q) && !clean.toUpperCase().includes(q) && !compName.toUpperCase().includes(q)) {
+                    return;
+                }
+                if (seen.has(sym)) return;
+                seen.add(sym);
+                items.push({
+                    symbol: sym,
+                    name: compName || clean,
+                    exchange: sym.endsWith('.BO') ? 'BSE' : (sym.startsWith('^') || sym === 'GIFTNIFTY' ? 'INDEX' : (sym.includes('=F') ? 'CMD' : 'NSE')),
+                    watchlist: wlLabel
+                });
+            };
+
+            if (activeName && Array.isArray(allWl[activeName])) {
+                allWl[activeName].forEach(s => pushSymbol(s, activeName));
+            }
+            Object.entries(allWl).forEach(([wlName, arr]) => {
+                if (wlName === activeName || !Array.isArray(arr)) return;
+                arr.forEach(s => pushSymbol(s, wlName));
+            });
+
+            if (items.length === 0 && window.POPULAR_INDIAN_STOCKS) {
+                Object.entries(window.POPULAR_INDIAN_STOCKS).forEach(([sym, name]) => {
+                    pushSymbol(sym + '.NS', '');
+                });
+            }
+
+            return { items: items.slice(0, 30), activeName };
+        }
+
+        function renderGlobalSearchDefaultView(filterQuery = '') {
+            const container = document.getElementById('global-stock-search-results');
+            if (!container) return;
+
+            const q = String(filterQuery || '').trim();
+            const { items, activeName } = getWatchlistQuickStocks(q);
+
+            if (items.length === 0) {
+                container.innerHTML = `
+                    <div class="global-search-empty">
+                        <span style="font-size: 20px; opacity: 0.65;">🔍</span>
+                        <span style="font-weight: 600; color: var(--text-primary);">Search Stocks & Indices</span>
+                        <span style="font-size: 11.5px; color: var(--text-muted);">Type 2 or more letters to search across NSE, BSE & Indices</span>
+                    </div>
+                `;
+                return;
+            }
+
+            const hasRealWatchlist = (typeof window.watchlistsData !== 'undefined' && window.watchlistsData && Object.keys(window.watchlistsData).length > 0);
+            const title = q
+                ? `Matches (${items.length}) · Type more for full search`
+                : (hasRealWatchlist ? (activeName ? `Watchlist · ${activeName}` : 'Watchlist Stocks') : 'Popular Stocks');
+            renderGlobalSearchResults(items, q, title);
+        }
+
+        function handleGlobalSearchInput() {
+            const input = document.getElementById('global-stock-search-input');
+            const container = document.getElementById('global-stock-search-results');
+            if (!input || !container) return;
+
+            const query = input.value.trim();
+            _globalSearchSelectedIdx = -1;
+
+            if (_globalSearchTimeout) {
+                clearTimeout(_globalSearchTimeout);
+                _globalSearchTimeout = null;
+            }
+
+            if (query.length < 2) {
+                renderGlobalSearchDefaultView(query);
+                return;
+            }
+
+            const reqId = ++_globalSearchReqSeq;
+            container.innerHTML = `
+                <div class="global-search-empty">
+                    <div style="width: 20px; height: 20px; border: 2px solid rgba(148,163,184,0.2); border-top-color: #10b981; border-radius: 50%; animation: spin 0.7s linear infinite;"></div>
+                    <span style="font-size: 12px;">Searching "${escapeHtml(query)}"...</span>
+                </div>
+            `;
+
+            _globalSearchTimeout = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                    const results = await res.json();
+                    if (reqId !== _globalSearchReqSeq || input.value.trim() !== query) return;
+                    renderGlobalSearchResults(results, query, `Search Results (${Array.isArray(results) ? results.length : 0})`);
+                } catch (err) {
+                    console.error('Global stock search error:', err);
+                    container.innerHTML = `
+                        <div class="global-search-empty">
+                            <span style="color: #ef4444; font-size: 12px;">Failed to load stock suggestions. Please check connection.</span>
+                        </div>
+                    `;
+                }
+            }, 180);
+        }
+        window.handleGlobalSearchInput = handleGlobalSearchInput;
+
+        function updateGlobalSearchHighlight() {
+            const container = document.getElementById('global-stock-search-results');
+            if (!container) return;
+            const rows = container.querySelectorAll('.global-search-result-item');
+            rows.forEach((row, idx) => {
+                const active = idx === _globalSearchSelectedIdx;
+                row.classList.toggle('is-selected', active);
+                if (active && typeof row.scrollIntoView === 'function') {
+                    row.scrollIntoView({ block: 'nearest' });
+                }
+            });
+        }
+
+        function handleGlobalSearchKeydown(event) {
+            if (!event) return;
+            const container = document.getElementById('global-stock-search-results');
+            const rows = container ? container.querySelectorAll('.global-search-result-item') : [];
+
+            if (event.key === 'ArrowDown') {
+                if (rows.length > 0) {
+                    event.preventDefault();
+                    _globalSearchSelectedIdx = (_globalSearchSelectedIdx + 1) >= rows.length ? 0 : _globalSearchSelectedIdx + 1;
+                    updateGlobalSearchHighlight();
+                }
+                return;
+            }
+            if (event.key === 'ArrowUp') {
+                if (rows.length > 0) {
+                    event.preventDefault();
+                    _globalSearchSelectedIdx = (_globalSearchSelectedIdx <= 0) ? rows.length - 1 : _globalSearchSelectedIdx - 1;
+                    updateGlobalSearchHighlight();
+                }
+                return;
+            }
+            if (event.key === 'Enter' && rows.length > 0) {
+                event.preventDefault();
+                const targetIdx = _globalSearchSelectedIdx >= 0 ? _globalSearchSelectedIdx : 0;
+                const targetRow = rows[targetIdx];
+                if (targetRow) {
+                    const sym = targetRow.getAttribute('data-symbol');
+                    if (sym) handleGlobalSearchResultClick(sym);
+                }
+            }
+        }
+        window.handleGlobalSearchKeydown = handleGlobalSearchKeydown;
+
+        function renderGlobalSearchResults(results, query, sectionTitle = '') {
+            const container = document.getElementById('global-stock-search-results');
+            if (!container) return;
+
+            if (!Array.isArray(results) || results.length === 0) {
+                container.innerHTML = `
+                    <div class="global-search-empty">
+                        <span style="font-size: 20px; opacity: 0.65;">🔍</span>
+                        <span style="font-weight: 600; color: var(--text-primary);">No stocks found</span>
+                        <span style="font-size: 11.5px; color: var(--text-muted);">No matching symbol or company for "${escapeHtml(query)}"</span>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+            if (sectionTitle) {
+                const hdr = document.createElement('div');
+                hdr.className = 'global-search-section-hdr';
+                hdr.innerHTML = `<span>${escapeHtml(sectionTitle)}</span><span style="opacity:0.7;">Click ⚙️ for options</span>`;
+                container.appendChild(hdr);
+            }
+
+            const prices = (typeof window.stockPricesData !== 'undefined' && window.stockPricesData) ? window.stockPricesData : {};
+            const hasWatchlistMenu = typeof window.toggleWlRowMenu === 'function';
+
+            results.forEach((item) => {
+                const sym = item.symbol;
+                const bInfo = typeof window.getSymbolBadge === 'function' ? window.getSymbolBadge(sym, item.exchange) : { label: item.exchange || 'NSE', class: 'badge-nse' };
+                const cleanSym = typeof window.cleanDisplaySymbol === 'function' ? window.cleanDisplaySymbol(sym) : sym;
+                const info = prices[sym] || {};
+
+                let priceHtml = '';
+                if (info.price !== undefined) {
+                    const priceVal = '₹' + Number(info.price).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                    const sign = (info.change !== undefined && info.change >= 0) ? '+' : '';
+                    const changeCls = (info.change !== undefined && info.change >= 0) ? 'pos' : 'neg';
+                    const pctVal = (info.change_pct !== undefined) ? `${sign}${info.change_pct.toFixed(2)}%` : '';
+                    priceHtml = `
+                        <div class="global-search-price-col">
+                            <div style="font-weight: 600; color: var(--text-primary);">${priceVal}</div>
+                            ${pctVal ? `<div class="${changeCls}" style="font-size: 10px; font-weight: 500;">${pctVal}</div>` : ''}
+                        </div>
+                    `;
+                }
+
+                const actionHtml = hasWatchlistMenu
+                    ? `<button type="button" class="btn-secondary wl-row-menu-btn global-search-setting-btn" title="Watchlist options for ${escapeHtml(cleanSym)}" aria-label="Stock options">
+                            <span class="wl-setting-icon">⚙️</span>
+                       </button>`
+                    : `<a href="/fundamentals?symbol=${encodeURIComponent(sym)}" class="global-search-fallback-link" onclick="event.stopPropagation();">📈 Fundamentals</a>`;
+
+                const itemEl = document.createElement('div');
+                itemEl.className = 'global-search-result-item';
+                itemEl.setAttribute('data-symbol', sym);
+                itemEl.innerHTML = `
+                    <div class="global-search-item-info">
+                        <div class="global-search-item-top">
+                            <span class="global-search-symbol">${escapeHtml(cleanSym)}</span>
+                            <span class="badge ${bInfo.class}">${escapeHtml(bInfo.label)}</span>
+                            ${priceHtml}
+                        </div>
+                        <div class="global-search-item-name">${escapeHtml(item.name || sym)}</div>
+                    </div>
+                    <div class="global-search-item-actions">${actionHtml}</div>
+                `;
+
+                itemEl.onclick = (e) => {
+                    if (e.target.closest('.global-search-setting-btn') || e.target.closest('.wl-row-menu-btn') || e.target.closest('.global-search-fallback-link')) {
+                        return;
+                    }
+                    handleGlobalSearchResultClick(sym);
+                };
+
+                const settingBtn = itemEl.querySelector('.global-search-setting-btn');
+                if (settingBtn) {
+                    settingBtn.onclick = (e) => {
+                        handleGlobalSearchSettingClick(e, sym);
+                    };
+                }
+
+                container.appendChild(itemEl);
+            });
+        }
+
+        function handleGlobalSearchResultClick(sym) {
+            if (window._wlMenuJustClosed) return;
+            closeGlobalSearchPopup();
+            if (typeof window.handleWatchlistStockClick === 'function') {
+                window.handleWatchlistStockClick(sym);
+            } else if (typeof window.openInHouseChart === 'function') {
+                window.openInHouseChart(sym);
+            } else {
+                window.location.href = `/fundamentals?symbol=${encodeURIComponent(sym)}`;
+            }
+        }
+        window.handleGlobalSearchResultClick = handleGlobalSearchResultClick;
+
+        function handleGlobalSearchSettingClick(event, sym) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            if (typeof window.toggleWlRowMenu === 'function') {
+                window.toggleWlRowMenu(event, sym);
+            }
+        }
+        window.handleGlobalSearchSettingClick = handleGlobalSearchSettingClick;
+
+        // Global Ctrl+K / Cmd+K shortcut for "Search stocks"
+        if (!window._globalSearchShortcutBound) {
+            window._globalSearchShortcutBound = true;
+            document.addEventListener('keydown', function (e) {
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === 'k') {
+                    e.preventDefault();
+                    toggleGlobalSearchPopup();
+                }
+            });
+        }
 
 
         // =========================================================
