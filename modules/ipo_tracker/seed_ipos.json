@@ -1,318 +1,47 @@
 {
   "ipos": [
     {
-      "id": "gmp/yogiraj-powertech-ipo/2258",
-      "name": "Yogiraj Powertech",
+      "id": "gmp/govindah-nutrition-ipo/2002",
+      "name": "Govindah Nutrition",
       "segment": "SME",
       "status": "Open",
-      "dates": "7 Dec 2026 to 9 Dec 2026",
-      "open_date": "7 Dec 2026",
-      "close_date": "9 Dec 2026",
-      "allotment_date": "10 Dec 2026",
-      "listing_date": "14 Dec 2026",
-      "upper_price": 81.0,
-      "upper_price_display": "₹81",
-      "issue_size": "₹52.73 Cr",
-      "lot_size": 1600.0,
-      "min_investment": 129600.0,
-      "subscription": 0.05,
-      "gmp": 8.0,
-      "gmp_min": 8.0,
-      "gmp_max": 8.0,
-      "gmp_pct": 9.88,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/yogiraj-powertech-ipo/2258/",
-          "gmp": 8.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/yogiraj-powertech-ipo/2258/"
-    },
-    {
-      "id": "gmp/gujarat-victory-forging-ipo/2237",
-      "name": "Gujarat Victory Forging",
-      "segment": "MAINBOARD",
-      "status": "Open",
-      "dates": "7 Dec 2026 to 9 Dec 2026",
-      "open_date": "7 Dec 2026",
-      "close_date": "9 Dec 2026",
-      "allotment_date": "10 Dec 2026",
-      "listing_date": "14 Dec 2026",
-      "upper_price": 152.0,
-      "upper_price_display": "₹152",
-      "issue_size": "₹281.20 Cr",
-      "lot_size": 98.0,
-      "min_investment": 14896.0,
-      "subscription": 0.68,
-      "gmp": 8.0,
-      "gmp_min": 8.0,
-      "gmp_max": 8.0,
-      "gmp_pct": 5.26,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/gujarat-victory-forging-ipo/2237/",
-          "gmp": 8.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/gujarat-victory-forging-ipo/2237/"
-    },
-    {
-      "id": "gmp/cloud-interiors-ipo/2300",
-      "name": "Cloud Interiors",
-      "segment": "SME",
-      "status": "Open",
-      "dates": "7 Dec 2026 to 9 Dec 2026",
-      "open_date": "7 Dec 2026",
-      "close_date": "9 Dec 2026",
-      "allotment_date": "10 Dec 2026",
-      "listing_date": "14 Dec 2026",
-      "upper_price": 66.0,
-      "upper_price_display": "₹66",
-      "issue_size": "₹43.03 Cr",
-      "lot_size": 2000.0,
-      "min_investment": 132000.0,
-      "subscription": 1.65,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 0.0,
-      "gmp_pct": 0.0,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/cloud-interiors-ipo/2300/",
-          "gmp": 0.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/cloud-interiors-ipo/2300/"
-    },
-    {
-      "id": "gmp/shreyas-fabtech-ipo/1797",
-      "name": "Shreyas Fabtech",
-      "segment": "SME",
-      "status": "Open",
-      "dates": "7 Dec 2026 to 9 Dec 2026",
-      "open_date": "7 Dec 2026",
-      "close_date": "9 Dec 2026",
-      "allotment_date": "10 Dec 2026",
-      "listing_date": "14 Dec 2026",
-      "upper_price": 70.0,
-      "upper_price_display": "₹70",
-      "issue_size": "₹40.40 Cr",
-      "lot_size": 2000.0,
-      "min_investment": 140000.0,
-      "subscription": 2.16,
-      "gmp": 3.0,
-      "gmp_min": 3.0,
-      "gmp_max": 3.0,
-      "gmp_pct": 4.29,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/shreyas-fabtech-ipo/1797/",
-          "gmp": 3.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/shreyas-fabtech-ipo/1797/"
-    },
-    {
-      "id": "gmp/integris-medtech-ipo/2029",
-      "name": "Integris Medtech",
-      "segment": "MAINBOARD",
-      "status": "Open",
-      "dates": "4 Dec 2026 to 8 Dec 2026",
-      "open_date": "4 Dec 2026",
-      "close_date": "8 Dec 2026",
-      "allotment_date": "9 Dec 2026",
-      "listing_date": "11 Dec 2026",
-      "upper_price": 473.0,
-      "upper_price_display": "₹473",
-      "issue_size": "₹1112.60 Cr",
-      "lot_size": 31.0,
-      "min_investment": 14663.0,
-      "subscription": 0.23,
-      "gmp": 7.0,
-      "gmp_min": 7.0,
-      "gmp_max": 12.0,
-      "gmp_pct": 1.48,
-      "source_count": 2,
-      "confidence": "High",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/integris-medtech-ipo/2029/",
-          "gmp": 7.0
-        },
-        {
-          "label": "IPOWatch GMP",
-          "url": "/integris-medtech-ipo-details/",
-          "gmp": 12.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/integris-medtech-ipo/2029/"
-    },
-    {
-      "id": "gmp/travelstack-tech-ipo/2065",
-      "name": "Travelstack Tech",
-      "segment": "MAINBOARD",
-      "status": "Open",
-      "dates": "4 Dec 2026 to 8 Dec 2026",
-      "open_date": "4 Dec 2026",
-      "close_date": "8 Dec 2026",
-      "allotment_date": "9 Dec 2026",
-      "listing_date": "11 Dec 2026",
-      "upper_price": 175.0,
-      "upper_price_display": "₹175",
-      "issue_size": "₹662.65 Cr",
-      "lot_size": 85.0,
-      "min_investment": 14875.0,
-      "subscription": 0.26,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 1.0,
-      "gmp_pct": 0.0,
-      "source_count": 2,
-      "confidence": "High",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/travelstack-tech-ipo/2065/",
-          "gmp": 0.0
-        },
-        {
-          "label": "IPOWatch GMP",
-          "url": "/travelstack-tech-ipo-details/",
-          "gmp": 1.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/travelstack-tech-ipo/2065/"
-    },
-    {
-      "id": "gmp/tmc-transformers-india-ipo/2332",
-      "name": "Tmc Transformers (India)",
-      "segment": "MAINBOARD",
-      "status": "Open",
-      "dates": "4 Dec 2026 to 8 Dec 2026",
-      "open_date": "4 Dec 2026",
-      "close_date": "8 Dec 2026",
-      "allotment_date": "9 Dec 2026",
-      "listing_date": "11 Dec 2026",
-      "upper_price": 642.0,
-      "upper_price_display": "₹642",
-      "issue_size": "₹549.79 Cr",
-      "lot_size": 23.0,
-      "min_investment": 14766.0,
-      "subscription": 0.55,
-      "gmp": 27.0,
-      "gmp_min": 27.0,
-      "gmp_max": 31.0,
-      "gmp_pct": 4.21,
-      "source_count": 2,
-      "confidence": "High",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/tmc-transformers-india-ipo/2332/",
-          "gmp": 27.0
-        },
-        {
-          "label": "IPOWatch GMP",
-          "url": "/tmc-transformers-ipo-details/",
-          "gmp": 31.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/tmc-transformers-india-ipo/2332/"
-    },
-    {
-      "id": "gmp/shree-balajee-tapes-packaging-ipo/2386",
-      "name": "Shree Balajee Tapes & Packaging",
-      "segment": "SME",
-      "status": "Open",
-      "dates": "4 Dec 2026 to 8 Dec 2026",
-      "open_date": "4 Dec 2026",
-      "close_date": "8 Dec 2026",
-      "allotment_date": "9 Dec 2026",
-      "listing_date": "11 Dec 2026",
-      "upper_price": 114.0,
-      "upper_price_display": "₹114",
-      "issue_size": "₹16.54 Cr",
-      "lot_size": 1200.0,
-      "min_investment": 136800.0,
-      "subscription": 0.39,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 9.0,
-      "gmp_pct": 0.0,
-      "source_count": 2,
-      "confidence": "High",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/shree-balajee-tapes-packaging-ipo/2386/",
-          "gmp": 0.0
-        },
-        {
-          "label": "IPOWatch GMP",
-          "url": "/a-j-packaging-ipo-details/",
-          "gmp": 9.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/shree-balajee-tapes-packaging-ipo/2386/"
-    },
-    {
-      "id": "gmp/atomberg-technologies-ipo/2381",
-      "name": "Atomberg Technologies",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
       "dates": "11 Dec 2026 to 15 Dec 2026",
       "open_date": "11 Dec 2026",
       "close_date": "15 Dec 2026",
       "allotment_date": "16 Dec 2026",
       "listing_date": "18 Dec 2026",
-      "upper_price": null,
-      "upper_price_display": "Not reported",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 0.0,
-      "gmp_pct": 0.0,
-      "source_count": 1,
-      "confidence": "Moderate",
+      "upper_price": 178.0,
+      "upper_price_display": "₹178",
+      "issue_size": "₹72.08 Cr",
+      "lot_size": 800.0,
+      "min_investment": 142400.0,
+      "subscription": 0.3,
+      "gmp": 20.0,
+      "gmp_min": 18.0,
+      "gmp_max": 20.0,
+      "gmp_pct": 11.24,
+      "source_count": 2,
+      "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/atomberg-technologies-ipo/2381/",
-          "gmp": 0.0
+          "url": "https://www.investorgain.com/gmp/govindah-nutrition-ipo/2002/",
+          "gmp": 20.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/govindah-nutrition-ipo-details/",
+          "gmp": 18.0
         }
       ],
-      "detail_url": "https://www.investorgain.com/gmp/atomberg-technologies-ipo/2381/"
+      "detail_url": "https://www.investorgain.com/gmp/govindah-nutrition-ipo/2002/"
     },
     {
       "id": "gmp/oyo-ipo/2095",
       "name": "OYO",
       "segment": "MAINBOARD",
-      "status": "Upcoming",
+      "status": "Open",
       "dates": "11 Dec 2026 to 15 Dec 2026",
       "open_date": "11 Dec 2026",
       "close_date": "15 Dec 2026",
@@ -323,28 +52,70 @@
       "issue_size": "₹3350.00 Cr",
       "lot_size": 1153.0,
       "min_investment": 14989.0,
-      "subscription": null,
-      "gmp": 0.6,
-      "gmp_min": 0.6,
+      "subscription": 0.44,
+      "gmp": 0.55,
+      "gmp_min": 0.55,
       "gmp_max": 0.6,
-      "gmp_pct": 4.62,
-      "source_count": 1,
-      "confidence": "Moderate",
+      "gmp_pct": 4.23,
+      "source_count": 2,
+      "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/oyo-ipo/2095/",
+          "gmp": 0.55
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/oravel-stays-ipo-details/",
           "gmp": 0.6
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/oyo-ipo/2095/"
     },
     {
+      "id": "gmp/atomberg-technologies-ipo/2381",
+      "name": "Atomberg Technologies",
+      "segment": "MAINBOARD",
+      "status": "Open",
+      "dates": "11 Dec 2026 to 15 Dec 2026",
+      "open_date": "11 Dec 2026",
+      "close_date": "15 Dec 2026",
+      "allotment_date": "16 Dec 2026",
+      "listing_date": "18 Dec 2026",
+      "upper_price": 127.0,
+      "upper_price_display": "₹127",
+      "issue_size": "₹1329.57 Cr",
+      "lot_size": 118.0,
+      "min_investment": 14986.0,
+      "subscription": 2.42,
+      "gmp": 61.0,
+      "gmp_min": 45.0,
+      "gmp_max": 61.0,
+      "gmp_pct": 48.03,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/atomberg-technologies-ipo/2381/",
+          "gmp": 61.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/atomberg-technologies-ipo-details/",
+          "gmp": 45.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/atomberg-technologies-ipo/2381/"
+    },
+    {
       "id": "gmp/social-worth-technologies-ipo/2319",
       "name": "Social Worth Technologies",
       "segment": "MAINBOARD",
-      "status": "Upcoming",
+      "status": "Open",
       "dates": "10 Dec 2026 to 14 Dec 2026",
       "open_date": "10 Dec 2026",
       "close_date": "14 Dec 2026",
@@ -352,22 +123,27 @@
       "listing_date": "17 Dec 2026",
       "upper_price": 179.0,
       "upper_price_display": "₹179",
-      "issue_size": "₹1418.81 Cr",
+      "issue_size": "₹1418.39 Cr",
       "lot_size": 83.0,
       "min_investment": 14857.0,
-      "subscription": null,
-      "gmp": 7.5,
-      "gmp_min": 7.5,
-      "gmp_max": 7.5,
-      "gmp_pct": 4.19,
-      "source_count": 1,
-      "confidence": "Moderate",
+      "subscription": 0.39,
+      "gmp": 4.0,
+      "gmp_min": 3.0,
+      "gmp_max": 4.0,
+      "gmp_pct": 2.23,
+      "source_count": 2,
+      "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/social-worth-technologies-ipo/2319/",
-          "gmp": 7.5
+          "gmp": 4.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/social-worth-technologies-ipo-details/",
+          "gmp": 3.0
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/social-worth-technologies-ipo/2319/"
@@ -376,7 +152,7 @@
       "id": "gmp/lalbaba-engineering-ipo/1929",
       "name": "Lalbaba Engineering",
       "segment": "MAINBOARD",
-      "status": "Upcoming",
+      "status": "Open",
       "dates": "10 Dec 2026 to 14 Dec 2026",
       "open_date": "10 Dec 2026",
       "close_date": "14 Dec 2026",
@@ -387,572 +163,33 @@
       "issue_size": "₹967.00 Cr",
       "lot_size": 35.0,
       "min_investment": 14770.0,
-      "subscription": null,
-      "gmp": 22.0,
-      "gmp_min": 22.0,
-      "gmp_max": 22.0,
-      "gmp_pct": 5.21,
-      "source_count": 1,
-      "confidence": "Moderate",
+      "subscription": 1.59,
+      "gmp": 83.0,
+      "gmp_min": 82.0,
+      "gmp_max": 83.0,
+      "gmp_pct": 19.67,
+      "source_count": 2,
+      "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/lalbaba-engineering-ipo/1929/",
-          "gmp": 22.0
+          "gmp": 83.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/lalbaba-engineering-ipo-details/",
+          "gmp": 82.0
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/lalbaba-engineering-ipo/1929/"
     },
     {
-      "id": "gmp/aditya-creative-ornaments-ipo/2391",
-      "name": "Aditya Creative Ornaments",
-      "segment": "SME",
-      "status": "Upcoming",
-      "dates": "9 Dec 2026 to 11 Dec 2026",
-      "open_date": "9 Dec 2026",
-      "close_date": "11 Dec 2026",
-      "allotment_date": "14 Dec 2026",
-      "listing_date": "16 Dec 2026",
-      "upper_price": 106.0,
-      "upper_price_display": "₹106",
-      "issue_size": "₹55.08 Cr",
-      "lot_size": 1200.0,
-      "min_investment": 127200.0,
-      "subscription": null,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 0.0,
-      "gmp_pct": 0.0,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/aditya-creative-ornaments-ipo/2391/",
-          "gmp": 0.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/aditya-creative-ornaments-ipo/2391/"
-    },
-    {
-      "id": "gmp/incred-holdings-ipo/2051",
-      "name": "InCred Holdings",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "9 Dec 2026 to 11 Dec 2026",
-      "open_date": "9 Dec 2026",
-      "close_date": "11 Dec 2026",
-      "allotment_date": "14 Dec 2026",
-      "listing_date": "16 Dec 2026",
-      "upper_price": 130.0,
-      "upper_price_display": "₹130",
-      "issue_size": "₹1494.05 Cr",
-      "lot_size": 115.0,
-      "min_investment": 14950.0,
-      "subscription": null,
-      "gmp": 2.5,
-      "gmp_min": 2.5,
-      "gmp_max": 2.5,
-      "gmp_pct": 1.92,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/incred-holdings-ipo/2051/",
-          "gmp": 2.5
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/incred-holdings-ipo/2051/"
-    },
-    {
-      "id": "gmp/veritas-finance-ipo/1614",
-      "name": "Veritas Finance",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "9 Dec 2026 to 11 Dec 2026",
-      "open_date": "9 Dec 2026",
-      "close_date": "11 Dec 2026",
-      "allotment_date": "14 Dec 2026",
-      "listing_date": "16 Dec 2026",
-      "upper_price": 351.0,
-      "upper_price_display": "₹351",
-      "issue_size": "₹1183.57 Cr",
-      "lot_size": 42.0,
-      "min_investment": 14742.0,
-      "subscription": null,
-      "gmp": 5.0,
-      "gmp_min": 5.0,
-      "gmp_max": 5.0,
-      "gmp_pct": 1.42,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/veritas-finance-ipo/1614/",
-          "gmp": 5.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/veritas-finance-ipo/1614/"
-    },
-    {
-      "id": "gmp/sobo-films-holdings-ipo/1976",
-      "name": "Sobo Films Holdings",
-      "segment": "SME",
-      "status": "Upcoming",
-      "dates": "9 Dec 2026 to 11 Dec 2026",
-      "open_date": "9 Dec 2026",
-      "close_date": "11 Dec 2026",
-      "allotment_date": "14 Dec 2026",
-      "listing_date": "16 Dec 2026",
-      "upper_price": 81.0,
-      "upper_price_display": "₹81",
-      "issue_size": "₹27.80 Cr",
-      "lot_size": 1600.0,
-      "min_investment": 129600.0,
-      "subscription": null,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 0.0,
-      "gmp_pct": 0.0,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/sobo-films-holdings-ipo/1976/",
-          "gmp": 0.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/sobo-films-holdings-ipo/1976/"
-    },
-    {
-      "id": "gmp/mehta-hitech-ipo/2086",
-      "name": "Mehta Hitech",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "8 Dec 2026 to 10 Dec 2026",
-      "open_date": "8 Dec 2026",
-      "close_date": "10 Dec 2026",
-      "allotment_date": "11 Dec 2026",
-      "listing_date": "15 Dec 2026",
-      "upper_price": 240.0,
-      "upper_price_display": "₹240",
-      "issue_size": "₹153.50 Cr",
-      "lot_size": 60.0,
-      "min_investment": 14400.0,
-      "subscription": null,
-      "gmp": 28.5,
-      "gmp_min": 28.5,
-      "gmp_max": 28.5,
-      "gmp_pct": 11.88,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/mehta-hitech-ipo/2086/",
-          "gmp": 28.5
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/mehta-hitech-ipo/2086/"
-    },
-    {
-      "id": "gmp/mother-agri-food-ipo/2068",
-      "name": "Mother Agri Food",
-      "segment": "SME",
-      "status": "Upcoming",
-      "dates": "8 Dec 2026 to 10 Dec 2026",
-      "open_date": "8 Dec 2026",
-      "close_date": "10 Dec 2026",
-      "allotment_date": "11 Dec 2026",
-      "listing_date": "15 Dec 2026",
-      "upper_price": 42.0,
-      "upper_price_display": "₹42",
-      "issue_size": "₹26.57 Cr",
-      "lot_size": 3000.0,
-      "min_investment": 126000.0,
-      "subscription": null,
-      "gmp": 0.0,
-      "gmp_min": 0.0,
-      "gmp_max": 0.0,
-      "gmp_pct": 0.0,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/mother-agri-food-ipo/2068/",
-          "gmp": 0.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/mother-agri-food-ipo/2068/"
-    },
-    {
-      "id": "gmp/milestone-gears-ipo/2053",
-      "name": "Milestone Gears",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "8 Dec 2026 to 10 Dec 2026",
-      "open_date": "8 Dec 2026",
-      "close_date": "10 Dec 2026",
-      "allotment_date": "11 Dec 2026",
-      "listing_date": "15 Dec 2026",
-      "upper_price": 222.0,
-      "upper_price_display": "₹222",
-      "issue_size": "₹975.00 Cr",
-      "lot_size": 67.0,
-      "min_investment": 14874.0,
-      "subscription": null,
-      "gmp": 5.0,
-      "gmp_min": 5.0,
-      "gmp_max": 5.0,
-      "gmp_pct": 2.25,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/milestone-gears-ipo/2053/",
-          "gmp": 5.0
-        }
-      ],
-      "detail_url": "https://www.investorgain.com/gmp/milestone-gears-ipo/2053/"
-    },
-    {
-      "id": "airpro-technology",
-      "name": "Airpro Technology",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "+0.91%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 99.9,
-      "upper_price_display": "₹99.9",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 4.0,
-      "gmp_min": 4.0,
-      "gmp_max": 4.0,
-      "gmp_pct": 4.0,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/airpro-technology-ipo-details/",
-          "gmp": 4.0
-        }
-      ],
-      "detail_url": "/ipo/airpro-technology-ipo-details/"
-    },
-    {
-      "id": "foodlink-f&b-holdings",
-      "name": "Foodlink F&B Holdings",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "+0.52%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 192.0,
-      "upper_price_display": "₹192",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 3.0,
-      "gmp_min": 3.0,
-      "gmp_max": 3.0,
-      "gmp_pct": 1.56,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/foodlink-fb-holdings-ipo-details/",
-          "gmp": 3.0
-        }
-      ],
-      "detail_url": "/ipo/foodlink-fb-holdings-ipo-details/"
-    },
-    {
-      "id": "shree-siddhivinayak-greentech-industries",
-      "name": "Shree Siddhivinayak Greentech Industries",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "-0.7%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 141.0,
-      "upper_price_display": "₹141",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 2.0,
-      "gmp_min": 2.0,
-      "gmp_max": 2.0,
-      "gmp_pct": 1.42,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/shree-siddhivinayak-greentech-industries-ipo-details/",
-          "gmp": 2.0
-        }
-      ],
-      "detail_url": "/ipo/shree-siddhivinayak-greentech-industries-ipo-details/"
-    },
-    {
-      "id": "mahanadi-coalfields",
-      "name": "Mahanadi Coalfields",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "-1.47%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 134.0,
-      "upper_price_display": "₹134",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 27.0,
-      "gmp_min": 27.0,
-      "gmp_max": 27.0,
-      "gmp_pct": 20.15,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/mahanadi-coalfields-ipo-details/",
-          "gmp": 27.0
-        }
-      ],
-      "detail_url": "/ipo/mahanadi-coalfields-ipo-details/"
-    },
-    {
-      "id": "watrana-rentals",
-      "name": "Watrana Rentals",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "-0.82%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 243.0,
-      "upper_price_display": "₹243",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 27.0,
-      "gmp_min": 27.0,
-      "gmp_max": 27.0,
-      "gmp_pct": 11.11,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/watrana-rentals-ipo-details/",
-          "gmp": 27.0
-        }
-      ],
-      "detail_url": "/ipo/watrana-rentals-ipo-details/"
-    },
-    {
-      "id": "crystal-crop-protection",
-      "name": "Crystal Crop Protection",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "+2.21%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 278.0,
-      "upper_price_display": "₹278",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 26.0,
-      "gmp_min": 26.0,
-      "gmp_max": 26.0,
-      "gmp_pct": 9.35,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/crystal-crop-protection-ipo-details/",
-          "gmp": 26.0
-        }
-      ],
-      "detail_url": "/ipo/crystal-crop-protection-ipo-details/"
-    },
-    {
-      "id": "antala-industries",
-      "name": "Antala Industries",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "-20%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 52.8,
-      "upper_price_display": "₹52.8",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 11.0,
-      "gmp_min": 11.0,
-      "gmp_max": 11.0,
-      "gmp_pct": 20.83,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/antala-industries-ipo-details/",
-          "gmp": 11.0
-        }
-      ],
-      "detail_url": "/ipo/antala-industries-ipo-details/"
-    },
-    {
-      "id": "vedant-poly-fabs",
-      "name": "Vedant Poly Fabs",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "0%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 94.0,
-      "upper_price_display": "₹94",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 9.0,
-      "gmp_min": 9.0,
-      "gmp_max": 9.0,
-      "gmp_pct": 9.57,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/vedant-poly-fabs-ipo-details/",
-          "gmp": 9.0
-        }
-      ],
-      "detail_url": "/ipo/vedant-poly-fabs-ipo-details/"
-    },
-    {
-      "id": "maxwell-engineering-solutions",
-      "name": "Maxwell Engineering Solutions",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "+90%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 300.2,
-      "upper_price_display": "₹300.2",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 6.0,
-      "gmp_min": 6.0,
-      "gmp_max": 6.0,
-      "gmp_pct": 2.0,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/maxwell-engineering-solutions-ipo-details/",
-          "gmp": 6.0
-        }
-      ],
-      "detail_url": "/ipo/maxwell-engineering-solutions-ipo-details/"
-    },
-    {
-      "id": "hgs-(india)",
-      "name": "HGS (India)",
-      "segment": "MAINBOARD",
-      "status": "Upcoming",
-      "dates": "+33.33%",
-      "open_date": "",
-      "close_date": "",
-      "allotment_date": "",
-      "listing_date": "",
-      "upper_price": 160.0,
-      "upper_price_display": "₹160",
-      "issue_size": "Not reported",
-      "lot_size": null,
-      "min_investment": null,
-      "subscription": null,
-      "gmp": 6.0,
-      "gmp_min": 6.0,
-      "gmp_max": 6.0,
-      "gmp_pct": 3.75,
-      "source_count": 1,
-      "confidence": "Moderate",
-      "score": null,
-      "source_rows": [
-        {
-          "label": "IPOWatch GMP",
-          "url": "/ipo/hgs-india-ipo-details/",
-          "gmp": 6.0
-        }
-      ],
-      "detail_url": "/ipo/hgs-india-ipo-details/"
-    },
-    {
       "id": "fibe-ipo",
       "name": "Fibe IPO",
       "segment": "MAINBOARD",
-      "status": "Upcoming",
+      "status": "Open",
       "dates": "Dec 10, 2026 – Dec 14, 2026",
       "open_date": "",
       "close_date": "",
@@ -981,41 +218,963 @@
       "detail_url": "/ipo/fibe-ipo"
     },
     {
-      "id": "gmp/encube-ethicals-ipo/2365",
-      "name": "Encube Ethicals",
+      "id": "gmp/anjali-labtech-ipo/2040",
+      "name": "Anjali Labtech",
       "segment": "MAINBOARD",
-      "status": "Closed",
-      "dates": "3 Dec 2026 to 7 Dec 2026",
-      "open_date": "3 Dec 2026",
-      "close_date": "7 Dec 2026",
-      "allotment_date": "8 Dec 2026",
-      "listing_date": "10 Dec 2026",
-      "upper_price": 657.0,
-      "upper_price_display": "₹657",
-      "issue_size": "₹2830.79 Cr",
-      "lot_size": 22.0,
-      "min_investment": 14454.0,
-      "subscription": 85.96,
-      "gmp": 234.0,
-      "gmp_min": 228.0,
-      "gmp_max": 234.0,
-      "gmp_pct": 35.62,
+      "status": "Upcoming",
+      "dates": "18 Dec 2026 to 22 Dec 2026",
+      "open_date": "18 Dec 2026",
+      "close_date": "22 Dec 2026",
+      "allotment_date": "23 Dec 2026",
+      "listing_date": "28 Dec 2026",
+      "upper_price": null,
+      "upper_price_display": "Not reported",
+      "issue_size": "₹1225.00 Cr",
+      "lot_size": null,
+      "min_investment": null,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
       "source_count": 2,
       "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/encube-ethicals-ipo/2365/",
-          "gmp": 234.0
+          "url": "https://www.investorgain.com/gmp/anjali-labtech-ipo/2040/",
+          "gmp": 0.0
         },
         {
           "label": "IPOWatch GMP",
-          "url": "/encube-ethicals-ipo-details/",
-          "gmp": 228.0
+          "url": "/anjali-labtech-ipo-details/",
+          "gmp": 0.0
         }
       ],
-      "detail_url": "https://www.investorgain.com/gmp/encube-ethicals-ipo/2365/"
+      "detail_url": "https://www.investorgain.com/gmp/anjali-labtech-ipo/2040/"
+    },
+    {
+      "id": "gmp/ndr-invit-trust-invit/2390",
+      "name": "NDR InvIT Trust InvIT",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "18 Dec 2026 to 22 Dec 2026",
+      "open_date": "18 Dec 2026",
+      "close_date": "22 Dec 2026",
+      "allotment_date": "23 Dec 2026",
+      "listing_date": "28 Dec 2026",
+      "upper_price": null,
+      "upper_price_display": "Not reported",
+      "issue_size": "₹750.00 Cr",
+      "lot_size": null,
+      "min_investment": null,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/ndr-invit-trust-invit/2390/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ndr-invit-trust-ipo-details/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/ndr-invit-trust-invit/2390/"
+    },
+    {
+      "id": "gmp/ujin-pharma-ipo/2308",
+      "name": "Ujin Pharma",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "17 Dec 2026 to 21 Dec 2026",
+      "open_date": "17 Dec 2026",
+      "close_date": "21 Dec 2026",
+      "allotment_date": "22 Dec 2026",
+      "listing_date": "24 Dec 2026",
+      "upper_price": null,
+      "upper_price_display": "Not reported",
+      "issue_size": "Not reported",
+      "lot_size": null,
+      "min_investment": null,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/ujin-pharma-ipo/2308/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ujin-pharma-ipo-details/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/ujin-pharma-ipo/2308/"
+    },
+    {
+      "id": "gmp/hotel-polo-towers-ipo/1918",
+      "name": "Hotel Polo Towers",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "17 Dec 2026 to 21 Dec 2026",
+      "open_date": "17 Dec 2026",
+      "close_date": "21 Dec 2026",
+      "allotment_date": "22 Dec 2026",
+      "listing_date": "24 Dec 2026",
+      "upper_price": null,
+      "upper_price_display": "Not reported",
+      "issue_size": "Not reported",
+      "lot_size": null,
+      "min_investment": null,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/hotel-polo-towers-ipo/1918/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/hotel-polo-towers-ipo-details/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/hotel-polo-towers-ipo/1918/"
+    },
+    {
+      "id": "gmp/appl-containers-ipo/1913",
+      "name": "Appl Containers",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "17 Dec 2026 to 21 Dec 2026",
+      "open_date": "17 Dec 2026",
+      "close_date": "21 Dec 2026",
+      "allotment_date": "22 Dec 2026",
+      "listing_date": "24 Dec 2026",
+      "upper_price": 819.0,
+      "upper_price_display": "₹819",
+      "issue_size": "₹306.72 Cr",
+      "lot_size": 18.0,
+      "min_investment": 14742.0,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/appl-containers-ipo/1913/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/appl-containers-ipo/1913/"
+    },
+    {
+      "id": "gmp/sillverton-industries-ipo/1814",
+      "name": "Sillverton Industries",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "16 Dec 2026 to 18 Dec 2026",
+      "open_date": "16 Dec 2026",
+      "close_date": "18 Dec 2026",
+      "allotment_date": "21 Dec 2026",
+      "listing_date": "23 Dec 2026",
+      "upper_price": 72.0,
+      "upper_price_display": "₹72",
+      "issue_size": "₹425.00 Cr",
+      "lot_size": 208.0,
+      "min_investment": 14976.0,
+      "subscription": null,
+      "gmp": 7.0,
+      "gmp_min": 7.0,
+      "gmp_max": 7.0,
+      "gmp_pct": 9.72,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/sillverton-industries-ipo/1814/",
+          "gmp": 7.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/sillverton-industries-ipo/1814/"
+    },
+    {
+      "id": "gmp/svatantra-microfin-ipo/2374",
+      "name": "Svatantra Microfin",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "16 Dec 2026 to 18 Dec 2026",
+      "open_date": "16 Dec 2026",
+      "close_date": "18 Dec 2026",
+      "allotment_date": "21 Dec 2026",
+      "listing_date": "23 Dec 2026",
+      "upper_price": 110.0,
+      "upper_price_display": "₹110",
+      "issue_size": "₹2116.21 Cr",
+      "lot_size": 136.0,
+      "min_investment": 14960.0,
+      "subscription": null,
+      "gmp": 5.0,
+      "gmp_min": 5.0,
+      "gmp_max": 5.0,
+      "gmp_pct": 4.55,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/svatantra-microfin-ipo/2374/",
+          "gmp": 5.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/svatantra-microfin-ipo/2374/"
+    },
+    {
+      "id": "gmp/alps-digital-devices-ipo/2514",
+      "name": "Alps Digital Devices",
+      "segment": "SME",
+      "status": "Upcoming",
+      "dates": "15 Dec 2026 to 17 Dec 2026",
+      "open_date": "15 Dec 2026",
+      "close_date": "17 Dec 2026",
+      "allotment_date": "18 Dec 2026",
+      "listing_date": "22 Dec 2026",
+      "upper_price": 118.0,
+      "upper_price_display": "₹118",
+      "issue_size": "₹56.75 Cr",
+      "lot_size": 1200.0,
+      "min_investment": 141600.0,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/alps-digital-devices-ipo/2514/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/alps-digital-devices-ipo/2514/"
+    },
+    {
+      "id": "gmp/paptech-corp-ipo/2404",
+      "name": "Paptech Corp",
+      "segment": "SME",
+      "status": "Upcoming",
+      "dates": "15 Dec 2026 to 17 Dec 2026",
+      "open_date": "15 Dec 2026",
+      "close_date": "17 Dec 2026",
+      "allotment_date": "18 Dec 2026",
+      "listing_date": "22 Dec 2026",
+      "upper_price": 100.0,
+      "upper_price_display": "₹100",
+      "issue_size": "₹39.96 Cr",
+      "lot_size": 1200.0,
+      "min_investment": 120000.0,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/paptech-corp-ipo/2404/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/paptech-corp-ipo/2404/"
+    },
+    {
+      "id": "gmp/meta-tech-ventures-ipo/2363",
+      "name": "Meta Tech Ventures",
+      "segment": "SME",
+      "status": "Upcoming",
+      "dates": "15 Dec 2026 to 17 Dec 2026",
+      "open_date": "15 Dec 2026",
+      "close_date": "17 Dec 2026",
+      "allotment_date": "18 Dec 2026",
+      "listing_date": "22 Dec 2026",
+      "upper_price": 77.0,
+      "upper_price_display": "₹77",
+      "issue_size": "₹16.18 Cr",
+      "lot_size": 1600.0,
+      "min_investment": 123200.0,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/meta-tech-ventures-ipo/2363/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/meta-tech-ventures-ipo/2363/"
+    },
+    {
+      "id": "gmp/dasra-healthcare-ipo/1680",
+      "name": "Dasra Healthcare",
+      "segment": "SME",
+      "status": "Upcoming",
+      "dates": "15 Dec 2026 to 17 Dec 2026",
+      "open_date": "15 Dec 2026",
+      "close_date": "17 Dec 2026",
+      "allotment_date": "18 Dec 2026",
+      "listing_date": "22 Dec 2026",
+      "upper_price": 194.0,
+      "upper_price_display": "₹194",
+      "issue_size": "₹72.75 Cr",
+      "lot_size": 600.0,
+      "min_investment": 116400.0,
+      "subscription": null,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/dasra-healthcare-ipo/1680/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/dasra-healthcare-ipo/1680/"
+    },
+    {
+      "id": "carlsberg-india-ipo",
+      "name": "Carlsberg India IPO",
+      "segment": "MAINBOARD",
+      "status": "Upcoming",
+      "dates": "Dec 17, 2026 – Dec 21, 2026",
+      "open_date": "",
+      "close_date": "",
+      "allotment_date": "",
+      "listing_date": "",
+      "upper_price": null,
+      "upper_price_display": "Not reported",
+      "issue_size": "Not reported",
+      "lot_size": null,
+      "min_investment": null,
+      "subscription": null,
+      "gmp": null,
+      "gmp_min": null,
+      "gmp_max": null,
+      "gmp_pct": null,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "IPOJi GMP",
+          "url": "/ipo/carlsberg-india-ipo",
+          "gmp": null
+        }
+      ],
+      "detail_url": "/ipo/carlsberg-india-ipo"
+    },
+    {
+      "id": "gmp/incred-holdings-ipo/2051",
+      "name": "InCred Holdings",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "9 Dec 2026 to 11 Dec 2026",
+      "open_date": "9 Dec 2026",
+      "close_date": "11 Dec 2026",
+      "allotment_date": "14 Dec 2026",
+      "listing_date": "16 Dec 2026",
+      "upper_price": 130.0,
+      "upper_price_display": "₹130",
+      "issue_size": "₹1494.05 Cr",
+      "lot_size": 115.0,
+      "min_investment": 14950.0,
+      "subscription": 4.5,
+      "gmp": 0.75,
+      "gmp_min": 0.75,
+      "gmp_max": 0.85,
+      "gmp_pct": 0.58,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/incred-holdings-ipo/2051/",
+          "gmp": 0.75
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/incred-holdings-ipo-details/",
+          "gmp": 0.85
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/incred-holdings-ipo/2051/"
+    },
+    {
+      "id": "gmp/veritas-finance-ipo/1614",
+      "name": "Veritas Finance",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "9 Dec 2026 to 11 Dec 2026",
+      "open_date": "9 Dec 2026",
+      "close_date": "11 Dec 2026",
+      "allotment_date": "14 Dec 2026",
+      "listing_date": "16 Dec 2026",
+      "upper_price": 351.0,
+      "upper_price_display": "₹351",
+      "issue_size": "₹1183.57 Cr",
+      "lot_size": 42.0,
+      "min_investment": 14742.0,
+      "subscription": 1.1,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/veritas-finance-ipo/1614/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/veritas-finance-ipo-details/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/veritas-finance-ipo/1614/"
+    },
+    {
+      "id": "gmp/aditya-creative-ornaments-ipo/2391",
+      "name": "Aditya Creative Ornaments",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "9 Dec 2026 to 11 Dec 2026",
+      "open_date": "9 Dec 2026",
+      "close_date": "11 Dec 2026",
+      "allotment_date": "14 Dec 2026",
+      "listing_date": "16 Dec 2026",
+      "upper_price": 106.0,
+      "upper_price_display": "₹106",
+      "issue_size": "₹55.08 Cr",
+      "lot_size": 1200.0,
+      "min_investment": 127200.0,
+      "subscription": 1.43,
+      "gmp": 0.5,
+      "gmp_min": 0.5,
+      "gmp_max": 1.5,
+      "gmp_pct": 0.47,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/aditya-creative-ornaments-ipo/2391/",
+          "gmp": 0.5
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/aditya-creative-ornaments-ipo-details/",
+          "gmp": 1.5
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/aditya-creative-ornaments-ipo/2391/"
+    },
+    {
+      "id": "gmp/sobo-films-holdings-ipo/1976",
+      "name": "Sobo Films Holdings",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "9 Dec 2026 to 11 Dec 2026",
+      "open_date": "9 Dec 2026",
+      "close_date": "11 Dec 2026",
+      "allotment_date": "14 Dec 2026",
+      "listing_date": "16 Dec 2026",
+      "upper_price": 81.0,
+      "upper_price_display": "₹81",
+      "issue_size": "₹27.80 Cr",
+      "lot_size": 1600.0,
+      "min_investment": 129600.0,
+      "subscription": 1.44,
+      "gmp": 1.0,
+      "gmp_min": 1.0,
+      "gmp_max": 1.0,
+      "gmp_pct": 1.23,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/sobo-films-holdings-ipo/1976/",
+          "gmp": 1.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/sobo-films-ipo-details/",
+          "gmp": 1.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/sobo-films-holdings-ipo/1976/"
+    },
+    {
+      "id": "gmp/milestone-gears-ipo/2053",
+      "name": "Milestone Gears",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "8 Dec 2026 to 10 Dec 2026",
+      "open_date": "8 Dec 2026",
+      "close_date": "10 Dec 2026",
+      "allotment_date": "11 Dec 2026",
+      "listing_date": "15 Dec 2026",
+      "upper_price": 222.0,
+      "upper_price_display": "₹222",
+      "issue_size": "₹975.00 Cr",
+      "lot_size": 67.0,
+      "min_investment": 14874.0,
+      "subscription": 1.06,
+      "gmp": 2.0,
+      "gmp_min": 0.5,
+      "gmp_max": 2.0,
+      "gmp_pct": 0.9,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/milestone-gears-ipo/2053/",
+          "gmp": 2.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/milestone-gears-ipo-details/",
+          "gmp": 0.5
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/milestone-gears-ipo/2053/"
+    },
+    {
+      "id": "gmp/mother-agri-food-ipo/2068",
+      "name": "Mother Agri Food",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "8 Dec 2026 to 10 Dec 2026",
+      "open_date": "8 Dec 2026",
+      "close_date": "10 Dec 2026",
+      "allotment_date": "11 Dec 2026",
+      "listing_date": "15 Dec 2026",
+      "upper_price": 42.0,
+      "upper_price_display": "₹42",
+      "issue_size": "₹26.57 Cr",
+      "lot_size": 3000.0,
+      "min_investment": 126000.0,
+      "subscription": 3.79,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/mother-agri-food-ipo/2068/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/mother-agri-food-ipo-details/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/mother-agri-food-ipo/2068/"
+    },
+    {
+      "id": "gmp/mehta-hitech-ipo/2086",
+      "name": "Mehta Hitech",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "8 Dec 2026 to 10 Dec 2026",
+      "open_date": "8 Dec 2026",
+      "close_date": "10 Dec 2026",
+      "allotment_date": "11 Dec 2026",
+      "listing_date": "15 Dec 2026",
+      "upper_price": 240.0,
+      "upper_price_display": "₹240",
+      "issue_size": "₹153.24 Cr",
+      "lot_size": 60.0,
+      "min_investment": 14400.0,
+      "subscription": 83.03,
+      "gmp": 25.5,
+      "gmp_min": 23.0,
+      "gmp_max": 25.5,
+      "gmp_pct": 10.62,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/mehta-hitech-ipo/2086/",
+          "gmp": 25.5
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/mehta-hitech-industries-ipo-details/",
+          "gmp": 23.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/mehta-hitech-ipo/2086/"
+    },
+    {
+      "id": "gmp/yogiraj-powertech-ipo/2258",
+      "name": "Yogiraj Powertech",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "7 Dec 2026 to 9 Dec 2026",
+      "open_date": "7 Dec 2026",
+      "close_date": "9 Dec 2026",
+      "allotment_date": "10 Dec 2026",
+      "listing_date": "14 Dec 2026",
+      "upper_price": 81.0,
+      "upper_price_display": "₹81",
+      "issue_size": "₹52.73 Cr",
+      "lot_size": 1600.0,
+      "min_investment": 129600.0,
+      "subscription": 1.75,
+      "gmp": 1.0,
+      "gmp_min": 1.0,
+      "gmp_max": 1.0,
+      "gmp_pct": 1.23,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/yogiraj-powertech-ipo/2258/",
+          "gmp": 1.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/yogiraj-powertech-ipo-details/",
+          "gmp": 1.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/yogiraj-powertech-ipo/2258/"
+    },
+    {
+      "id": "gmp/cloud-interiors-ipo/2300",
+      "name": "Cloud Interiors",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "7 Dec 2026 to 9 Dec 2026",
+      "open_date": "7 Dec 2026",
+      "close_date": "9 Dec 2026",
+      "allotment_date": "10 Dec 2026",
+      "listing_date": "14 Dec 2026",
+      "upper_price": 66.0,
+      "upper_price_display": "₹66",
+      "issue_size": "₹43.03 Cr",
+      "lot_size": 2000.0,
+      "min_investment": 132000.0,
+      "subscription": 21.14,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/cloud-interiors-ipo/2300/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/cloud-interiors-ipo-details/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/cloud-interiors-ipo/2300/"
+    },
+    {
+      "id": "gmp/gujarat-victory-forging-ipo/2237",
+      "name": "Gujarat Victory Forging",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "7 Dec 2026 to 9 Dec 2026",
+      "open_date": "7 Dec 2026",
+      "close_date": "9 Dec 2026",
+      "allotment_date": "10 Dec 2026",
+      "listing_date": "14 Dec 2026",
+      "upper_price": 152.0,
+      "upper_price_display": "₹152",
+      "issue_size": "₹281.20 Cr",
+      "lot_size": 98.0,
+      "min_investment": 14896.0,
+      "subscription": 2.98,
+      "gmp": 0.5,
+      "gmp_min": 0.5,
+      "gmp_max": 0.5,
+      "gmp_pct": 0.33,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/gujarat-victory-forging-ipo/2237/",
+          "gmp": 0.5
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/gujarat-victory-forgings-ipo-details/",
+          "gmp": 0.5
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/gujarat-victory-forging-ipo/2237/"
+    },
+    {
+      "id": "gmp/shreyas-fabtech-ipo/1797",
+      "name": "Shreyas Fabtech",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "7 Dec 2026 to 9 Dec 2026",
+      "open_date": "7 Dec 2026",
+      "close_date": "9 Dec 2026",
+      "allotment_date": "10 Dec 2026",
+      "listing_date": "14 Dec 2026",
+      "upper_price": 70.0,
+      "upper_price_display": "₹70",
+      "issue_size": "₹40.40 Cr",
+      "lot_size": 2000.0,
+      "min_investment": 140000.0,
+      "subscription": 7.69,
+      "gmp": 3.0,
+      "gmp_min": 2.0,
+      "gmp_max": 3.0,
+      "gmp_pct": 4.29,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/shreyas-fabtech-ipo/1797/",
+          "gmp": 3.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/shreyas-fabtech-ipo-details/",
+          "gmp": 2.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/shreyas-fabtech-ipo/1797/"
+    },
+    {
+      "id": "gmp/integris-medtech-ipo/2029",
+      "name": "Integris Medtech",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "4 Dec 2026 to 8 Dec 2026",
+      "open_date": "4 Dec 2026",
+      "close_date": "8 Dec 2026",
+      "allotment_date": "9 Dec 2026",
+      "listing_date": "11 Dec 2026",
+      "upper_price": 473.0,
+      "upper_price_display": "₹473",
+      "issue_size": "₹1112.60 Cr",
+      "lot_size": 31.0,
+      "min_investment": 14663.0,
+      "subscription": 1.97,
+      "gmp": 12.0,
+      "gmp_min": 11.0,
+      "gmp_max": 12.0,
+      "gmp_pct": 2.54,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/integris-medtech-ipo/2029/",
+          "gmp": 12.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ipo/integris-medtech-ipo-details/",
+          "gmp": 11.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/integris-medtech-ipo/2029/"
+    },
+    {
+      "id": "gmp/tmc-transformers-india-ipo/2332",
+      "name": "Tmc Transformers (India)",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "4 Dec 2026 to 8 Dec 2026",
+      "open_date": "4 Dec 2026",
+      "close_date": "8 Dec 2026",
+      "allotment_date": "9 Dec 2026",
+      "listing_date": "11 Dec 2026",
+      "upper_price": 642.0,
+      "upper_price_display": "₹642",
+      "issue_size": "₹550.00 Cr",
+      "lot_size": 23.0,
+      "min_investment": 14766.0,
+      "subscription": 3.5,
+      "gmp": 14.0,
+      "gmp_min": 11.0,
+      "gmp_max": 14.0,
+      "gmp_pct": 2.18,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/tmc-transformers-india-ipo/2332/",
+          "gmp": 14.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ipo/tmc-transformers-ipo-details/",
+          "gmp": 11.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/tmc-transformers-india-ipo/2332/"
+    },
+    {
+      "id": "gmp/shree-balajee-tapes-packaging-ipo/2386",
+      "name": "Shree Balajee Tapes & Packaging",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "4 Dec 2026 to 8 Dec 2026",
+      "open_date": "4 Dec 2026",
+      "close_date": "8 Dec 2026",
+      "allotment_date": "9 Dec 2026",
+      "listing_date": "11 Dec 2026",
+      "upper_price": 114.0,
+      "upper_price_display": "₹114",
+      "issue_size": "₹16.54 Cr",
+      "lot_size": 1200.0,
+      "min_investment": 136800.0,
+      "subscription": 2.61,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 11.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/shree-balajee-tapes-packaging-ipo/2386/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ipo/shree-balajee-tapes-packaging-ipo-details/",
+          "gmp": 11.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/shree-balajee-tapes-packaging-ipo/2386/"
+    },
+    {
+      "id": "gmp/travelstack-tech-ipo/2065",
+      "name": "Travelstack Tech",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "4 Dec 2026 to 8 Dec 2026",
+      "open_date": "4 Dec 2026",
+      "close_date": "8 Dec 2026",
+      "allotment_date": "9 Dec 2026",
+      "listing_date": "11 Dec 2026",
+      "upper_price": 175.0,
+      "upper_price_display": "₹175",
+      "issue_size": "₹662.65 Cr",
+      "lot_size": 85.0,
+      "min_investment": 14875.0,
+      "subscription": 0.96,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 11.0,
+      "gmp_pct": 0.0,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/travelstack-tech-ipo/2065/",
+          "gmp": 0.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ipo/travelstack-tech-ipo-details/",
+          "gmp": 11.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/travelstack-tech-ipo/2065/"
     },
     {
       "id": "gmp/vishwas-refoils-consumer-ipo/2384",
@@ -1033,10 +1192,10 @@
       "lot_size": 1600.0,
       "min_investment": 144000.0,
       "subscription": 9.65,
-      "gmp": 1.0,
-      "gmp_min": 1.0,
-      "gmp_max": 1.0,
-      "gmp_pct": 1.11,
+      "gmp": 2.5,
+      "gmp_min": 2.5,
+      "gmp_max": 10.0,
+      "gmp_pct": 2.78,
       "source_count": 2,
       "confidence": "High",
       "score": null,
@@ -1044,52 +1203,52 @@
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/vishwas-refoils-consumer-ipo/2384/",
-          "gmp": 1.0
+          "gmp": 2.5
         },
         {
           "label": "IPOWatch GMP",
-          "url": "/vishwas-refoils-consumer-ipo-details/",
-          "gmp": 1.0
+          "url": "/ipo/vishwas-refoils-consumer-ipo-details/",
+          "gmp": 10.0
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/vishwas-refoils-consumer-ipo/2384/"
     },
     {
-      "id": "gmp/monomark-engineering-ipo/2232",
-      "name": "Monomark Engineering",
+      "id": "gmp/encube-ethicals-ipo/2365",
+      "name": "Encube Ethicals",
       "segment": "MAINBOARD",
       "status": "Closed",
-      "dates": "2 Dec 2026 to 4 Dec 2026",
-      "open_date": "2 Dec 2026",
-      "close_date": "4 Dec 2026",
-      "allotment_date": "7 Dec 2026",
-      "listing_date": "9 Dec 2026",
-      "upper_price": 65.0,
-      "upper_price_display": "₹65",
-      "issue_size": "₹175.50 Cr",
-      "lot_size": 225.0,
-      "min_investment": 14625.0,
-      "subscription": 139.82,
-      "gmp": 17.0,
-      "gmp_min": 16.0,
-      "gmp_max": 17.0,
-      "gmp_pct": 26.15,
+      "dates": "3 Dec 2026 to 7 Dec 2026",
+      "open_date": "3 Dec 2026",
+      "close_date": "7 Dec 2026",
+      "allotment_date": "8 Dec 2026",
+      "listing_date": "10 Dec 2026",
+      "upper_price": 657.0,
+      "upper_price_display": "₹657",
+      "issue_size": "₹2830.79 Cr",
+      "lot_size": 22.0,
+      "min_investment": 14454.0,
+      "subscription": 85.96,
+      "gmp": 213.0,
+      "gmp_min": 10.0,
+      "gmp_max": 213.0,
+      "gmp_pct": 32.42,
       "source_count": 2,
       "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/monomark-engineering-ipo/2232/",
-          "gmp": 17.0
+          "url": "https://www.investorgain.com/gmp/encube-ethicals-ipo/2365/",
+          "gmp": 213.0
         },
         {
           "label": "IPOWatch GMP",
-          "url": "/monomark-engineering-ipo-details/",
-          "gmp": 16.0
+          "url": "/ipo/encube-ethicals-ipo-details/",
+          "gmp": 10.0
         }
       ],
-      "detail_url": "https://www.investorgain.com/gmp/monomark-engineering-ipo/2232/"
+      "detail_url": "https://www.investorgain.com/gmp/encube-ethicals-ipo/2365/"
     },
     {
       "id": "gmp/swara-baby-products-ipo/2340",
@@ -1107,10 +1266,10 @@
       "lot_size": 135.0,
       "min_investment": 14985.0,
       "subscription": 0.7,
-      "gmp": 1.0,
-      "gmp_min": 1.0,
-      "gmp_max": 1.0,
-      "gmp_pct": 0.9,
+      "gmp": 1.3,
+      "gmp_min": 1.3,
+      "gmp_max": 9.0,
+      "gmp_pct": 1.17,
       "source_count": 2,
       "confidence": "High",
       "score": null,
@@ -1118,52 +1277,52 @@
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/swara-baby-products-ipo/2340/",
-          "gmp": 1.0
+          "gmp": 1.3
         },
         {
           "label": "IPOWatch GMP",
-          "url": "/swara-baby-products-ipo-details/",
-          "gmp": 1.0
+          "url": "/ipo/swara-baby-products-ipo-details/",
+          "gmp": 9.0
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/swara-baby-products-ipo/2340/"
     },
     {
-      "id": "gmp/a-j-packaging-ipo/2247",
-      "name": "A J Packaging",
-      "segment": "SME",
+      "id": "gmp/monomark-engineering-ipo/2232",
+      "name": "Monomark Engineering",
+      "segment": "MAINBOARD",
       "status": "Closed",
-      "dates": "1 Dec 2026 to 3 Dec 2026",
-      "open_date": "1 Dec 2026",
-      "close_date": "3 Dec 2026",
-      "allotment_date": "4 Dec 2026",
-      "listing_date": "8 Dec 2026",
-      "upper_price": 180.0,
-      "upper_price_display": "₹180",
-      "issue_size": "₹54.00 Cr",
-      "lot_size": 800.0,
-      "min_investment": 144000.0,
-      "subscription": 28.56,
-      "gmp": 9.0,
+      "dates": "2 Dec 2026 to 4 Dec 2026",
+      "open_date": "2 Dec 2026",
+      "close_date": "4 Dec 2026",
+      "allotment_date": "7 Dec 2026",
+      "listing_date": "9 Dec 2026",
+      "upper_price": 65.0,
+      "upper_price_display": "₹65",
+      "issue_size": "₹175.50 Cr",
+      "lot_size": 225.0,
+      "min_investment": 14625.0,
+      "subscription": 139.82,
+      "gmp": 12.75,
       "gmp_min": 9.0,
-      "gmp_max": 9.0,
-      "gmp_pct": 5.0,
+      "gmp_max": 12.75,
+      "gmp_pct": 19.62,
       "source_count": 2,
       "confidence": "High",
       "score": null,
       "source_rows": [
         {
           "label": "InvestorGain Live",
-          "url": "https://www.investorgain.com/gmp/a-j-packaging-ipo/2247/",
-          "gmp": 9.0
+          "url": "https://www.investorgain.com/gmp/monomark-engineering-ipo/2232/",
+          "gmp": 12.75
         },
         {
           "label": "IPOWatch GMP",
-          "url": "/a-j-packaging-ipo-details/",
+          "url": "/ipo/monomark-engineering-ipo-details/",
           "gmp": 9.0
         }
       ],
-      "detail_url": "https://www.investorgain.com/gmp/a-j-packaging-ipo/2247/"
+      "detail_url": "https://www.investorgain.com/gmp/monomark-engineering-ipo/2232/"
     },
     {
       "id": "gmp/matangi-rubber-ipo/2290",
@@ -1182,7 +1341,7 @@
       "min_investment": 14964.0,
       "subscription": 218.26,
       "gmp": 13.0,
-      "gmp_min": 12.0,
+      "gmp_min": 8.0,
       "gmp_max": 13.0,
       "gmp_pct": 7.56,
       "source_count": 2,
@@ -1196,16 +1355,149 @@
         },
         {
           "label": "IPOWatch GMP",
-          "url": "/matangi-rubber-ipo-details/",
-          "gmp": 12.0
+          "url": "/ipo/matangi-rubber-ipo-details/",
+          "gmp": 8.0
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/matangi-rubber-ipo/2290/"
+    },
+    {
+      "id": "gmp/a-j-packaging-ipo/2247",
+      "name": "A J Packaging",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "1 Dec 2026 to 3 Dec 2026",
+      "open_date": "1 Dec 2026",
+      "close_date": "3 Dec 2026",
+      "allotment_date": "4 Dec 2026",
+      "listing_date": "8 Dec 2026",
+      "upper_price": 180.0,
+      "upper_price_display": "₹180",
+      "issue_size": "₹54.00 Cr",
+      "lot_size": 800.0,
+      "min_investment": 144000.0,
+      "subscription": 28.56,
+      "gmp": 13.0,
+      "gmp_min": 11.0,
+      "gmp_max": 13.0,
+      "gmp_pct": 7.22,
+      "source_count": 2,
+      "confidence": "High",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/a-j-packaging-ipo/2247/",
+          "gmp": 13.0
+        },
+        {
+          "label": "IPOWatch GMP",
+          "url": "/ipo/shree-balajee-tapes-packaging-ipo-details/",
+          "gmp": 11.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/a-j-packaging-ipo/2247/"
+    },
+    {
+      "id": "gmp/airpro-technology-ipo/2316",
+      "name": "Airpro Technology",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "27 Nov 2026 to 1 Dec 2026",
+      "open_date": "27 Nov 2026",
+      "close_date": "1 Dec 2026",
+      "allotment_date": "2 Dec 2026",
+      "listing_date": "4 Dec 2026",
+      "upper_price": 99.0,
+      "upper_price_display": "₹99",
+      "issue_size": "₹35.64 Cr",
+      "lot_size": 1200.0,
+      "min_investment": 118800.0,
+      "subscription": 1.8,
+      "gmp": 0.0,
+      "gmp_min": 0.0,
+      "gmp_max": 0.0,
+      "gmp_pct": 0.0,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/airpro-technology-ipo/2316/",
+          "gmp": 0.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/airpro-technology-ipo/2316/"
+    },
+    {
+      "id": "gmp/foodlink-fb-ipo/1810",
+      "name": "Foodlink F&B Holdings",
+      "segment": "MAINBOARD",
+      "status": "Closed",
+      "dates": "26 Nov 2026 to 30 Nov 2026",
+      "open_date": "26 Nov 2026",
+      "close_date": "30 Nov 2026",
+      "allotment_date": "1 Dec 2026",
+      "listing_date": "3 Dec 2026",
+      "upper_price": 191.0,
+      "upper_price_display": "₹191",
+      "issue_size": "₹360.76 Cr",
+      "lot_size": 78.0,
+      "min_investment": 14898.0,
+      "subscription": 3.1,
+      "gmp": 1.5,
+      "gmp_min": 1.5,
+      "gmp_max": 1.5,
+      "gmp_pct": 0.79,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/foodlink-fb-ipo/1810/",
+          "gmp": 1.5
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/foodlink-fb-ipo/1810/"
+    },
+    {
+      "id": "gmp/shree-siddhivinayak-greentech-industries-ipo/2349",
+      "name": "Shree Siddhivinayak Greentech Industries",
+      "segment": "SME",
+      "status": "Closed",
+      "dates": "25 Nov 2026 to 27 Nov 2026",
+      "open_date": "25 Nov 2026",
+      "close_date": "27 Nov 2026",
+      "allotment_date": "30 Nov 2026",
+      "listing_date": "2 Dec 2026",
+      "upper_price": 142.0,
+      "upper_price_display": "₹142",
+      "issue_size": "₹93.66 Cr",
+      "lot_size": 1000.0,
+      "min_investment": 142000.0,
+      "subscription": 1.69,
+      "gmp": 1.0,
+      "gmp_min": 1.0,
+      "gmp_max": 1.0,
+      "gmp_pct": 0.7,
+      "source_count": 1,
+      "confidence": "Moderate",
+      "score": null,
+      "source_rows": [
+        {
+          "label": "InvestorGain Live",
+          "url": "https://www.investorgain.com/gmp/shree-siddhivinayak-greentech-industries-ipo/2349/",
+          "gmp": 1.0
+        }
+      ],
+      "detail_url": "https://www.investorgain.com/gmp/shree-siddhivinayak-greentech-industries-ipo/2349/"
     }
   ],
-  "generated_at": "2026-12-07T14:00:34+00:00",
-  "generated_display": "InvestorGain & IPOWatch Multi-Source Live Sync · 07 Dec 2026, 07:30 PM IST",
-  "fetched_at": "2026-12-07T14:00:34+00:00",
+  "generated_at": "2026-12-12T12:27:42+00:00",
+  "generated_display": "InvestorGain & IPOWatch Multi-Source Live Sync · 12 Dec 2026, 05:57 PM IST",
+  "fetched_at": "2026-12-12T12:27:42+00:00",
   "provider": "InvestorGain & IPOWatch Multi-Source",
   "provider_url": "https://www.investorgain.com/report/live-ipo-gmp/331/",
   "provider_data_url": "https://www.investorgain.com/report/live-ipo-gmp/331/",
