@@ -320,6 +320,59 @@
             renderNotificationsModalContent();
         }
 
+        function getAlertStatusRank(alert) {
+            const status = String((alert && alert.status) || 'active').trim().toLowerCase();
+            return (status === 'active' || status === 'triggering' || !status) ? 0 : 1;
+        }
+
+        function parseAlertIdMs(alert) {
+            const rawId = String((alert && alert.id) || '').trim();
+            const m = /^alt_(\d+)/.exec(rawId);
+            return m ? (parseInt(m[1], 10) || 0) : 0;
+        }
+
+        function parseAlertTimestampMs(alert) {
+            if (!alert) return 0;
+            const raw = alert.created_at || alert.triggered_at;
+            if (raw === null || raw === undefined || raw === '') return 0;
+            if (typeof raw === 'number' && !isNaN(raw)) {
+                return raw < 1e11 ? raw * 1000 : raw;
+            }
+            const trimmed = String(raw).trim();
+            if (!trimmed) return 0;
+
+            // Match YYYY-MM-DD HH:MM(:SS) or YYYY-MM-DD (treat naive strings as IST +05:30)
+            const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(?:\s*IST)?$/i.exec(trimmed);
+            if (ymdMatch) {
+                const [, y, m, day, hh = '00', mm = '00', ss = '00'] = ymdMatch;
+                const ms = Date.parse(`${y}-${m}-${day}T${hh}:${mm}:${ss}+05:30`);
+                if (!isNaN(ms)) return ms;
+            }
+
+            // Match DD-MM-YYYY HH:MM(:SS) or DD-MM-YYYY
+            const dmyMatch = /^(\d{2})-(\d{2})-(\d{4})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(?:\s*IST)?$/i.exec(trimmed);
+            if (dmyMatch) {
+                const [, day, m, y, hh = '00', mm = '00', ss = '00'] = dmyMatch;
+                const ms = Date.parse(`${y}-${m}-${day}T${hh}:${mm}:${ss}+05:30`);
+                if (!isNaN(ms)) return ms;
+            }
+
+            const normalized = trimmed.replace(/\s+IST$/i, ' +0530');
+            const parsedMs = Date.parse(normalized);
+            return isNaN(parsedMs) ? 0 : parsedMs;
+        }
+
+        function sortAlertsForDisplay(alerts) {
+            if (!Array.isArray(alerts)) return [];
+            return alerts.slice().sort((a, b) => {
+                const rankDiff = getAlertStatusRank(a) - getAlertStatusRank(b);
+                if (rankDiff !== 0) return rankDiff;
+                const timeDiff = parseAlertTimestampMs(b) - parseAlertTimestampMs(a);
+                if (timeDiff !== 0) return timeDiff;
+                return parseAlertIdMs(b) - parseAlertIdMs(a);
+            });
+        }
+
         function renderNotificationsModalContent() {
             const notifMount = document.getElementById('notifications-list-mount');
             const alertsMount = document.getElementById('alerts-list-mount');
@@ -333,7 +386,7 @@
             }
 
             const notifs = userAlertsData.notifications || [];
-            const alerts = userAlertsData.alerts || [];
+            const alerts = sortAlertsForDisplay(userAlertsData.alerts || []);
 
             const notifLabel = document.getElementById('notif-count-label');
             const alertsLabel = document.getElementById('alerts-count-label');
@@ -509,6 +562,7 @@
         window.openNotificationsModal = openNotificationsModal;
         window.closeNotificationsModal = closeNotificationsModal;
         window.renderNotificationsModalContent = renderNotificationsModalContent;
+        window.sortAlertsForDisplay = sortAlertsForDisplay;
         window.fetchAlerts = fetchAlerts;
         window.submitCreateAlert = submitCreateAlert;
 

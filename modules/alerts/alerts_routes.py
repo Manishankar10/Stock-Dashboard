@@ -3,7 +3,7 @@ import datetime
 import uuid
 from flask import Blueprint, request, jsonify, session
 from modules.common.auth_utils import login_required
-from modules.common.ist_datetime import format_ist_standard
+from modules.common.ist_datetime import IST, format_ist_standard
 from modules.common.data_paths import BASE_DATA_DIR, USER_DATA_DIR
 from modules.common.market_fetcher import fetcher
 from db_store import load_user_alerts_db, save_user_alerts_db
@@ -14,12 +14,98 @@ def get_user_alerts_file(username):
     safe_user = "".join(c for c in username if c.isalnum() or c in ('_', '-')).lower()
     return os.path.join(USER_DATA_DIR, f"{safe_user}_alerts.json")
 
+_ALERT_DATE_FORMATS = (
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%d-%m-%Y %H:%M:%S",
+    "%d-%m-%Y %H:%M",
+    "%d-%m-%Y %I:%M:%S %p",
+    "%d %b %Y, %I:%M %p",
+    "%d %b %Y %H:%M:%S",
+    "%Y-%m-%d",
+    "%d-%m-%Y",
+)
+
+
+def _alert_status_rank(alert):
+    """Order active alerts before triggered or inactive ones."""
+    if not isinstance(alert, dict):
+        return 1
+    status = str(alert.get("status") or "active").strip().lower()
+    return 0 if status in ("active", "triggering", "") else 1
+
+
+def _parse_alert_id_ms(alert):
+    """Extract creation millisecond epoch from alert ID (alt_<ms>_...) as a tie-breaker."""
+    if not isinstance(alert, dict):
+        return 0
+    raw_id = str(alert.get("id") or "").strip()
+    if raw_id.startswith("alt_"):
+        parts = raw_id.split("_", 2)
+        if len(parts) >= 2 and parts[1].isdigit():
+            return int(parts[1])
+    return 0
+
+
+def _parse_alert_datetime_ts(alert):
+    """Parse alert timestamp (created_at, fallback triggered_at) to UTC epoch seconds."""
+    if not isinstance(alert, dict):
+        return 0.0
+    raw = alert.get("created_at") or alert.get("triggered_at")
+    if raw is None or raw == "":
+        return 0.0
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+        return val / 1000.0 if val > 1e11 else val
+
+    val_str = str(raw).strip()
+    if not val_str:
+        return 0.0
+
+    # Strip optional trailing 'IST' suffix so ISO and strptime handle all IST variants uniformly
+    normalized = val_str[:-4].strip() if val_str.upper().endswith(" IST") else val_str
+    iso_candidate = normalized.replace("Z", "+00:00")
+    try:
+        parsed = datetime.datetime.fromisoformat(iso_candidate)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=IST)
+        return parsed.timestamp()
+    except Exception:
+        pass
+
+    for fmt in _ALERT_DATE_FORMATS:
+        try:
+            parsed = datetime.datetime.strptime(normalized, fmt)
+            return parsed.replace(tzinfo=IST).timestamp()
+        except Exception:
+            continue
+
+    return 0.0
+
+
+def sort_alerts_list(alerts):
+    """Return alerts ordered by active status first, then date descending (newest first)."""
+    if not isinstance(alerts, list):
+        return []
+    return sorted(
+        alerts,
+        key=lambda a: (
+            _alert_status_rank(a),
+            -_parse_alert_datetime_ts(a),
+            -_parse_alert_id_ms(a),
+        ),
+    )
+
+
 def load_user_alerts(username=None):
     if not username:
         username = session.get("username")
     if not username:
         return {"alerts": [], "notifications": []}
-    return load_user_alerts_db(username=username)
+    data = load_user_alerts_db(username=username)
+    if isinstance(data, dict) and isinstance(data.get("alerts"), list):
+        data["alerts"] = sort_alerts_list(data["alerts"])
+    return data
 
 def save_user_alerts(data, username=None):
     if not username:
@@ -69,6 +155,7 @@ def create_alert():
         "created_at": format_ist_standard()
     }
     data["alerts"].insert(0, new_alert)
+    data["alerts"] = sort_alerts_list(data["alerts"])
     save_user_alerts(data)
     return jsonify({"success": True, "alert": new_alert, "alerts_data": data})
 
@@ -106,6 +193,8 @@ def trigger_notification():
             alt["status"] = "triggered"
             alt["triggered_at"] = format_ist_standard()
             matched = True
+
+    data["alerts"] = sort_alerts_list(data["alerts"])
 
     notif_id = f"notif_{int(datetime.datetime.now().timestamp() * 1000)}_{uuid.uuid4().hex[:6]}"
     cond_text = "crossed above" if condition == "above" else "crossed below"
