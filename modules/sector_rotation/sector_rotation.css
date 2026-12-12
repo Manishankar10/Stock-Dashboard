@@ -23,7 +23,7 @@
 }
 
 .sector-rotation-container {
-    padding: 24px;
+    padding: 0 0 28px 0;
     max-width: 1600px;
     width: 100%;
     min-width: 0;
@@ -1945,7 +1945,7 @@ body.dark-mode .sr-constituents-table th {
 /* Mobile Responsive Styles (< 768px) */
 @media (max-width: 768px) {
     .sector-rotation-container {
-        padding: 14px;
+        padding: 10px 0 20px 0;
     }
 
     .sr-main-title {

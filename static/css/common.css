@@ -61,7 +61,7 @@
             -moz-osx-font-smoothing: grayscale;
             text-rendering: optimizeLegibility;
             margin: 0;
-            padding: 15px;
+            padding: 0;
             background-color: var(--bg-body);
             color: var(--text-primary);
             transition: background-color 0.3s ease, color 0.3s ease;
@@ -115,6 +115,11 @@
         
         /* Full Screen Container */
         .container { max-width: 1400px; width: 100%; padding: 0 10px; margin: 0 auto; box-sizing: border-box; }
+        @media (min-width: 769px) {
+            .main-content-wrapper > .container {
+                padding: 12px 18px 24px;
+            }
+        }
         
         /* Top Navigation Header & Brand Bar */
         .app-header {
@@ -3182,7 +3187,7 @@
         }
         @media (max-width: 768px) {
             body {
-                padding: 6px 4px;
+                padding: 0;
             }
             .container {
                 padding: 0 4px;

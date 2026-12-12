@@ -14,8 +14,12 @@
     }
 
     body:has(#tab-watchlists.active) .app-layout-wrapper {
-        min-height: calc(100vh - 36px) !important;
-        max-height: calc(100vh - 36px) !important;
+        min-height: 100vh !important;
+        max-height: 100vh !important;
+    }
+
+    body:has(#tab-watchlists.active) .main-content-wrapper > .container {
+        padding-bottom: 12px;
     }
 
     #tab-watchlists {
@@ -33,8 +37,8 @@
         display: flex;
         gap: 20px;
         align-items: stretch !important;
-        height: calc(100vh - 145px);
-        max-height: calc(100vh - 145px);
+        height: calc(100vh - 118px);
+        max-height: calc(100vh - 118px);
         min-height: 420px;
         width: 100%;
         max-width: 100% !important;
