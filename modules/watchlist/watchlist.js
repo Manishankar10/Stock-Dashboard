@@ -1852,7 +1852,8 @@
                 input.setAttribute('data-wl-name', activeWatchlistName);
                 input.placeholder = '➕ Add stock to watchlist (e.g. Tata, Reliance)...';
                 input.onkeydown = (e) => {
-                    const dropdown = input.nextElementSibling;
+                    const wrap = input.closest('.autocomplete-wrapper');
+                    const dropdown = (wrap && wrap.querySelector('.autocomplete-dropdown')) || input.nextElementSibling;
                     const isOpen = dropdown && dropdown.style.display === 'block';
                     const items = dropdown ? dropdown.querySelectorAll('.autocomplete-item') : [];
 
@@ -3115,7 +3116,8 @@
             const query = inputElement.value.trim();
             let dropdown;
             if (type === 'wl') {
-                dropdown = inputElement.nextElementSibling;
+                const wrap = inputElement.closest && inputElement.closest('.autocomplete-wrapper');
+                dropdown = (wrap && wrap.querySelector('.autocomplete-dropdown')) || inputElement.nextElementSibling;
             } else if (type === 'modal-pf') {
                 dropdown = document.getElementById('dropdown-modal-pf');
             } else if (type === 'scTx') {

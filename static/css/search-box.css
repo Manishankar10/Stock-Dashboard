@@ -1,0 +1,146 @@
+/* ==========================================================================
+   UNIFIED SEARCH BOX ICON & HOVER/TYPING CLEAR BUTTON
+   - Left search magnifier icon on every search box
+   - Right close (x) button visible ONLY when text is entered AND
+     while hovered or typing/focused
+   ========================================================================== */
+
+.cd-search-box input[type="search"]::-webkit-search-cancel-button,
+.cd-search-box input[type="search"]::-webkit-search-decoration,
+.cd-search-box input[type="search"]::-webkit-search-results-button,
+.cd-search-box input[type="search"]::-webkit-search-results-decoration {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    display: none !important;
+}
+
+.cd-search-auto {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    box-sizing: border-box;
+    vertical-align: middle;
+}
+
+.cd-search-auto.cd-search-auto-full {
+    display: flex;
+    width: 100%;
+}
+
+.cd-search-auto.cd-search-auto-flex {
+    display: flex;
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.cd-search-auto > input.cd-search-auto-input {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    box-sizing: border-box !important;
+}
+
+.cd-search-auto.cd-search-auto-full > input.cd-search-auto-input,
+.cd-search-auto.cd-search-auto-flex > input.cd-search-auto-input {
+    width: 100% !important;
+}
+
+.cd-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary, #94a3b8);
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.78;
+    line-height: 1;
+}
+
+.cd-search-icon svg {
+    display: block;
+}
+
+.cd-search-box.cd-search-has-left-icon > input {
+    padding-left: 31px !important;
+}
+
+.cd-search-box.cd-search-has-clear-abs > input {
+    padding-right: 30px !important;
+}
+
+/* Override ID-scoped Watchlist input padding so icons never overlap text */
+#watchlist-view-mount .controls .wl-search-row .cd-search-box.cd-search-has-left-icon > input {
+    padding-left: 34px !important;
+}
+
+#watchlist-view-mount .controls .wl-search-row .cd-search-box.cd-search-has-clear-abs > input {
+    padding-right: 32px !important;
+}
+
+/* Hidden by default; overrides inline style="display:..." on legacy clear buttons */
+.cd-search-box .cd-search-clear-btn {
+    display: none !important;
+}
+
+/* Close (x) icon shown ONLY when input has text AND user hovers or is typing/focused */
+.cd-search-box.has-value:hover .cd-search-clear-btn,
+.cd-search-box.has-value:focus-within .cd-search-clear-btn,
+.cd-search-box.has-value .cd-search-clear-btn:active {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+}
+
+.cd-search-box button.cd-search-clear-auto {
+    background: transparent !important;
+    border: none !important;
+    color: var(--text-secondary, #94a3b8);
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    min-height: 20px;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    cursor: pointer;
+    flex-shrink: 0;
+    z-index: 3;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    box-shadow: none !important;
+}
+
+.cd-search-box button.cd-search-clear-auto:hover {
+    color: var(--text-primary, #f8fafc) !important;
+    background-color: rgba(148, 163, 184, 0.22) !important;
+    box-shadow: none !important;
+}
+
+.cd-search-clear-abs {
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.cd-search-clear-inline {
+    position: static;
+    margin-left: 2px;
+}
+
+[data-theme="light"] .cd-search-box button.cd-search-clear-auto:hover {
+    color: #0f172a !important;
+    background-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+@media (max-width: 768px) {
+    .br-filter-bar .cd-search-auto {
+        width: 100%;
+    }
+    .ind-stocks-search .cd-search-auto,
+    .ind-stocks-search .cd-search-auto > input.cd-search-auto-input {
+        max-width: 100%;
+    }
+}
