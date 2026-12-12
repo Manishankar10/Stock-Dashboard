@@ -1446,9 +1446,9 @@ body.sidebar-collapsed .sidebar-search-icon {
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
     display: none;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    padding: 16px;
+    padding: clamp(56px, 9vh, 88px) 16px 24px 16px;
     box-sizing: border-box;
     transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -1458,11 +1458,11 @@ body.sidebar-collapsed .global-search-overlay,
     left: 66px;
 }
 
-/* Centered Popup Card: 40% width on desktop */
+/* Top-Anchored Centered Popup Card: 40% width on desktop */
 .global-search-card {
     width: 40%;
     min-width: 320px;
-    max-height: 76vh;
+    max-height: calc(100vh - 116px);
     background: rgba(30, 34, 45, 0.96);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 14px;
@@ -1470,12 +1470,12 @@ body.sidebar-collapsed .global-search-overlay,
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: globalSearchPopIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: globalSearchPopIn 0.12s ease-out;
 }
 
 @keyframes globalSearchPopIn {
-    from { opacity: 0; transform: translateY(-8px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 [data-theme="light"] .global-search-card {
@@ -1547,7 +1547,7 @@ body.sidebar-collapsed .global-search-overlay,
     flex: 1 1 auto;
     overflow-y: auto;
     min-height: 120px;
-    max-height: calc(76vh - 64px);
+    max-height: calc(100vh - 180px);
     scrollbar-width: thin;
 }
 
@@ -1694,15 +1694,16 @@ body.sidebar-collapsed .global-search-overlay,
 @media (max-width: 768px) {
     .global-search-overlay {
         left: 0 !important;
+        padding: 56px 12px 16px 12px;
     }
     .global-search-card {
         width: 92%;
         min-width: 0;
         max-width: 440px;
-        max-height: 82vh;
+        max-height: calc(100vh - 80px);
     }
     .global-search-results-body {
-        max-height: calc(82vh - 64px);
+        max-height: calc(100vh - 144px);
     }
 }
 </style>
