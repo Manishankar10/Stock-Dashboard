@@ -434,6 +434,7 @@
                                 </div>
                                 <div class="popover-divider"></div>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkRsi" checked onchange="toggleIndicators()"> <span style="color:#e040fb">RSI 14</span></label>
+                                <label class="popover-item-checkbox"><input type="checkbox" id="chkRsiDiv" checked onchange="toggleIndicators()"> <span style="color:#eab308; font-weight: 600;">RSI Divergence (Price &amp; RSI)</span></label>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkMacd" onchange="toggleIndicators()"> <span style="color:#3b82f6">MACD</span></label>
                             </div>
                         </div>
@@ -709,7 +710,7 @@
                         <span id="legEma21Wrapper" style="display: none;">EMA 21: <span class="legend-val" style="color:#a855f7" id="legEma21">-</span> | </span>
                         Gann 2-Day: <span class="legend-val" style="color:#ffffff" id="legGann2Day">-</span>
                     </div>
-                    <div class="legend-item" id="legRsiGroup">RSI: <span class="legend-val" style="color:#e040fb" id="legRsi">-</span></div>
+                    <div class="legend-item" id="legRsiGroup">RSI: <span class="legend-val" style="color:#e040fb" id="legRsi">-</span><span id="legRsiDivBadge" style="display: none; margin-left: 6px; font-weight: 700;"></span></div>
                     <div class="legend-item" id="legMacdGroup" style="display: none;">MACD: <span class="legend-val" style="color:#3b82f6" id="legMacd">-</span></div>
                     <div class="legend-item" id="legNaturalNoGroup" style="display: none; cursor: pointer;" onclick="openNaturalNoSettingsModal()" title="Click to configure Natural No. degrees">Natural No.: <span class="legend-val" style="color:#94a3b8" id="legNaturalNoSummary">8/8 deg</span> ⚙️</div>
                 </div>

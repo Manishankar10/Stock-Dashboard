@@ -656,6 +656,7 @@ def get_chart_history():
         'macd_line': ind['macd_line'],
         'macd_signal': ind['macd_signal'],
         'macd_hist': ind['macd_hist'],
-        'rsi': ind['rsi']
+        'rsi': ind['rsi'],
+        'rsi_divergence': ind.get('rsi_divergence', {})
     })
 

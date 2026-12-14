@@ -225,6 +225,388 @@ def calculate_iwrider(candles, times, closes, n):
     }
 
 
+def _compute_wilder_rsi_series(closes, times=None):
+    """
+    Compute Wilder-smoothed RSI(14) values aligned 1:1 with closes.
+    Returns (rsi_series_points, rsi_by_idx).
+    """
+    n = len(closes)
+    rsi = []
+    rsi_by_idx = [None] * n
+    if n < 15:
+        return rsi, rsi_by_idx
+
+    gains = []
+    losses = []
+    for i in range(1, n):
+        diff = closes[i] - closes[i - 1]
+        gains.append(max(diff, 0.0))
+        losses.append(max(-diff, 0.0))
+
+    if len(gains) >= 14:
+        avg_gain = sum(gains[:14]) / 14.0
+        avg_loss = sum(losses[:14]) / 14.0
+        for i in range(13, len(gains)):
+            if i > 13:
+                avg_gain = (avg_gain * 13 + gains[i]) / 14.0
+                avg_loss = (avg_loss * 13 + losses[i]) / 14.0
+            rs = avg_gain / avg_loss if avg_loss != 0 else 100.0
+            rsi_val = 100.0 - (100.0 / (1.0 + rs)) if avg_loss != 0 else 100.0
+            rounded_rsi = round(rsi_val, 2)
+            rsi_by_idx[i + 1] = rounded_rsi
+            if times is not None:
+                rsi.append({'time': times[i + 1], 'value': rounded_rsi})
+
+    return rsi, rsi_by_idx
+
+
+def _collect_rsi_divergence_candidates(candles, times, rsi_by_idx):
+    """
+    Extract all valid Regular & Hidden Bullish/Bearish RSI divergence candidates using candle wicks.
+    """
+    n = len(candles)
+    if n < 25 or not rsi_by_idx or len(rsi_by_idx) != n:
+        return []
+
+    lows = [float(c['low']) for c in candles]
+    highs = [float(c['high']) for c in candles]
+
+    w_left = 3
+    w_right = 2
+    min_span = 5
+    max_span = 55
+    min_rsi_delta = 2.0
+    min_price_pct = 0.0015  # 0.15% minimum structural wick separation
+    min_counter_swing = 4.0
+    ob_threshold = 58.0
+    os_threshold = 42.0
+
+    low_pivots = []
+    high_pivots = []
+
+    start_i = max(14, w_left)
+    end_i = n - w_right
+    for i in range(start_i, end_i):
+        if rsi_by_idx[i] is None:
+            continue
+
+        # Local Swing Low (wick low)
+        if all(lows[i] <= lows[i - k] for k in range(1, w_left + 1)) and all(lows[i] < lows[i + k] for k in range(1, w_right + 1)):
+            r_start = max(14, i - 2)
+            r_end = min(n - 1, i + 2)
+            best_r_idx = None
+            best_r_val = None
+            for k in range(r_start, r_end + 1):
+                rv = rsi_by_idx[k]
+                if rv is not None and (best_r_val is None or rv < best_r_val):
+                    best_r_val = rv
+                    best_r_idx = k
+            if best_r_idx is not None:
+                low_pivots.append({
+                    'p_idx': i,
+                    'time': times[i],
+                    'price': round(lows[i], 2),
+                    'r_idx': best_r_idx,
+                    'r_time': times[best_r_idx],
+                    'rsi': round(best_r_val, 2)
+                })
+
+        # Local Swing High (wick high)
+        if all(highs[i] >= highs[i - k] for k in range(1, w_left + 1)) and all(highs[i] > highs[i + k] for k in range(1, w_right + 1)):
+            r_start = max(14, i - 2)
+            r_end = min(n - 1, i + 2)
+            best_r_idx = None
+            best_r_val = None
+            for k in range(r_start, r_end + 1):
+                rv = rsi_by_idx[k]
+                if rv is not None and (best_r_val is None or rv > best_r_val):
+                    best_r_val = rv
+                    best_r_idx = k
+            if best_r_idx is not None:
+                high_pivots.append({
+                    'p_idx': i,
+                    'time': times[i],
+                    'price': round(highs[i], 2),
+                    'r_idx': best_r_idx,
+                    'r_time': times[best_r_idx],
+                    'rsi': round(best_r_val, 2)
+                })
+
+    def _is_unobstructed_low(p1, p2):
+        span_p = p2['p_idx'] - p1['p_idx']
+        span_r = p2['r_idx'] - p1['r_idx']
+        if span_p <= 1 or span_r <= 1:
+            return False
+        for k in range(p1['p_idx'] + 1, p2['p_idx']):
+            expected_p = p1['price'] + (p2['price'] - p1['price']) * ((k - p1['p_idx']) / float(span_p))
+            if lows[k] < expected_p * 0.992:
+                return False
+        for k in range(p1['r_idx'] + 1, p2['r_idx']):
+            rv = rsi_by_idx[k]
+            if rv is None:
+                continue
+            expected_r = p1['rsi'] + (p2['rsi'] - p1['rsi']) * ((k - p1['r_idx']) / float(span_r))
+            if rv < expected_r - 1.5:
+                return False
+        return True
+
+    def _is_unobstructed_high(p1, p2):
+        span_p = p2['p_idx'] - p1['p_idx']
+        span_r = p2['r_idx'] - p1['r_idx']
+        if span_p <= 1 or span_r <= 1:
+            return False
+        for k in range(p1['p_idx'] + 1, p2['p_idx']):
+            expected_p = p1['price'] + (p2['price'] - p1['price']) * ((k - p1['p_idx']) / float(span_p))
+            if highs[k] > expected_p * 1.008:
+                return False
+        for k in range(p1['r_idx'] + 1, p2['r_idx']):
+            rv = rsi_by_idx[k]
+            if rv is None:
+                continue
+            expected_r = p1['rsi'] + (p2['rsi'] - p1['rsi']) * ((k - p1['r_idx']) / float(span_r))
+            if rv > expected_r + 1.5:
+                return False
+        return True
+
+    def _scan_side(pivots, is_low_side):
+        best_by_p2_and_kind = {}
+        for j in range(1, len(pivots)):
+            p2 = pivots[j]
+            for i in range(j - 1, -1, -1):
+                p1 = pivots[i]
+                span_p = p2['p_idx'] - p1['p_idx']
+                if span_p < min_span:
+                    continue
+                if span_p > max_span:
+                    break
+                if p2['r_idx'] <= p1['r_idx']:
+                    continue
+
+                price_pct = abs(p2['price'] - p1['price']) / max(p1['price'], 1e-6)
+                rsi_diff = p2['rsi'] - p1['rsi']
+                if price_pct < min_price_pct or abs(rsi_diff) < min_rsi_delta:
+                    continue
+
+                div_kind = None
+                is_regular = True
+                if is_low_side:
+                    mid_vals = [rv for rv in rsi_by_idx[p1['r_idx']:p2['r_idx'] + 1] if rv is not None]
+                    if not mid_vals or max(mid_vals) < max(p1['rsi'], p2['rsi']) + min_counter_swing:
+                        continue
+                    if not _is_unobstructed_low(p1, p2):
+                        continue
+
+                    if p2['price'] < p1['price'] and rsi_diff >= min_rsi_delta:
+                        div_kind = 'reg_bull'
+                        is_regular = True
+                    elif p2['price'] > p1['price'] and rsi_diff <= -min_rsi_delta:
+                        div_kind = 'hid_bull'
+                        is_regular = False
+                else:
+                    mid_vals = [rv for rv in rsi_by_idx[p1['r_idx']:p2['r_idx'] + 1] if rv is not None]
+                    if not mid_vals or min(mid_vals) > min(p1['rsi'], p2['rsi']) - min_counter_swing:
+                        continue
+                    if not _is_unobstructed_high(p1, p2):
+                        continue
+
+                    if p2['price'] > p1['price'] and rsi_diff <= -min_rsi_delta:
+                        div_kind = 'reg_bear'
+                        is_regular = True
+                    elif p2['price'] < p1['price'] and rsi_diff >= min_rsi_delta:
+                        div_kind = 'hid_bear'
+                        is_regular = False
+
+                if not div_kind:
+                    continue
+
+                is_near_zone = (p1['rsi'] <= os_threshold) if is_low_side else (p1['rsi'] >= ob_threshold)
+                color = '#10b981' if is_near_zone else '#eab308'
+                score = (25.0 if is_near_zone else 0.0) + (8.0 if is_regular else 0.0) + abs(rsi_diff) - (span_p * 0.1)
+
+                key = (p2['p_idx'], div_kind)
+                prev_best = best_by_p2_and_kind.get(key)
+                if prev_best is None or score > prev_best['score']:
+                    best_by_p2_and_kind[key] = {
+                        'kind': div_kind,
+                        'is_regular': is_regular,
+                        'is_bull': is_low_side,
+                        'is_near_zone': is_near_zone,
+                        'color': color,
+                        'p1': p1,
+                        'p2': p2,
+                        'score': score
+                    }
+        return list(best_by_p2_and_kind.values())
+
+    return _scan_side(low_pivots, is_low_side=True) + _scan_side(high_pivots, is_low_side=False)
+
+
+def _select_non_overlapping_divergences(candidates, limit=5):
+    """Select non-overlapping divergence candidates ordered chronologically up to `limit`."""
+    ordered = sorted(candidates, key=lambda x: (x['p2']['p_idx'], x['score']), reverse=True)
+    selected_by_side = {'bull': [], 'bear': []}
+    for cand in ordered:
+        side = 'bull' if cand['is_bull'] else 'bear'
+        c1, c2 = cand['p1']['p_idx'], cand['p2']['p_idx']
+        overlaps = any(not (c2 <= acc['p1']['p_idx'] or c1 >= acc['p2']['p_idx']) for acc in selected_by_side[side])
+        if not overlaps:
+            selected_by_side[side].append(cand)
+
+    combined = sorted(selected_by_side['bull'] + selected_by_side['bear'], key=lambda x: x['p2']['p_idx'], reverse=True)[:limit]
+    combined.sort(key=lambda x: x['p2']['p_idx'])
+    return combined
+
+
+def _format_rsi_divergence_payload(selected_items):
+    """Build price & RSI trendline drawings and marker arrays from divergence items."""
+    label_map = {
+        'reg_bull': 'Reg Bull',
+        'reg_bear': 'Reg Bear',
+        'hid_bull': 'Hid Bull',
+        'hid_bear': 'Hid Bear',
+    }
+
+    signals = []
+    price_lines = []
+    price_markers = []
+    rsi_lines = []
+    rsi_markers = []
+
+    for item in selected_items:
+        kind = item['kind']
+        p1 = item['p1']
+        p2 = item['p2']
+        color = item['color']
+        line_style = 'solid' if item['is_regular'] else 'dashed'
+        short_label = label_map[kind]
+        zone_tag = 'OS' if (item['is_bull'] and item['is_near_zone']) else ('OB' if ((not item['is_bull']) and item['is_near_zone']) else '')
+        full_badge = f"{short_label} ({zone_tag})" if zone_tag else short_label
+
+        signals.append({
+            'kind': kind,
+            'label': full_badge,
+            'is_bull': item['is_bull'],
+            'is_regular': item['is_regular'],
+            'is_near_zone': item['is_near_zone'],
+            'color': color,
+            'p1_idx': p1['p_idx'],
+            'p2_idx': p2['p_idx'],
+            'time1': p1['time'],
+            'price1': p1['price'],
+            'rsi1': p1['rsi'],
+            'time2': p2['time'],
+            'price2': p2['price'],
+            'rsi2': p2['rsi']
+        })
+
+        price_lines.append({
+            'type': 'trendline',
+            'time1': p1['time'],
+            'price1': p1['price'],
+            'time2': p2['time'],
+            'price2': p2['price'],
+            'color': color,
+            'lineWidth': 2,
+            'lineStyle': line_style,
+            'name': full_badge,
+            'isBull': item['is_bull']
+        })
+
+        rsi_lines.append({
+            'type': 'trendline',
+            'pane': 'rsi',
+            'time1': p1['r_time'],
+            'value1': p1['rsi'],
+            'time2': p2['r_time'],
+            'value2': p2['rsi'],
+            'color': color,
+            'lineWidth': 2,
+            'lineStyle': line_style,
+            'name': full_badge,
+            'isBull': item['is_bull']
+        })
+
+        pos = 'belowBar' if item['is_bull'] else 'aboveBar'
+        shape = 'arrowUp' if item['is_bull'] else 'arrowDown'
+
+        price_markers.append({
+            'time': p2['time'],
+            'position': pos,
+            'color': color,
+            'shape': shape,
+            'text': full_badge
+        })
+
+        rsi_markers.append({
+            'time': p2['r_time'],
+            'position': pos,
+            'color': color,
+            'shape': shape,
+            'text': full_badge
+        })
+
+    def _time_key(m):
+        t = m['time']
+        return (0, int(t)) if isinstance(t, (int, float)) else (1, str(t))
+
+    price_markers.sort(key=_time_key)
+    rsi_markers.sort(key=_time_key)
+
+    return {
+        'signals': signals,
+        'price_lines': price_lines,
+        'price_markers': price_markers,
+        'rsi_lines': rsi_lines,
+        'rsi_markers': rsi_markers
+    }
+
+
+def _detect_rsi_divergences(candles, times, rsi_by_idx, max_divergences=5):
+    """
+    Detect Regular & Hidden Bullish/Bearish RSI(14) divergences using candle wicks.
+    Returns up to `max_divergences` most recent non-overlapping setups per chart history.
+    """
+    candidates = _collect_rsi_divergence_candidates(candles, times, rsi_by_idx)
+    if not candidates:
+        return _format_rsi_divergence_payload([])
+    selected = _select_non_overlapping_divergences(candidates, limit=max_divergences)
+    return _format_rsi_divergence_payload(selected)
+
+
+def detect_rsi_divergences_by_type(candles, max_age_bars=45, max_per_type=5):
+    """
+    Analyze candles and return active divergences grouped by all 4 types:
+    ('reg_bull', 'reg_bear', 'hid_bull', 'hid_bear').
+    A type matches if its most recent setup completed within `max_age_bars`.
+    Each matching entry provides up to `max_per_type` non-overlapping setups for charting.
+    """
+    n = len(candles)
+    if n < 25:
+        return {}
+    closes = [float(c['close']) for c in candles]
+    times = [c['time'] for c in candles]
+    _, rsi_by_idx = _compute_wilder_rsi_series(closes, times)
+    candidates = _collect_rsi_divergence_candidates(candles, times, rsi_by_idx)
+    if not candidates:
+        return {}
+
+    cutoff_idx = max(0, n - max_age_bars)
+    out = {}
+    for kind in ('reg_bull', 'reg_bear', 'hid_bull', 'hid_bear'):
+        kind_cands = [c for c in candidates if c['kind'] == kind]
+        if not kind_cands:
+            continue
+        selected = _select_non_overlapping_divergences(kind_cands, limit=max_per_type)
+        if not selected or selected[-1]['p2']['p_idx'] < cutoff_idx:
+            continue
+        payload = _format_rsi_divergence_payload(selected)
+        out[kind] = {
+            'latest': payload['signals'][-1],
+            'payload': payload
+        }
+    return out
+
+
 def calculate_indicators(candles, enabled=None):
     """
     Calculate indicator values for the provided candles.
@@ -244,7 +626,8 @@ def calculate_indicators(candles, enabled=None):
             'donchian_buy': [], 'donchian_super_buy': [], 'donchian_sell': [], 'donchian_signals': [],
             'st_trigger_series': [], 'st_trigger_buy': [], 'st_trigger_sell': [], 'st_trigger_info': {},
             'macd_line': [], 'macd_signal': [], 'macd_hist': [],
-            'rsi': []
+            'rsi': [],
+            'rsi_divergence': {'signals': [], 'price_lines': [], 'price_markers': [], 'rsi_lines': [], 'rsi_markers': []}
         }
 
     enabled_set = None
@@ -356,28 +739,11 @@ def calculate_indicators(candles, enabled=None):
                     'color': '#26a69a' if diff >= 0 else '#ef5350'
                 })
 
-    rsi = []
-    need_rsi = enabled_set is None or 'rsi' in enabled_set
-    if need_rsi and n >= 15:
-        gains = []
-        losses = []
-        for i in range(1, len(closes)):
-            diff = closes[i] - closes[i-1]
-            gains.append(max(diff, 0))
-            losses.append(max(-diff, 0))
-            
-        if len(gains) >= 14:
-            avg_gain = sum(gains[:14]) / 14.0
-            avg_loss = sum(losses[:14]) / 14.0
-            
-            for i in range(13, len(gains)):
-                if i > 13:
-                    avg_gain = (avg_gain * 13 + gains[i]) / 14.0
-                    avg_loss = (avg_loss * 13 + losses[i]) / 14.0
-                
-                rs = avg_gain / avg_loss if avg_loss != 0 else 100
-                rsi_val = 100 - (100 / (1 + rs)) if avg_loss != 0 else 100
-                rsi.append({'time': candles[i+1]['time'], 'value': round(rsi_val, 2)})
+    need_rsi_div = enabled_set is None or 'rsi_div' in enabled_set
+    need_rsi = enabled_set is None or 'rsi' in enabled_set or need_rsi_div
+    rsi, rsi_by_idx = _compute_wilder_rsi_series(closes, times) if need_rsi else ([], [None] * n)
+
+    rsi_divergence = _detect_rsi_divergences(candles, times, rsi_by_idx, max_divergences=5) if need_rsi_div else _format_rsi_divergence_payload([])
             
     # Gann 2-Day Swing Low (Trailing Stop)
     gann_2day = []
@@ -747,5 +1113,6 @@ def calculate_indicators(candles, enabled=None):
         'macd_line': macd_line,
         'macd_signal': macd_signal,
         'macd_hist': macd_hist,
-        'rsi': rsi
+        'rsi': rsi,
+        'rsi_divergence': rsi_divergence
     }

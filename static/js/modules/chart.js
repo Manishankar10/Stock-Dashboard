@@ -64,6 +64,11 @@
         var rsiSeries = null;
         var rsi70Series = null;
         var rsi30Series = null;
+        var cachedRsiDivData = null;
+        var cachedRsiDivPriceMarkers = [];
+        var cachedRsiDivPriceLines = [];
+        var cachedRsiDivRsiMarkers = [];
+        var cachedRsiDivRsiLines = [];
 
         var macdChart = null;
         var macdLineSeries = null;
@@ -613,6 +618,7 @@
                 chkNaturalNo: document.getElementById('chkNaturalNo') ? document.getElementById('chkNaturalNo').checked : false,
                 naturalNoSettings: getNaturalNoSettings(),
                 chkRsi: document.getElementById('chkRsi') ? document.getElementById('chkRsi').checked : true,
+                chkRsiDiv: document.getElementById('chkRsiDiv') ? document.getElementById('chkRsiDiv').checked : true,
                 chkMacd: document.getElementById('chkMacd') ? document.getElementById('chkMacd').checked : false
             };
         }
@@ -639,7 +645,7 @@
                 const saved = localStorage.getItem('capital_desk_chart_indicators');
                 if (saved) {
                     const prefs = JSON.parse(saved);
-                    const keys = ['chkIwRider', 'chkCdRider', 'chkStTrigger', 'chkBsDonchian', 'chkVolume', 'chkVolumeMa', 'chkSma50', 'chkSma200', 'chkEma9', 'chkGann2Day', 'chkNaturalNo', 'chkRsi', 'chkMacd'];
+                    const keys = ['chkIwRider', 'chkCdRider', 'chkStTrigger', 'chkBsDonchian', 'chkVolume', 'chkVolumeMa', 'chkSma50', 'chkSma200', 'chkEma9', 'chkGann2Day', 'chkNaturalNo', 'chkRsi', 'chkRsiDiv', 'chkMacd'];
                     keys.forEach(k => {
                         const el = document.getElementById(k);
                         if (el && prefs[k] !== undefined) {
@@ -2407,6 +2413,7 @@
         let drawingPoints = [];
         let tempMousePos = null;
         let drawingCanvas = null;
+        let rsiDrawingCanvas = null;
         let tempMeasureData = null; // Temporary measure scale (TradingView behavior)
         let tempMeasureAnimFrame = null;
         let tempMeasureTimer = null;
@@ -2987,6 +2994,175 @@
             }
         }
 
+        function setupRsiCanvasOverlay() {
+            const rsiContainer = document.getElementById('rsiChartPane');
+            if (!rsiContainer) return;
+
+            let canvas = document.getElementById('rsiDrawingCanvas');
+            if (!canvas) {
+                canvas = document.createElement('canvas');
+                canvas.id = 'rsiDrawingCanvas';
+                canvas.style.cssText = `
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    width: 100%;
+                    height: 100%;
+                    pointer-events: none;
+                    z-index: 20;
+                `;
+                rsiContainer.appendChild(canvas);
+            }
+            rsiDrawingCanvas = canvas;
+            resizeRsiDrawingCanvas();
+        }
+
+        function attachRsiDrawingSyncPrimitive(series) {
+            if (!series || typeof series.attachPrimitive !== 'function') return;
+            try {
+                const syncPrimitive = {
+                    updateAllViews: function() {
+                        redrawRsiCanvasOverlay();
+                    },
+                    paneViews: function() {
+                        return [{
+                            zOrder: function() { return 'top'; },
+                            renderer: function() {
+                                return {
+                                    draw: function() {
+                                        redrawRsiCanvasOverlay();
+                                    }
+                                };
+                            }
+                        }];
+                    }
+                };
+                series.attachPrimitive(syncPrimitive);
+            } catch (err) {
+                console.warn('Could not attach RSI drawing sync primitive:', err);
+            }
+        }
+
+        function resizeRsiDrawingCanvas() {
+            const rsiContainer = document.getElementById('rsiChartPane');
+            if (rsiDrawingCanvas && rsiContainer) {
+                rsiDrawingCanvas.width = rsiContainer.clientWidth;
+                rsiDrawingCanvas.height = rsiContainer.clientHeight;
+                redrawRsiCanvasOverlay();
+            }
+        }
+
+        function isRsiDivEnabled() {
+            const el = document.getElementById('chkRsiDiv');
+            if (el) return !!el.checked;
+            try {
+                const saved = localStorage.getItem('capital_desk_chart_indicators');
+                if (saved) {
+                    const prefs = JSON.parse(saved);
+                    if (prefs && prefs.chkRsiDiv !== undefined) return !!prefs.chkRsiDiv;
+                }
+            } catch (e) {}
+            return true;
+        }
+
+        function getDivLabelTextColor(baseColor, isDark) {
+            if (baseColor === '#eab308') {
+                return isDark ? '#facc15' : '#a16207';
+            }
+            if (baseColor === '#10b981') {
+                return isDark ? '#34d399' : '#047857';
+            }
+            return baseColor || '#3b82f6';
+        }
+
+        function redrawRsiCanvasOverlay() {
+            if (!rsiDrawingCanvas) return;
+            const ctx = rsiDrawingCanvas.getContext('2d');
+            ctx.clearRect(0, 0, rsiDrawingCanvas.width, rsiDrawingCanvas.height);
+
+            if (!rsiChart || !rsiSeries || !currentChartSymbol) return;
+            const rsiPane = document.getElementById('rsiChartPane');
+            if (!rsiPane || rsiPane.style.display === 'none') return;
+
+            const isPatternRsiDiv = !!(window.activePatternIndicators && window.activePatternIndicators.isRsiDivPattern);
+            const patternRsiShapes = (Array.isArray(window.activePatternShapes) ? window.activePatternShapes : []).filter(s => s && s.pane === 'rsi');
+            const linesToDraw = isPatternRsiDiv
+                ? patternRsiShapes
+                : (isRsiDivEnabled() ? [...(Array.isArray(cachedRsiDivRsiLines) ? cachedRsiDivRsiLines : []), ...patternRsiShapes] : patternRsiShapes);
+
+            if (!linesToDraw || linesToDraw.length === 0) return;
+
+            const timeScale = rsiChart.timeScale();
+            const isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
+            const rightAxisW = getChartRightAxisWidth();
+            const plotW = Math.max(0, rsiDrawingCanvas.width - rightAxisW);
+            const plotH = rsiDrawingCanvas.height;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, plotW, plotH);
+            ctx.clip();
+
+            linesToDraw.forEach(s => {
+                const x1 = getShapeX(timeScale, s.time1, s.logical1, s.futureOffset1, s.futureTime1, s.timeframe);
+                const y1 = rsiSeries.priceToCoordinate(s.value1);
+                const x2 = getShapeX(timeScale, s.time2, s.logical2, s.futureOffset2, s.futureTime2, s.timeframe);
+                const y2 = rsiSeries.priceToCoordinate(s.value2);
+
+                if (x1 === null || y1 === null || x2 === null || y2 === null) return;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.strokeStyle = s.color || '#eab308';
+                ctx.lineWidth = s.lineWidth || 2;
+                if (s.lineStyle === 'dashed') {
+                    ctx.setLineDash([5, 4]);
+                } else {
+                    ctx.setLineDash([]);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = s.color || '#eab308';
+                ctx.beginPath();
+                ctx.arc(x1, y1, 3.5, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(x2, y2, 3.5, 0, 2 * Math.PI);
+                ctx.fill();
+
+                if (s.name) {
+                    ctx.font = 'bold 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                    const textW = ctx.measureText(s.name).width;
+                    const badgeW = textW + 10;
+                    const badgeH = 16;
+                    const rawX = x2 - badgeW - 6;
+                    const badgeX = Math.max(6, Math.min(plotW - badgeW - 6, rawX));
+                    const rawY = (s.isBull === true) ? (y2 + 6) : ((s.isBull === false) ? (y2 - badgeH - 6) : (y2 - badgeH / 2));
+                    const badgeY = Math.max(4, Math.min(plotH - badgeH - 4, rawY));
+
+                    ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+                    ctx.strokeStyle = s.color || '#eab308';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4);
+                    else ctx.rect(badgeX, badgeY, badgeW, badgeH);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = getDivLabelTextColor(s.color, isDark);
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(s.name, badgeX + badgeW / 2, badgeY + badgeH / 2);
+                }
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
         function resizeDrawingCanvas() {
             const mainContainer = document.getElementById('mainChartPane');
             if (drawingCanvas && mainContainer) {
@@ -2994,6 +3170,7 @@
                 drawingCanvas.height = mainContainer.clientHeight;
                 redrawCanvasOverlay();
             }
+            resizeRsiDrawingCanvas();
         }
 
         function enableCanvasInteractions(enable) {
@@ -5574,11 +5751,36 @@
                 });
             }
 
-            // Draw active screener pattern shapes (trendlines, triangles, channels)
+            // Draw active screener pattern shapes (trendlines, triangles, channels on main chart)
             if (window.activePatternShapes && Array.isArray(window.activePatternShapes) && window.activePatternShapes.length > 0) {
-                window.activePatternShapes.forEach(s => {
+                const mainPatternShapes = window.activePatternShapes.filter(s => s && s.pane !== 'rsi');
+                if (mainPatternShapes.length > 0) {
+                    const plotW = Math.max(0, drawingCanvas.width - getChartRightAxisWidth());
+                    const plotH = Math.max(0, drawingCanvas.height - getChartTimeAxisHeight());
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(0, 0, plotW, plotH);
+                    ctx.clip();
+                    mainPatternShapes.forEach(s => {
+                        drawSingleShape(ctx, s);
+                    });
+                    ctx.restore();
+                }
+            }
+
+            // Draw native RSI Divergence trendlines on main price chart
+            const isPatternRsiDivActive = !!(window.activePatternIndicators && window.activePatternIndicators.isRsiDivPattern);
+            if (!isPatternRsiDivActive && isRsiDivEnabled() && Array.isArray(cachedRsiDivPriceLines) && cachedRsiDivPriceLines.length > 0) {
+                const plotW = Math.max(0, drawingCanvas.width - getChartRightAxisWidth());
+                const plotH = Math.max(0, drawingCanvas.height - getChartTimeAxisHeight());
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, 0, plotW, plotH);
+                ctx.clip();
+                cachedRsiDivPriceLines.forEach(s => {
                     drawSingleShape(ctx, s);
                 });
+                ctx.restore();
             }
 
             // Draw temporary measure if present
@@ -6315,10 +6517,12 @@
                         const textW = ctx.measureText(s.name).width;
                         const badgeW = textW + 12;
                         const badgeH = 18;
-                        const badgeX = Math.max(10, Math.min(drawingCanvas.width - badgeW - 10, x2 - badgeW - 8));
-                        const badgeY = Math.max(10, y2 - badgeH / 2);
+                        const rightAxisGuard = drawingCanvas.width - getChartRightAxisWidth();
+                        const badgeX = Math.max(10, Math.min(rightAxisGuard - badgeW - 6, x2 - badgeW - 8));
+                        const rawBadgeY = (s.isBull === true) ? (y2 + 6) : ((s.isBull === false) ? (y2 - badgeH - 6) : (y2 - badgeH / 2));
+                        const badgeY = Math.max(10, Math.min(drawingCanvas.height - getChartTimeAxisHeight() - badgeH - 6, rawBadgeY));
 
-                        ctx.fillStyle = isDark ? 'rgba(30, 34, 45, 0.92)' : 'rgba(255, 255, 255, 0.92)';
+                        ctx.fillStyle = isDark ? 'rgba(30, 34, 45, 0.92)' : 'rgba(255, 255, 255, 0.94)';
                         ctx.strokeStyle = s.color || '#3b82f6';
                         ctx.lineWidth = 1;
                         ctx.beginPath();
@@ -6327,7 +6531,7 @@
                         ctx.fill();
                         ctx.stroke();
 
-                        ctx.fillStyle = s.color || '#3b82f6';
+                        ctx.fillStyle = getDivLabelTextColor(s.color, isDark);
                         ctx.textAlign = 'center';
                         ctx.textBaseline = 'middle';
                         ctx.fillText(s.name, badgeX + badgeW / 2, badgeY + badgeH / 2);
@@ -6970,9 +7174,29 @@
                 setTimeout(() => { isSyncingTimeScale = false; }, 30);
             }
 
-            requestAnimationFrame(() => redrawCanvasOverlay());
+            requestAnimationFrame(() => {
+                redrawCanvasOverlay();
+                redrawRsiCanvasOverlay();
+            });
         }
         window.zoomChart = zoomChart;
+
+        function updateCachedRsiDivergence(data) {
+            const rd = data && data.rsi_divergence ? data.rsi_divergence : null;
+            if (rd && typeof rd === 'object') {
+                cachedRsiDivData = rd;
+                cachedRsiDivPriceMarkers = Array.isArray(rd.price_markers) ? rd.price_markers : [];
+                cachedRsiDivPriceLines = Array.isArray(rd.price_lines) ? rd.price_lines : [];
+                cachedRsiDivRsiMarkers = Array.isArray(rd.rsi_markers) ? rd.rsi_markers : [];
+                cachedRsiDivRsiLines = Array.isArray(rd.rsi_lines) ? rd.rsi_lines : [];
+            } else {
+                cachedRsiDivData = null;
+                cachedRsiDivPriceMarkers = [];
+                cachedRsiDivPriceLines = [];
+                cachedRsiDivRsiMarkers = [];
+                cachedRsiDivRsiLines = [];
+            }
+        }
 
         
         // =========================================================
@@ -7007,7 +7231,9 @@ function getActiveChartIndicatorKeys() {
     if (isChecked('chkSma200', false)) keys.push('sma200');
     if (isChecked('chkEma9', false)) keys.push('ema9');
     if (isChecked('chkGann2Day', false)) keys.push('gann_2day');
-    if (isChecked('chkRsi', true)) keys.push('rsi');
+    const rsiDivChecked = isChecked('chkRsiDiv', true);
+    if (isChecked('chkRsi', true) || rsiDivChecked) keys.push('rsi');
+    if (rsiDivChecked) keys.push('rsi_div');
     if (isChecked('chkMacd', false)) keys.push('macd');
 
     if (window.activePatternIndicators) {
@@ -7021,6 +7247,7 @@ function getActiveChartIndicatorKeys() {
         if (window.activePatternIndicators.showSma200) keys.push('sma200');
         if (window.activePatternIndicators.showEma9) keys.push('ema9');
         if (window.activePatternIndicators.showEma21) keys.push('ema21');
+        if (window.activePatternIndicators.showRsi) keys.push('rsi');
     }
 
     return Array.from(new Set(keys));
@@ -7041,6 +7268,7 @@ function getActiveChartIndicatorKeys() {
                 if (macdChart) macdChart.timeScale().setVisibleLogicalRange({ from, to });
                 updateZoomAnchor({ from, to });
                 redrawCanvasOverlay();
+                redrawRsiCanvasOverlay();
             } catch(e) {}
         }
 
@@ -7091,6 +7319,7 @@ function getActiveChartIndicatorKeys() {
             requestAnimationFrame(() => {
                 setChart150BarsLogicalRange();
                 redrawCanvasOverlay();
+                redrawRsiCanvasOverlay();
             });
         }
 
@@ -7144,6 +7373,9 @@ function getActiveChartIndicatorKeys() {
             window.activePatternMarkers = (Array.isArray(patternMarkers) && patternMarkers.length > 0) ? patternMarkers : [];
             window.activePatternShapes = (Array.isArray(patternDrawings) && patternDrawings.length > 0) ? patternDrawings : [];
             window.activePatternIndicators = patternIndicators || null;
+            updateCachedRsiDivergence(null);
+            const oldDivBadge = document.getElementById('legRsiDivBadge');
+            if (oldDivBadge) oldDivBadge.style.display = 'none';
             
             const modal = document.getElementById('chartModal');
             if (modal) {
@@ -7725,6 +7957,7 @@ function getActiveChartIndicatorKeys() {
                     }
                 }
             }
+            updateCachedRsiDivergence(data);
 
             if (macdChart) {
                 if (macdHistSeries) {
@@ -7753,6 +7986,7 @@ function getActiveChartIndicatorKeys() {
             }
 
             redrawCanvasOverlay();
+            redrawRsiCanvasOverlay();
             startCandleCountdownTimer();
         }
 
@@ -8082,11 +8316,13 @@ function getActiveChartIndicatorKeys() {
             }
 
             rsiSeries = rsiChart.addLineSeries({ color: '#e040fb', lineWidth: 2, title: 'RSI 14' });
+            attachRsiDrawingSyncPrimitive(rsiSeries);
             if (data.rsi && data.candles) {
                 rsiSeries.setData(alignSeriesToCandles(data.rsi, data.candles));
             } else if (data.rsi) {
                 rsiSeries.setData(data.rsi);
             }
+            updateCachedRsiDivergence(data);
 
             rsi70Series = rsiChart.addLineSeries({ color: '#ef5350', lineWidth: 1, lineStyle: 2 });
             rsi30Series = rsiChart.addLineSeries({ color: '#26a69a', lineWidth: 1, lineStyle: 2 });
@@ -8142,6 +8378,7 @@ function getActiveChartIndicatorKeys() {
                         });
                     } catch(e) {}
                     isSyncingTimeScale = false;
+                    redrawRsiCanvasOverlay();
                 });
             }
 
@@ -8217,13 +8454,22 @@ function getActiveChartIndicatorKeys() {
             restoreSavedPriceLines(currentChartSymbol);
 
             setupCanvasOverlay();
+            setupRsiCanvasOverlay();
             if (mainChart) {
                 mainChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
                     if (hasOpenChartPopover()) closeAllChartPopovers();
                     updateZoomAnchor(range);
                     redrawCanvasOverlay();
+                    redrawRsiCanvasOverlay();
                 });
-                mainChart.subscribeCrosshairMove(() => redrawCanvasOverlay());
+                mainChart.subscribeCrosshairMove(() => {
+                    redrawCanvasOverlay();
+                    redrawRsiCanvasOverlay();
+                });
+            }
+            if (rsiChart) {
+                rsiChart.timeScale().subscribeVisibleLogicalRangeChange(() => redrawRsiCanvasOverlay());
+                rsiChart.subscribeCrosshairMove(() => redrawRsiCanvasOverlay());
             }
 
             toggleIndicators();
@@ -8250,6 +8496,7 @@ function getActiveChartIndicatorKeys() {
                 });
             }
             redrawCanvasOverlay();
+            redrawRsiCanvasOverlay();
             startCandleCountdownTimer();
         }
 
@@ -9016,7 +9263,10 @@ function getActiveChartIndicatorKeys() {
             const showSma200 = prefs.chkSma200;
             const showEma9 = prefs.chkEma9;
             const showGann2Day = prefs.chkGann2Day;
-            const showRsi = prefs.chkRsi;
+            const showRsiDiv = !!prefs.chkRsiDiv;
+            const hasPatternRsi = !!(window.activePatternIndicators && window.activePatternIndicators.showRsi);
+            const isPatternRsiDiv = !!(window.activePatternIndicators && window.activePatternIndicators.isRsiDivPattern);
+            const showRsi = prefs.chkRsi || showRsiDiv || hasPatternRsi;
             const showMacd = prefs.chkMacd;
 
             if (cdRiderSeries) cdRiderSeries.applyOptions({ visible: showCdRider });
@@ -9105,6 +9355,9 @@ function getActiveChartIndicatorKeys() {
                 if (showStTrigger && cachedStTriggerMarkers && cachedStTriggerMarkers.length > 0) {
                     combinedMarkers.push(...cachedStTriggerMarkers);
                 }
+                if (showRsiDiv && !isPatternRsiDiv && cachedRsiDivPriceMarkers && cachedRsiDivPriceMarkers.length > 0) {
+                    combinedMarkers.push(...cachedRsiDivPriceMarkers);
+                }
                 if (window.activePatternMarkers && window.activePatternMarkers.length > 0) {
                     combinedMarkers.push(...window.activePatternMarkers);
                 }
@@ -9114,6 +9367,20 @@ function getActiveChartIndicatorKeys() {
                     return ta - tb;
                 });
                 mainSeries.setMarkers(combinedMarkers);
+            }
+            if (rsiSeries) {
+                let rsiMarkers = [];
+                if (isPatternRsiDiv && window.activePatternIndicators && Array.isArray(window.activePatternIndicators.rsiMarkers)) {
+                    rsiMarkers = [...window.activePatternIndicators.rsiMarkers];
+                } else if (showRsiDiv && showRsi && Array.isArray(cachedRsiDivRsiMarkers)) {
+                    rsiMarkers = [...cachedRsiDivRsiMarkers];
+                }
+                rsiMarkers.sort((a, b) => {
+                    const ta = typeof a.time === 'number' ? a.time : (new Date(a.time).getTime() || 0);
+                    const tb = typeof b.time === 'number' ? b.time : (new Date(b.time).getTime() || 0);
+                    return ta - tb;
+                });
+                try { rsiSeries.setMarkers(rsiMarkers); } catch (e) {}
             }
             let effectiveShowSma50 = showSma50;
             let effectiveShowSma200 = showSma200;
@@ -9197,6 +9464,26 @@ function getActiveChartIndicatorKeys() {
             document.getElementById('rsiChartPane').style.display = showRsi ? 'block' : 'none';
             document.getElementById('legRsiGroup').style.display = showRsi ? 'inline-block' : 'none';
 
+            const legRsiDivBadge = document.getElementById('legRsiDivBadge');
+            if (legRsiDivBadge) {
+                const isDarkTheme = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
+                if (isPatternRsiDiv && window.activePatternIndicators && window.activePatternIndicators.badgeLabel) {
+                    legRsiDivBadge.innerText = `· ${window.activePatternIndicators.badgeLabel}`;
+                    legRsiDivBadge.style.color = getDivLabelTextColor(window.activePatternIndicators.badgeColor || '#10b981', isDarkTheme);
+                    legRsiDivBadge.style.display = 'inline';
+                } else {
+                    const divSignals = (showRsiDiv && cachedRsiDivData && Array.isArray(cachedRsiDivData.signals)) ? cachedRsiDivData.signals : [];
+                    if (divSignals.length > 0) {
+                        const latestDiv = divSignals[divSignals.length - 1];
+                        legRsiDivBadge.innerText = `· ${latestDiv.label}`;
+                        legRsiDivBadge.style.color = getDivLabelTextColor(latestDiv.color, isDarkTheme);
+                        legRsiDivBadge.style.display = 'inline';
+                    } else {
+                        legRsiDivBadge.style.display = 'none';
+                    }
+                }
+            }
+
             document.getElementById('macdChartPane').style.display = showMacd ? 'block' : 'none';
             document.getElementById('legMacdGroup').style.display = showMacd ? 'inline-block' : 'none';
 
@@ -9204,6 +9491,7 @@ function getActiveChartIndicatorKeys() {
 
             updateNaturalNoLegendSummary();
             redrawCanvasOverlay();
+            redrawRsiCanvasOverlay();
 
             resizeChartPanes();
         }
@@ -9262,6 +9550,8 @@ function getActiveChartIndicatorKeys() {
 
             activePriceLines = [];
             drawingCanvas = null;
+            rsiDrawingCanvas = null;
+            updateCachedRsiDivergence(null);
             currentDrawingTool = null;
             if (typeof hideCanvasObjectMenu === 'function') hideCanvasObjectMenu();
             if (typeof hideDrawingBanner === 'function') hideDrawingBanner();
@@ -10039,6 +10329,14 @@ function getActiveChartIndicatorKeys() {
             let currentPaneY = headerH + mainH;
             if (rsiCanvas) {
                 ctx.drawImage(rsiCanvas, 0, currentPaneY);
+                const rsiDrawingCanvasEl = document.getElementById('rsiDrawingCanvas');
+                if (rsiDrawingCanvasEl) {
+                    ctx.save();
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
+                    ctx.drawImage(rsiDrawingCanvasEl, 0, currentPaneY, w, rsiH);
+                    ctx.restore();
+                }
                 ctx.strokeStyle = '#2a2e39';
                 ctx.lineWidth = 1;
                 ctx.beginPath();

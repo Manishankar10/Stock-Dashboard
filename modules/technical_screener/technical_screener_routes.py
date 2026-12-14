@@ -8,6 +8,10 @@ from flask import Blueprint, jsonify, request, session, render_template
 
 import requests
 from modules.common.auth_utils import login_required
+from modules.common.indicators import (
+    _compute_wilder_rsi_series,
+    detect_rsi_divergences_by_type,
+)
 from db_store import (
     load_technical_screener_hierarchy_db,
     save_technical_screener_hierarchy_db,
@@ -70,8 +74,8 @@ def _get_master_screener_hierarchy():
                 "id": "trendlines",
                 "name": "Trendlines",
                 "icon": "📈",
-                "badge": "12 Active",
-                "description": "Rising, Falling & Horizontal Trendline S/R, Breakouts & Breakdowns",
+                "badge": "16 Active",
+                "description": "Rising, Falling, Horizontal Trendlines & 4-Type RSI Divergence Trendlines",
                 "status": "ready",
                 "phase": 2,
                 "subgroups": [
@@ -103,6 +107,16 @@ def _get_master_screener_hierarchy():
                             "support_trendline_breakdown",
                             "horizontal_resistance",
                             "resistance_trendline_breakout"
+                        ]
+                    },
+                    {
+                        "id": "rsi_divergence_trendlines",
+                        "name": "RSI Divergence Trendlines",
+                        "screeners": [
+                            "rsi_reg_bull_div",
+                            "rsi_reg_bear_div",
+                            "rsi_hid_bull_div",
+                            "rsi_hid_bear_div"
                         ]
                     }
                 ]
@@ -469,6 +483,10 @@ def _get_master_screener_hierarchy():
             "support_trendline_breakdown": { "id": "support_trendline_breakdown", "title": "Support Line Breakdown", "icon": "🔻", "badge": "Breakdown", "badge_type": "bearish", "color": "#ef4444", "category_id": "trendlines", "subgroup_id": "horizontal_trendlines", "description": "Decisive close below key horizontal support level" },
             "horizontal_resistance": { "id": "horizontal_resistance", "title": "Horizontal Resistance Line", "icon": "⏸️", "badge": "Ceiling", "badge_type": "neutral", "color": "#f59e0b", "category_id": "trendlines", "subgroup_id": "horizontal_trendlines", "description": "Testing major horizontal multi-touch resistance ceiling" },
             "resistance_trendline_breakout": { "id": "resistance_trendline_breakout", "title": "Resistance Line Breakout", "icon": "🚀", "badge": "Breakout", "badge_type": "bullish", "color": "#10b981", "category_id": "trendlines", "subgroup_id": "horizontal_trendlines", "description": "Clean breakout and close above horizontal resistance ceiling" },
+            "rsi_reg_bull_div": { "id": "rsi_reg_bull_div", "title": "Regular Bullish RSI Divergence", "icon": "🟢", "badge": "Reversal Bull", "badge_type": "bullish", "color": "#10b981", "category_id": "trendlines", "subgroup_id": "rsi_divergence_trendlines", "description": "Price wick makes Lower Low while RSI(14) makes Higher Low (Green: OB/OS Pivot 1, Yellow: All RSI)" },
+            "rsi_reg_bear_div": { "id": "rsi_reg_bear_div", "title": "Regular Bearish RSI Divergence", "icon": "🔴", "badge": "Reversal Bear", "badge_type": "bearish", "color": "#ef4444", "category_id": "trendlines", "subgroup_id": "rsi_divergence_trendlines", "description": "Price wick makes Higher High while RSI(14) makes Lower High (Green: OB/OS Pivot 1, Yellow: All RSI)" },
+            "rsi_hid_bull_div": { "id": "rsi_hid_bull_div", "title": "Hidden Bullish RSI Divergence", "icon": "📈", "badge": "Cont. Bull", "badge_type": "bullish", "color": "#10b981", "category_id": "trendlines", "subgroup_id": "rsi_divergence_trendlines", "description": "Price wick makes Higher Low while RSI(14) makes Lower Low (Dashed line trend continuation)" },
+            "rsi_hid_bear_div": { "id": "rsi_hid_bear_div", "title": "Hidden Bearish RSI Divergence", "icon": "📉", "badge": "Cont. Bear", "badge_type": "bearish", "color": "#ef4444", "category_id": "trendlines", "subgroup_id": "rsi_divergence_trendlines", "description": "Price wick makes Lower High while RSI(14) makes Higher High (Dashed line trend continuation)" },
 
             # --- TRIANGLES ---
             "ascending_triangle": { "id": "ascending_triangle", "title": "Ascending Triangle", "icon": "📐", "badge": "Forming", "badge_type": "bullish", "color": "#06b6d4", "category_id": "triangles", "subgroup_id": "ascending_triangle", "description": "Horizontal resistance with rising higher swing lows (Accumulation)" },
@@ -656,10 +674,10 @@ def _get_target_symbols_for_scope(scope="all", watchlist_id=None, uname="admin")
 
     return clean_syms
 
-def _analyze_trendlines_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close):
+def _analyze_trendlines_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close, opens=None, volume=0, rsi=None):
     """
-    Mathematical Trendline & Channel Extrema Algorithm.
-    Detects Rising, Falling, and Horizontal lines + Testing / Breakouts / Breakdowns.
+    Mathematical Trendline & Channel Extrema Algorithm + 4-Type RSI Divergence Engine.
+    Detects Rising, Falling, and Horizontal lines + Regular & Hidden Bullish/Bearish RSI Divergences.
     """
     n = len(closes)
     if n < 30:
@@ -696,8 +714,8 @@ def _analyze_trendlines_for_stock(closes, highs, lows, dates, symbol, name, ltp,
     base_scanner_result = {
         "ltp": ltp,
         "change_pct": round(((ltp - prev_close) / prev_close) * 100.0, 2) if prev_close else 0.0,
-        "volume": 0,
-        "rsi": None
+        "volume": volume or 0,
+        "rsi": rsi
     }
 
     matched = {}
@@ -899,6 +917,51 @@ def _analyze_trendlines_for_stock(closes, highs, lows, dates, symbol, name, ltp,
                 item["markers"] = [{"time": curr_time, "position": "belowBar", "color": "#10b981", "shape": "arrowUp", "text": f"Breakout ₹{tl_c:.1f}"}]
                 item["drawings"] = make_res_drawing("#10b981", "Ceiling Breakout")
                 matched["resistance_trendline_breakout"] = item
+
+    # 4-Type RSI Divergence Trendlines (Candle Wicks, All RSI Zones, Green=OB/OS Pivot 1, Yellow=General)
+    candles_for_div = []
+    for idx_c in range(n):
+        c_close = float(closes[idx_c])
+        c_open = float(opens[idx_c]) if opens and idx_c < len(opens) else c_close
+        candles_for_div.append({
+            "time": dates[idx_c] if dates and idx_c < len(dates) else str(idx_c),
+            "open": c_open,
+            "high": float(highs[idx_c]),
+            "low": float(lows[idx_c]),
+            "close": c_close,
+            "volume": volume or 0
+        })
+
+    div_by_kind = detect_rsi_divergences_by_type(candles_for_div, max_age_bars=45, max_per_type=5)
+    div_scanner_map = {
+        "reg_bull": "rsi_reg_bull_div",
+        "reg_bear": "rsi_reg_bear_div",
+        "hid_bull": "rsi_hid_bull_div",
+        "hid_bear": "rsi_hid_bear_div",
+    }
+    for div_kind, scanner_id in div_scanner_map.items():
+        div_entry = div_by_kind.get(div_kind)
+        if div_entry:
+            latest = div_entry["latest"]
+            payload = div_entry["payload"]
+            item = dict(base_scanner_result)
+            item["metric"] = (
+                f"{latest['label']} · Wick ₹{latest['price1']:.1f}→₹{latest['price2']:.1f}"
+                f" · RSI {latest['rsi1']:.1f}→{latest['rsi2']:.1f} ({latest['time2']})"
+            )
+            item["markers"] = payload["price_markers"]
+            item["drawings"] = payload["price_lines"] + payload["rsi_lines"]
+            item["indicators"] = {
+                "showRsi": True,
+                "isRsiDivPattern": True,
+                "rsiMarkers": payload["rsi_markers"],
+                "badgeLabel": latest["label"],
+                "badgeColor": latest["color"],
+            }
+            matched[scanner_id] = item
+        else:
+            # Clear expired cached match on re-scan so only currently active setups remain
+            matched[scanner_id] = None
 
     return matched
 
@@ -2138,6 +2201,40 @@ def _analyze_chart_patterns_for_stock(closes, highs, lows, volumes, dates, symbo
 
     return matched
 
+def _sync_screener_hierarchy(hierarchy, master):
+    """Synchronize Collection 1 hierarchy with master categories, subgroups, and definitions."""
+    if not hierarchy or not hierarchy.get("categories") or not hierarchy.get("definitions"):
+        hierarchy = master
+        save_technical_screener_hierarchy_db(hierarchy)
+        return hierarchy
+
+    updated = False
+    existing_cats = hierarchy.setdefault("categories", [])
+    cat_map = {c.get("id"): c for c in existing_cats}
+
+    for m_cat in master.get("categories", []):
+        cid = m_cat.get("id")
+        cat = cat_map.get(cid)
+        if not cat:
+            existing_cats.append(m_cat)
+            updated = True
+            continue
+        for field in ("name", "status", "badge", "description", "icon", "subgroups"):
+            if cat.get(field) != m_cat.get(field):
+                cat[field] = m_cat.get(field)
+                updated = True
+
+    defs = hierarchy.setdefault("definitions", {})
+    for s_id, s_def in master.get("definitions", {}).items():
+        if defs.get(s_id) != s_def:
+            defs[s_id] = s_def
+            updated = True
+
+    if updated:
+        save_technical_screener_hierarchy_db(hierarchy)
+    return hierarchy
+
+
 @technical_screener_bp.route("/api/technical-screener/hierarchy", methods=["GET"])
 def get_technical_screener_hierarchy_api():
     """
@@ -2145,24 +2242,7 @@ def get_technical_screener_hierarchy_api():
     If not in DB yet, seeds Collection 1. Synchronizes active phase status.
     """
     master = _get_master_screener_hierarchy()
-    hierarchy = load_technical_screener_hierarchy_db()
-    if not hierarchy or not hierarchy.get("categories"):
-        hierarchy = master
-        save_technical_screener_hierarchy_db(hierarchy)
-    else:
-        # Keep category status and phase badges synchronized with active phases
-        updated = False
-        master_cats_map = {c["id"]: c for c in master.get("categories", [])}
-        for cat in hierarchy.get("categories", []):
-            cid = cat.get("id")
-            if cid in master_cats_map:
-                m_cat = master_cats_map[cid]
-                if cat.get("status") != m_cat.get("status") or cat.get("badge") != m_cat.get("badge"):
-                    cat["status"] = m_cat.get("status")
-                    cat["badge"] = m_cat.get("badge")
-                    updated = True
-        if updated:
-            save_technical_screener_hierarchy_db(hierarchy)
+    hierarchy = _sync_screener_hierarchy(load_technical_screener_hierarchy_db(), master)
 
     return jsonify({"success": True, "hierarchy": hierarchy})
 
@@ -2217,17 +2297,7 @@ def run_technical_screener_scan_api():
 
     # Get master hierarchy to check category validity
     master = _get_master_screener_hierarchy()
-    hierarchy = load_technical_screener_hierarchy_db()
-    if not hierarchy or not hierarchy.get("definitions"):
-        hierarchy = master
-        save_technical_screener_hierarchy_db(hierarchy)
-    else:
-        master_cats_map = {c["id"]: c for c in master.get("categories", [])}
-        for cat in hierarchy.get("categories", []):
-            cid = cat.get("id")
-            if cid in master_cats_map:
-                cat["status"] = master_cats_map[cid].get("status")
-                cat["badge"] = master_cats_map[cid].get("badge")
+    hierarchy = _sync_screener_hierarchy(load_technical_screener_hierarchy_db(), master)
 
     cat_meta = next((c for c in hierarchy.get("categories", []) if c.get("id") == category), None)
     if not cat_meta:
@@ -2296,7 +2366,7 @@ def run_technical_screener_scan_api():
         yf_range = "10y"
     else:
         yf_interval = "1d"
-        yf_range = "1y"
+        yf_range = "2y"
 
     # Run on-demand calculation for target symbols
     with _SCREENER_LOCK:
@@ -2345,27 +2415,58 @@ def run_technical_screener_scan_api():
                 if len(valid_idx) < 30:
                     return None
 
-                closes = [raw_closes[i] for i in valid_idx]
-                highs = [raw_highs[i] for i in valid_idx]
-                lows = [raw_lows[i] for i in valid_idx]
-                opens = [raw_opens[i] if (i < len(raw_opens) and raw_opens[i] is not None) else closes[i] for i in valid_idx]
-                volumes = [raw_vols[i] if (i < len(raw_vols) and raw_vols[i] is not None) else 0 for i in valid_idx]
-
-                # Convert timestamps to exact candle dates aligned with Lightweight Charts
-                dates = []
-                for i in valid_idx:
-                    raw_ts = raw_timestamps[i] if i < len(raw_timestamps) else None
+                # Convert timestamps to IST and deduplicate period keys for parity with /api/chart_history
+                ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+                candle_map = {}
+                for pos, idx in enumerate(valid_idx):
+                    raw_ts = raw_timestamps[idx] if idx < len(raw_timestamps) else None
                     if raw_ts:
-                        dt = datetime.datetime.fromtimestamp(raw_ts, datetime.timezone.utc)
+                        dt = datetime.datetime.fromtimestamp(raw_ts, ist_tz)
                         if timeframe == "weekly":
                             monday = dt - datetime.timedelta(days=dt.weekday())
-                            dates.append(monday.strftime('%Y-%m-%d'))
+                            date_key = monday.strftime('%Y-%m-%d')
                         elif timeframe == "monthly":
-                            dates.append(dt.strftime('%Y-%m-01'))
+                            date_key = dt.strftime('%Y-%m-01')
                         else:
-                            dates.append(dt.strftime('%Y-%m-%d'))
+                            date_key = dt.strftime('%Y-%m-%d')
+                        map_key = date_key
                     else:
-                        dates.append("")
+                        date_key = ""
+                        map_key = f"__idx_{pos}"
+
+                    c_val = raw_closes[idx]
+                    h_val = raw_highs[idx]
+                    l_val = raw_lows[idx]
+                    o_val = raw_opens[idx] if (idx < len(raw_opens) and raw_opens[idx] is not None) else c_val
+                    v_val = raw_vols[idx] if (idx < len(raw_vols) and raw_vols[idx] is not None) else 0
+
+                    if map_key in candle_map:
+                        existing = candle_map[map_key]
+                        existing["high"] = max(existing["high"], h_val)
+                        existing["low"] = min(existing["low"], l_val)
+                        existing["close"] = c_val
+                        if v_val:
+                            existing["volume"] = max(existing["volume"], v_val)
+                    else:
+                        candle_map[map_key] = {
+                            "date": date_key,
+                            "open": o_val,
+                            "high": h_val,
+                            "low": l_val,
+                            "close": c_val,
+                            "volume": v_val,
+                        }
+
+                merged_bars = list(candle_map.values())
+                if len(merged_bars) < 30:
+                    return None
+
+                closes = [b["close"] for b in merged_bars]
+                highs = [b["high"] for b in merged_bars]
+                lows = [b["low"] for b in merged_bars]
+                opens = [b["open"] for b in merged_bars]
+                volumes = [b["volume"] for b in merged_bars]
+                dates = [b["date"] for b in merged_bars]
 
                 ltp = round(closes[-1], 2)
                 prev_close = round(closes[-2], 2) if len(closes) >= 2 else ltp
@@ -2387,18 +2488,13 @@ def run_technical_screener_scan_api():
                 ema9_latest = ema9_series[-1]
                 ema21_latest = ema21_series[-1]
 
-                # RSI 14
-                gains = [max(closes[i] - closes[i-1], 0) for i in range(1, len(closes))]
-                losses = [max(closes[i-1] - closes[i], 0) for i in range(1, len(closes))]
+                # RSI 14 (shared Wilder series aligned with native chart indicators)
+                rsi_pts, rsi_series = _compute_wilder_rsi_series(closes, dates)
                 rsi14 = None
-                if len(gains) >= 14:
-                    avg_gain = sum(gains[:14]) / 14.0
-                    avg_loss = sum(losses[:14]) / 14.0
-                    for i in range(14, len(gains)):
-                        avg_gain = (avg_gain * 13 + gains[i]) / 14.0
-                        avg_loss = (avg_loss * 13 + losses[i]) / 14.0
-                    rs = avg_gain / avg_loss if avg_loss != 0 else 100.0
-                    rsi14 = round(100.0 - (100.0 / (1.0 + rs)), 1) if avg_loss != 0 else 100.0
+                if rsi_series and rsi_series[-1] is not None:
+                    rsi14 = round(rsi_series[-1], 1)
+                elif rsi_pts and isinstance(rsi_pts[-1], dict) and rsi_pts[-1].get("value") is not None:
+                    rsi14 = round(rsi_pts[-1]["value"], 1)
 
                 # MACD
                 macd_line = [c12 - c26 for c12, c26 in zip(ema12_series[-len(ema26_series):], ema26_series)]
@@ -2439,7 +2535,10 @@ def run_technical_screener_scan_api():
                 matched_scanners = {}
 
                 if category == "trendlines":
-                    matched_scanners = _analyze_trendlines_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close)
+                    matched_scanners = _analyze_trendlines_for_stock(
+                        closes, highs, lows, dates, symbol, name, ltp, prev_close,
+                        opens=opens, volume=(volumes[-1] if volumes else 0), rsi=rsi14
+                    )
                 elif category == "triangles":
                     matched_scanners = _analyze_triangles_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close)
                 elif category == "channels":
