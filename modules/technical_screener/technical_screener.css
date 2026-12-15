@@ -499,23 +499,8 @@ input[type="text"].ts-search-input:focus {
 /* Grid of Screener Glass Cards */
 .ts-screeners-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
     gap: 16px;
-}
-
-@media (max-width: 768px) {
-    .ts-hero-strip {
-        padding: 14px 16px;
-    }
-    .ts-hero-title {
-        font-size: 18px;
-    }
-    .ts-screeners-grid {
-        grid-template-columns: 1fr;
-    }
-    .technical-screener-shell {
-        padding: 10px 0 24px 0;
-    }
 }
 
 /* Individual Screener Card */
@@ -532,6 +517,8 @@ input[type="text"].ts-search-input:focus {
     gap: 10px;
     transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     position: relative;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .ts-screener-card:hover {
@@ -988,4 +975,393 @@ input[type="text"].ts-search-input:focus {
     padding: 10px 22px;
     font-size: 13.5px;
     border-radius: 12px;
+}
+
+/* ==============================================================================
+   RESPONSIVE BREAKPOINTS (LAPTOP / TABLET / MOBILE PORTRAIT & LANDSCAPE)
+   ============================================================================== */
+.technical-screener-shell,
+#ts-scanners-container {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.technical-screener-shell {
+    max-width: 1680px;
+    overflow-x: hidden;
+}
+
+@media (max-width: 1120px) {
+    .ts-hero-strip {
+        padding: 12px 16px;
+        gap: 10px 12px;
+    }
+
+    .ts-hero-controls {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .ts-category-deck {
+        margin-bottom: 18px;
+    }
+
+    .ts-screeners-grid {
+        grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+        gap: 14px;
+    }
+}
+
+@media (max-width: 900px) {
+    .ts-filter-strip {
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+    .ts-search-box {
+        width: auto;
+        flex: 1 1 240px;
+        max-width: 360px;
+    }
+
+    .ts-stats-counter {
+        font-size: 11.5px;
+        line-height: 1.45;
+    }
+}
+
+@media (max-width: 768px) {
+    .technical-screener-shell {
+        padding: 2px 0 24px 0;
+    }
+
+    .ts-hero-strip {
+        padding: 12px;
+        border-radius: 14px;
+        margin-bottom: 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .ts-hero-title-row {
+        width: 100%;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px 8px;
+    }
+
+    .ts-hero-title {
+        font-size: 16.5px;
+    }
+
+    .ts-live-pulse-badge {
+        font-size: 10px;
+        padding: 2.5px 7px;
+    }
+
+    .ts-hero-controls {
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .ts-scope-segmented-bar {
+        flex: 1 1 100%;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 3px;
+        border-radius: 10px;
+        box-sizing: border-box;
+    }
+
+    .ts-scope-btn {
+        justify-content: center;
+        padding: 7px 6px;
+        font-size: 11.5px;
+        min-height: 34px;
+    }
+
+    .ts-watchlist-dropdown-wrap {
+        flex: 1 1 100%;
+        max-width: 100%;
+        width: 100%;
+        padding: 2px 10px;
+        border-radius: 10px;
+        min-height: 38px;
+        box-sizing: border-box;
+    }
+
+    .ts-watchlist-select,
+    select.ts-watchlist-select {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1;
+        font-size: 13px !important;
+    }
+
+    .ts-timeframe-dropdown-wrap {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        padding: 2px 10px;
+        border-radius: 10px;
+        min-height: 38px;
+        box-sizing: border-box;
+    }
+
+    .ts-timeframe-select,
+    select.ts-timeframe-select {
+        width: 100% !important;
+        flex: 1;
+        font-size: 13px !important;
+    }
+
+    .ts-hero-controls .ts-action-btn.primary {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        justify-content: center;
+        min-height: 38px;
+        border-radius: 10px;
+        font-size: 12.5px;
+        padding: 7px 12px;
+    }
+
+    .ts-category-deck {
+        padding: 6px 8px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+        gap: 6px;
+        scrollbar-width: none;
+        scroll-snap-type: x proximity;
+        overscroll-behavior-x: contain;
+    }
+
+    .ts-category-deck::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ts-cat-tab-btn {
+        padding: 7px 11px;
+        font-size: 12px;
+        border-radius: 9px;
+        gap: 6px;
+        flex-shrink: 0;
+        scroll-snap-align: start;
+        min-height: 36px;
+    }
+
+    .ts-cat-tab-badge {
+        font-size: 10px;
+        padding: 2px 6px;
+    }
+
+    .ts-filter-strip {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .ts-search-box {
+        width: 100%;
+        max-width: 100%;
+        flex: none;
+        padding: 8px 12px;
+        border-radius: 10px;
+        min-height: 40px;
+    }
+
+    .ts-search-box input.ts-search-input,
+    input[type="text"].ts-search-input {
+        font-size: 13.5px !important;
+    }
+
+    .ts-stats-counter {
+        font-size: 11px;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+
+    .ts-subgroup-block {
+        margin-bottom: 22px;
+    }
+
+    .ts-subgroup-header {
+        flex-wrap: wrap;
+        gap: 6px 8px;
+        margin-bottom: 12px;
+        padding-left: 0;
+    }
+
+    .ts-subgroup-title {
+        font-size: 14px;
+    }
+
+    .ts-screeners-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .ts-screener-card {
+        padding: 12px;
+        border-radius: 14px;
+        gap: 8px;
+    }
+
+    .ts-screener-card:hover {
+        transform: none;
+    }
+
+    .ts-screener-card.ts-skeleton {
+        height: 180px !important;
+    }
+
+    .ts-card-top {
+        gap: 8px;
+    }
+
+    .ts-card-title {
+        font-size: 13.5px;
+    }
+
+    .ts-card-desc {
+        font-size: 11px;
+        line-height: 1.35;
+    }
+
+    .ts-fav-star-btn {
+        width: 30px;
+        height: 30px;
+        font-size: 15px;
+    }
+
+    .ts-match-pill {
+        font-size: 10.5px;
+        padding: 3px 7px;
+    }
+
+    .ts-stocks-list {
+        max-height: 340px;
+        gap: 6px;
+        padding-right: 2px;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .ts-stock-row {
+        padding: 8px 10px;
+        gap: 6px;
+        border-radius: 9px;
+    }
+
+    .ts-stock-row-sub {
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .ts-stock-metric-pill {
+        flex: 1 1 160px;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        word-break: break-word;
+        line-height: 1.35;
+        padding: 3px 7px;
+    }
+
+    .ts-stock-actions {
+        margin-left: auto;
+        gap: 5px;
+    }
+
+    .ts-mini-btn {
+        font-size: 10.5px;
+        padding: 4px 10px;
+        min-height: 26px;
+        border-radius: 6px;
+    }
+
+    .ts-scan-prompt-wrap {
+        padding: 18px 2px;
+        min-height: 200px;
+    }
+
+    .ts-scan-prompt-card {
+        padding: 22px 16px;
+        border-radius: 16px;
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .ts-prompt-icon {
+        font-size: 32px;
+    }
+
+    .ts-prompt-title {
+        font-size: 16.5px;
+    }
+
+    .ts-prompt-desc {
+        font-size: 12.5px;
+    }
+
+    .ts-prompt-btn {
+        width: 100%;
+        justify-content: center;
+        min-height: 40px;
+    }
+
+    .ts-planned-banner {
+        padding: 24px 16px;
+        border-radius: 14px;
+    }
+}
+
+@media (max-width: 420px) {
+    .ts-scope-btn {
+        font-size: 11px;
+        padding: 6px 4px;
+        gap: 3px;
+    }
+
+    .ts-card-top {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .ts-card-top-actions {
+        margin-left: auto;
+    }
+
+    .ts-stock-ltp {
+        font-size: 12.5px;
+    }
+}
+
+@media (max-height: 520px) and (max-width: 920px) {
+    .ts-hero-strip {
+        padding: 10px 12px;
+        margin-bottom: 10px;
+    }
+
+    .ts-category-deck {
+        margin-bottom: 10px;
+    }
+
+    .ts-stocks-list {
+        max-height: 240px;
+    }
+}
+
+@media (max-height: 520px) and (min-width: 680px) and (max-width: 920px) {
+    .ts-screeners-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
 }
