@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import Blueprint, request, jsonify, session, render_template
 from modules.common.auth_utils import login_required
 from modules.common.data_paths import BASE_DATA_DIR, USER_DATA_DIR, APP_DATA_DIR
-from modules.common.ist_datetime import now_ist, today_ist_str
+from modules.common.ist_datetime import IST, now_ist, today_ist_str
 from db_store import load_technical_signals_db, save_technical_signals_db
 from modules.common.market_fetcher import (
     fiidii_cache,
@@ -28,6 +28,7 @@ from modules.common.indicators import calculate_indicators
 from modules.news.news_routes import get_stock_keywords
 
 from modules.insights.bullion_store import (
+    normalize_date_key,
     upsert_bullion_rate,
     get_bullion_history,
     get_latest_bullion_with_changes
@@ -635,6 +636,29 @@ FALLBACK_BULLION_RATES = {
     "source": "https://www.livechennai.com/gold_silverrate.asp"
 }
 
+def _parse_scraped_update_time(raw_update_time, target_iso_date):
+    """Parse scraped timestamp string into an IST ISO string only if its date matches target_iso_date."""
+    if not raw_update_time:
+        return None
+    cleaned = str(raw_update_time).strip()
+    for fmt in (
+        "%d/%m/%Y %I:%M:%S %p",
+        "%d/%m/%Y %I:%M %p",
+        "%d-%m-%Y %I:%M:%S %p",
+        "%d-%m-%Y %I:%M %p",
+        "%d/%b/%Y %I:%M:%S %p",
+        "%d/%b/%Y %I:%M %p",
+    ):
+        try:
+            dt = datetime.datetime.strptime(cleaned, fmt).replace(tzinfo=IST)
+            if dt.strftime("%Y-%m-%d") == target_iso_date:
+                return dt.isoformat()
+            return None
+        except ValueError:
+            continue
+    return None
+
+
 def fetch_live_gold_silver_rates(force_refresh=False):
     """
     Schedule-aware Bullion (Gold & Silver) Fetcher & Cache:
@@ -811,7 +835,9 @@ def fetch_live_gold_silver_rates(force_refresh=False):
                     g22_1 = _c_val(g_cols[3])
                     s_1 = silver_map.get(d_txt, 0.0)
                     if g24_1 > 0:
-                        upsert_bullion_rate(d_txt, g24_1, g22_1, s_1)
+                        row_iso, _ = normalize_date_key(d_txt)
+                        row_updated_at = _parse_scraped_update_time(result.get("update_time"), row_iso)
+                        upsert_bullion_rate(d_txt, g24_1, g22_1, s_1, updated_at=row_updated_at)
 
         _BULLION_CACHE["last_scrape_success"] = now
         latest_rec = get_latest_bullion_with_changes()

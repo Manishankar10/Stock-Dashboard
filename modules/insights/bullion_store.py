@@ -14,6 +14,7 @@ import sqlite3
 import re
 from datetime import datetime
 from modules.common.data_paths import APP_DATA_DIR
+from modules.common.ist_datetime import now_ist, to_ist
 
 BULLION_DB_FILE = os.path.join(APP_DATA_DIR, "bullion.db")
 BULLION_JSON_FILE = os.path.join(APP_DATA_DIR, "bullion_history.json")
@@ -26,6 +27,17 @@ def _get_connection():
     return conn
 
 
+def format_bullion_update_time(updated_at_val):
+    """Format stored bullion updated_at value into compact IST display ('DD/MM/YYYY H:MM AM/PM')."""
+    if not updated_at_val or not str(updated_at_val).strip():
+        return ""
+    try:
+        dt = to_ist(str(updated_at_val).strip())
+        hour12 = dt.hour % 12 or 12
+        ampm = "AM" if dt.hour < 12 else "PM"
+        return f"{dt.strftime('%d/%m/%Y')} {hour12}:{dt.minute:02d} {ampm}"
+    except Exception:
+        return ""
 def init_bullion_db():
     """Create bullion_rates table if not exists."""
     with _get_connection() as conn:
@@ -86,7 +98,7 @@ def upsert_bullion_rate(date_str, gold_24k_1g, gold_22k_1g, silver_1g, updated_a
     if p24 <= 0 and p22 <= 0 and psilver <= 0:
         return False
 
-    now_iso = updated_at or datetime.now().isoformat()
+    now_iso = updated_at or now_ist().isoformat()
 
     with _get_connection() as conn:
         conn.execute("""
@@ -174,6 +186,7 @@ def get_bullion_history():
             "date": curr["date"],
             "date_display": curr["date_display"] or curr["date"],
             "updated_at": curr["updated_at"],
+            "update_time": format_bullion_update_time(curr["updated_at"]),
             # 24 Karat
             "gold_24k_1g": g24_1g,
             "gold_24k_8g": g24_8g,

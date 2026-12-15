@@ -1300,14 +1300,34 @@
             }
         }
 
+        function formatBullionUpdatedAt(rawVal) {
+            if (!rawVal) return '';
+            const dt = new Date(rawVal);
+            if (isNaN(dt.getTime())) return '';
+            const parts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Kolkata',
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true
+            }).formatToParts(dt);
+            const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+            return `${map.day}/${map.month}/${map.year} ${map.hour}:${map.minute} ${(map.dayPeriod || '').toUpperCase()}`.trim();
+        }
+
         function renderInsightsBullionUI(data) {
             const mount = document.getElementById('insights-bullion-mount');
             const dateBadge = document.getElementById('bullion-date-badge');
             const updateTime = document.getElementById('bullion-update-time');
             if (!mount || !data) return;
 
-            if (dateBadge && data.date) dateBadge.innerText = data.date;
-            if (updateTime && data.update_time) updateTime.innerText = `⏱️ Updated: ${data.update_time}`;
+            if (dateBadge && (data.date || data.date_display)) dateBadge.innerText = data.date || data.date_display;
+            if (updateTime) {
+                const updatedLabel = data.update_time || formatBullionUpdatedAt(data.updated_at);
+                updateTime.innerText = updatedLabel ? `⏱️ Updated: ${updatedLabel}` : '⏱️ Updated: --';
+            }
 
             const f22k_1g = data.gold_22k_1g ? '₹' + data.gold_22k_1g.toLocaleString('en-IN') : '₹13,515';
             const f22k_8g = data.gold_22k_8g ? '₹' + data.gold_22k_8g.toLocaleString('en-IN') : '₹1,08,120';
