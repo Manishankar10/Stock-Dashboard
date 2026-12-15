@@ -494,13 +494,18 @@ def _format_rsi_divergence_payload(selected_items):
             'time1': p1['time'],
             'price1': p1['price'],
             'rsi1': p1['rsi'],
+            'r_time1': p1['r_time'],
             'time2': p2['time'],
             'price2': p2['price'],
-            'rsi2': p2['rsi']
+            'rsi2': p2['rsi'],
+            'r_time2': p2['r_time'],
+            'score': round(item['score'], 2)
         })
 
         price_lines.append({
             'type': 'trendline',
+            'kind': kind,
+            'isNearZone': item['is_near_zone'],
             'time1': p1['time'],
             'price1': p1['price'],
             'time2': p2['time'],
@@ -515,6 +520,8 @@ def _format_rsi_divergence_payload(selected_items):
         rsi_lines.append({
             'type': 'trendline',
             'pane': 'rsi',
+            'kind': kind,
+            'isNearZone': item['is_near_zone'],
             'time1': p1['r_time'],
             'value1': p1['rsi'],
             'time2': p2['r_time'],
@@ -561,16 +568,35 @@ def _format_rsi_divergence_payload(selected_items):
     }
 
 
+def _empty_rsi_divergence_by_kind():
+    """Return an empty per-kind divergence signal map."""
+    return {k: [] for k in ('reg_bull', 'reg_bear', 'hid_bull', 'hid_bear')}
+
+
 def _detect_rsi_divergences(candles, times, rsi_by_idx, max_divergences=5):
     """
     Detect Regular & Hidden Bullish/Bearish RSI(14) divergences using candle wicks.
-    Returns up to `max_divergences` most recent non-overlapping setups per chart history.
+    Returns up to `max_divergences` most recent non-overlapping setups per chart history,
+    plus `by_kind` signals so direct chart settings can filter/recombine any enabled subset.
     """
     candidates = _collect_rsi_divergence_candidates(candles, times, rsi_by_idx)
     if not candidates:
-        return _format_rsi_divergence_payload([])
+        empty = _format_rsi_divergence_payload([])
+        empty['by_kind'] = _empty_rsi_divergence_by_kind()
+        return empty
+
     selected = _select_non_overlapping_divergences(candidates, limit=max_divergences)
-    return _format_rsi_divergence_payload(selected)
+    payload = _format_rsi_divergence_payload(selected)
+    by_kind = {}
+    for kind in ('reg_bull', 'reg_bear', 'hid_bull', 'hid_bear'):
+        kind_cands = [c for c in candidates if c['kind'] == kind]
+        if kind_cands:
+            kind_sel = _select_non_overlapping_divergences(kind_cands, limit=max_divergences)
+            by_kind[kind] = _format_rsi_divergence_payload(kind_sel)['signals']
+        else:
+            by_kind[kind] = []
+    payload['by_kind'] = by_kind
+    return payload
 
 
 def detect_rsi_divergences_by_type(candles, max_age_bars=45, max_per_type=5):
@@ -627,7 +653,11 @@ def calculate_indicators(candles, enabled=None):
             'st_trigger_series': [], 'st_trigger_buy': [], 'st_trigger_sell': [], 'st_trigger_info': {},
             'macd_line': [], 'macd_signal': [], 'macd_hist': [],
             'rsi': [],
-            'rsi_divergence': {'signals': [], 'price_lines': [], 'price_markers': [], 'rsi_lines': [], 'rsi_markers': []}
+            'rsi_divergence': {
+                'signals': [], 'price_lines': [], 'price_markers': [],
+                'rsi_lines': [], 'rsi_markers': [],
+                'by_kind': _empty_rsi_divergence_by_kind()
+            }
         }
 
     enabled_set = None
@@ -743,7 +773,11 @@ def calculate_indicators(candles, enabled=None):
     need_rsi = enabled_set is None or 'rsi' in enabled_set or need_rsi_div
     rsi, rsi_by_idx = _compute_wilder_rsi_series(closes, times) if need_rsi else ([], [None] * n)
 
-    rsi_divergence = _detect_rsi_divergences(candles, times, rsi_by_idx, max_divergences=5) if need_rsi_div else _format_rsi_divergence_payload([])
+    if need_rsi_div:
+        rsi_divergence = _detect_rsi_divergences(candles, times, rsi_by_idx, max_divergences=5)
+    else:
+        rsi_divergence = _format_rsi_divergence_payload([])
+        rsi_divergence['by_kind'] = _empty_rsi_divergence_by_kind()
             
     # Gann 2-Day Swing Low (Trailing Stop)
     gann_2day = []

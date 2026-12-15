@@ -434,7 +434,13 @@
                                 </div>
                                 <div class="popover-divider"></div>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkRsi" checked onchange="toggleIndicators()"> <span style="color:#e040fb">RSI 14</span></label>
-                                <label class="popover-item-checkbox"><input type="checkbox" id="chkRsiDiv" checked onchange="toggleIndicators()"> <span style="color:#eab308; font-weight: 600;">RSI Divergence (Price &amp; RSI)</span></label>
+                                <div class="popover-item-checkbox natno-popover-row">
+                                    <label class="natno-popover-label">
+                                        <input type="checkbox" id="chkRsiDiv" checked onchange="toggleIndicators()">
+                                        <span style="color:#eab308; font-weight: 600;">RSI Divergence (Price &amp; RSI)</span>
+                                    </label>
+                                    <button type="button" class="natno-gear-btn" onclick="event.preventDefault(); event.stopPropagation(); closeAllChartPopovers(); openRsiDivSettingsModal();" title="RSI Divergence Settings">⚙️</button>
+                                </div>
                                 <label class="popover-item-checkbox"><input type="checkbox" id="chkMacd" onchange="toggleIndicators()"> <span style="color:#3b82f6">MACD</span></label>
                             </div>
                         </div>
@@ -710,7 +716,7 @@
                         <span id="legEma21Wrapper" style="display: none;">EMA 21: <span class="legend-val" style="color:#a855f7" id="legEma21">-</span> | </span>
                         Gann 2-Day: <span class="legend-val" style="color:#ffffff" id="legGann2Day">-</span>
                     </div>
-                    <div class="legend-item" id="legRsiGroup">RSI: <span class="legend-val" style="color:#e040fb" id="legRsi">-</span><span id="legRsiDivBadge" style="display: none; margin-left: 6px; font-weight: 700;"></span></div>
+                    <div class="legend-item" id="legRsiGroup">RSI: <span class="legend-val" style="color:#e040fb" id="legRsi">-</span><span id="legRsiDivBadge" style="display: none; margin-left: 6px; font-weight: 700;"></span><button type="button" id="legRsiDivGearBtn" class="rsidiv-legend-gear-btn" onclick="openRsiDivSettingsModal()" title="RSI Divergence Settings (Direct Chart)" style="display: none;">⚙️</button></div>
                     <div class="legend-item" id="legMacdGroup" style="display: none;">MACD: <span class="legend-val" style="color:#3b82f6" id="legMacd">-</span></div>
                     <div class="legend-item" id="legNaturalNoGroup" style="display: none; cursor: pointer;" onclick="openNaturalNoSettingsModal()" title="Click to configure Natural No. degrees">Natural No.: <span class="legend-val" style="color:#94a3b8" id="legNaturalNoSummary">8/8 deg</span> ⚙️</div>
                 </div>
@@ -1612,6 +1618,86 @@
                 <div style="display: flex; gap: 8px;">
                     <button type="button" class="btn-secondary" style="padding: 7px 14px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="closeNaturalNoSettingsModal()">Cancel</button>
                     <button type="button" class="btn-primary" style="padding: 7px 16px; font-size: 12px; font-weight: 600; border-radius: 8px; cursor: pointer;" onclick="saveNaturalNoSettingsModal()">💾 Save Changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         RSI DIVERGENCE SETTINGS MODAL (TradingView Style)
+    ========================================================= -->
+    <div id="rsiDivSettingsModal" class="small-modal" style="display: none; position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 100112; background: rgba(15,23,42,0.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); align-items: center; justify-content: center;" onclick="if(event.target === this) closeRsiDivSettingsModal()">
+        <div class="small-modal-content rsidiv-modal-content" style="width: 660px; max-width: 96vw; padding: 0; border-radius: 12px; background: var(--modal-bg, #1e222d); border: 1px solid var(--border-color, #363a45); box-shadow: 0 24px 60px rgba(0,0,0,0.65); margin: auto; overflow: hidden;">
+            <!-- TradingView Dialog Header -->
+            <div class="rsidiv-modal-header">
+                <div>
+                    <h3 class="rsidiv-modal-title">
+                        <span>📈</span>
+                        <span>RSI Divergence</span>
+                        <span class="rsidiv-tv-tag">Style</span>
+                    </h3>
+                    <div id="rsiDivModeNotice" class="rsidiv-modal-subtitle">Customizes direct chart view · Technical Screener keeps scanner defaults</div>
+                </div>
+                <button type="button" class="rsidiv-close-btn" onclick="closeRsiDivSettingsModal()" title="Close">&times;</button>
+            </div>
+
+            <div class="rsidiv-modal-body">
+                <!-- TradingView Top Display & Preset Bar -->
+                <div class="rsidiv-top-controls">
+                    <div class="rsidiv-toggles-left">
+                        <label class="rsidiv-inline-check">
+                            <input type="checkbox" id="rsiDivMasterEnabled" onchange="onRsiDivMasterToggle(this.checked)">
+                            <span>Enable</span>
+                        </label>
+                        <label class="rsidiv-inline-check">
+                            <input type="checkbox" id="rsiDivShowLabels" onchange="onRsiDivOptionToggle('showLabels', this.checked)">
+                            <span>Labels</span>
+                        </label>
+                        <label class="rsidiv-inline-check">
+                            <input type="checkbox" id="rsiDivShowMarkers" onchange="onRsiDivOptionToggle('showMarkers', this.checked)">
+                            <span>Arrows</span>
+                        </label>
+                        <label class="rsidiv-inline-check">
+                            <input type="checkbox" id="rsiDivShowZoneTag" onchange="onRsiDivOptionToggle('showZoneTag', this.checked)">
+                            <span>OS/OB Tag</span>
+                        </label>
+                    </div>
+                    <div class="rsidiv-quick-btns">
+                        <button type="button" class="rsidiv-quick-btn" onclick="setRsiDivBulkVisibility('all')" title="Enable all 4 divergence types">All</button>
+                        <button type="button" class="rsidiv-quick-btn" onclick="setRsiDivBulkVisibility('regular')" title="Enable only Regular divergences">Regular</button>
+                        <button type="button" class="rsidiv-quick-btn" onclick="setRsiDivBulkVisibility('hidden')" title="Enable only Hidden divergences">Hidden</button>
+                        <button type="button" class="rsidiv-quick-btn" onclick="setRsiDivBulkVisibility('none')" title="Disable all 4 divergence types">None</button>
+                    </div>
+                </div>
+
+                <!-- TradingView Style Plot Table -->
+                <div class="rsidiv-table-card">
+                    <div class="rsidiv-grid-header">
+                        <span>Divergence Type</span>
+                        <span style="text-align: center;">Color</span>
+                        <span style="text-align: center;">Line Style</span>
+                        <span style="text-align: center;">Thickness (px)</span>
+                        <span style="text-align: center;">Preview</span>
+                    </div>
+                    <div id="rsiDivRowsList" class="rsidiv-rows-list"></div>
+                </div>
+
+                <!-- Calculation Summary Strip -->
+                <div class="rsidiv-inputs-bar">
+                    <span><strong>RSI Length:</strong> 14 (Wilder)</span>
+                    <span>•</span>
+                    <span><strong>Source:</strong> Candle Wicks (High / Low)</span>
+                    <span>•</span>
+                    <span><strong>Max Setups:</strong> Up to 5 non-overlapping</span>
+                </div>
+            </div>
+
+            <!-- TradingView Footer Bar -->
+            <div class="rsidiv-modal-footer">
+                <button type="button" class="rsidiv-reset-btn" onclick="resetRsiDivSettingsToDefaults()">↺ Defaults</button>
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="btn-secondary" style="padding: 7px 16px; font-size: 12.5px; font-weight: 600; border-radius: 6px; cursor: pointer;" onclick="closeRsiDivSettingsModal()">Cancel</button>
+                    <button type="button" class="rsidiv-ok-btn" onclick="saveRsiDivSettingsModal()">Ok</button>
                 </div>
             </div>
         </div>
