@@ -4165,7 +4165,7 @@
     .main-content-wrapper > .container > .tab-content#tab-industries-overview,
     .main-content-wrapper > .container > .tab-content#tab-shareholding,
     .main-content-wrapper > .container > .tab-content#tab-peoples {
-        padding: 8px 6px calc(24px + var(--safe-area-bottom, 0px)) !important;
+        padding: 8px 0 calc(24px + var(--safe-area-bottom, 0px)) !important;
         box-sizing: border-box !important;
     }
 }

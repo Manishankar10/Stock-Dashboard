@@ -15,7 +15,7 @@
       "issue_size": "₹72.75 Cr",
       "lot_size": 600.0,
       "min_investment": 116400.0,
-      "subscription": 0.17,
+      "subscription": 0.2,
       "gmp": 25.0,
       "gmp_min": 25.0,
       "gmp_max": 25.0,
@@ -52,7 +52,7 @@
       "issue_size": "₹16.18 Cr",
       "lot_size": 1600.0,
       "min_investment": 123200.0,
-      "subscription": 0.39,
+      "subscription": 0.42,
       "gmp": 8.0,
       "gmp_min": 0.0,
       "gmp_max": 8.0,
@@ -126,7 +126,7 @@
       "issue_size": "₹39.96 Cr",
       "lot_size": 1200.0,
       "min_investment": 120000.0,
-      "subscription": 0.23,
+      "subscription": 0.25,
       "gmp": 0.0,
       "gmp_min": 0.0,
       "gmp_max": 0.0,
@@ -423,10 +423,10 @@
       "lot_size": 35.0,
       "min_investment": 14875.0,
       "subscription": null,
-      "gmp": 100.0,
-      "gmp_min": 100.0,
-      "gmp_max": 100.0,
-      "gmp_pct": 23.53,
+      "gmp": 97.0,
+      "gmp_min": 97.0,
+      "gmp_max": 97.0,
+      "gmp_pct": 22.82,
       "source_count": 1,
       "confidence": "Moderate",
       "score": null,
@@ -434,7 +434,7 @@
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/carlsberg-india-ipo/2343/",
-          "gmp": 100.0
+          "gmp": 97.0
         }
       ],
       "detail_url": "https://www.investorgain.com/gmp/carlsberg-india-ipo/2343/"
@@ -518,7 +518,7 @@
       "issue_size": "₹72.08 Cr",
       "lot_size": 800.0,
       "min_investment": 142400.0,
-      "subscription": 1.36,
+      "subscription": 1.49,
       "gmp": 1.0,
       "gmp_min": 1.0,
       "gmp_max": 30.0,
@@ -555,11 +555,11 @@
       "issue_size": "₹1329.26 Cr",
       "lot_size": 118.0,
       "min_investment": 14986.0,
-      "subscription": 28.7,
-      "gmp": 55.0,
+      "subscription": 31.37,
+      "gmp": 58.0,
       "gmp_min": 52.0,
-      "gmp_max": 55.0,
-      "gmp_pct": 43.31,
+      "gmp_max": 58.0,
+      "gmp_pct": 45.67,
       "source_count": 2,
       "confidence": "High",
       "score": null,
@@ -567,7 +567,7 @@
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/atomberg-technologies-ipo/2381/",
-          "gmp": 55.0
+          "gmp": 58.0
         },
         {
           "label": "IPOWatch GMP",
@@ -592,7 +592,7 @@
       "issue_size": "₹3350.00 Cr",
       "lot_size": 1153.0,
       "min_investment": 14989.0,
-      "subscription": 1.15,
+      "subscription": 1.18,
       "gmp": 0.1,
       "gmp_min": 0.1,
       "gmp_max": 0.3,
@@ -667,10 +667,10 @@
       "lot_size": 83.0,
       "min_investment": 14857.0,
       "subscription": 2.85,
-      "gmp": 2.25,
+      "gmp": 2.0,
       "gmp_min": 2.0,
-      "gmp_max": 2.25,
-      "gmp_pct": 1.26,
+      "gmp_max": 2.0,
+      "gmp_pct": 1.12,
       "source_count": 2,
       "confidence": "High",
       "score": null,
@@ -678,7 +678,7 @@
         {
           "label": "InvestorGain Live",
           "url": "https://www.investorgain.com/gmp/social-worth-technologies-ipo/2319/",
-          "gmp": 2.25
+          "gmp": 2.0
         },
         {
           "label": "IPOWatch GMP",
@@ -1463,9 +1463,9 @@
       "detail_url": "/ipo/fibe-ipo"
     }
   ],
-  "generated_at": "2026-12-15T07:17:01+00:00",
-  "generated_display": "InvestorGain & IPOWatch Multi-Source Live Sync · 15 Dec 2026, 12:47 PM IST",
-  "fetched_at": "2026-12-15T07:17:01+00:00",
+  "generated_at": "2026-12-15T07:34:33+00:00",
+  "generated_display": "InvestorGain & IPOWatch Multi-Source Live Sync · 15 Dec 2026, 01:04 PM IST",
+  "fetched_at": "2026-12-15T07:34:33+00:00",
   "provider": "InvestorGain & IPOWatch Multi-Source",
   "provider_url": "https://www.investorgain.com/report/live-ipo-gmp/331/",
   "provider_data_url": "https://www.investorgain.com/report/live-ipo-gmp/331/",

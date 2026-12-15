@@ -117,7 +117,7 @@
         .container { max-width: 1400px; width: 100%; padding: 0 10px; margin: 0 auto; box-sizing: border-box; }
         @media (min-width: 769px) {
             .main-content-wrapper > .container {
-                padding: 12px 18px 24px;
+                padding: 14px 24px 28px;
             }
         }
         
@@ -4986,7 +4986,7 @@
     .main-content-wrapper > .container > .tab-content#tab-industries-overview,
     .main-content-wrapper > .container > .tab-content#tab-shareholding,
     .main-content-wrapper > .container > .tab-content#tab-peoples {
-        padding: 14px 20px 32px !important;
+        padding: 4px 0 24px !important;
         box-sizing: border-box !important;
     }
 }
