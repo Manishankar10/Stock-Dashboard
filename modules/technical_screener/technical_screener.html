@@ -53,7 +53,7 @@
                     </select>
                 </div>
 
-                <button type="button" class="ts-action-btn primary" id="ts-btn-refresh-scan" onclick="triggerTechnicalScreenerScan(true)" title="Run real-time scan">
+                <button type="button" class="ts-action-btn primary" id="ts-btn-refresh-scan" onclick="triggerTechnicalScreenerScan(true)" title="Force real-time scan using live Current Market Price (CMP)">
                     <span id="ts-refresh-icon">🔄</span>
                     <span id="ts-refresh-label">Scan Now</span>
                 </button>
@@ -62,30 +62,30 @@
 
         <!-- 2. Floating Parent Category Navigation Deck -->
         <nav class="ts-category-deck" id="ts-category-deck" aria-label="Screener Parent Categories">
-            <!-- Dynamically populated from Collection 1 hierarchy -->
-            <button type="button" class="ts-cat-tab-btn active" onclick="switchTechnicalScreenerCategory('smart_scanners')">
+            <!-- Dynamically populated from Collection 1 hierarchy + Favorites tab -->
+            <button type="button" class="ts-cat-tab-btn active" onclick="switchTechnicalScreenerCategory('favorites')">
+                <span>⭐</span><span>Favorites</span>
+                <span class="ts-cat-tab-badge">0 Saved</span>
+            </button>
+            <button type="button" class="ts-cat-tab-btn" onclick="switchTechnicalScreenerCategory('smart_scanners')">
                 <span>⚡</span><span>Smart Scanners</span>
-                <span class="ts-cat-tab-badge">16 Active</span>
+                <span class="ts-cat-tab-badge">36 Active</span>
             </button>
             <button type="button" class="ts-cat-tab-btn" onclick="switchTechnicalScreenerCategory('trendlines')">
                 <span>📈</span><span>Trendlines</span>
-                <span class="ts-cat-tab-badge">16 Active</span>
+                <span class="ts-cat-tab-badge">18 Active</span>
             </button>
             <button type="button" class="ts-cat-tab-btn" onclick="switchTechnicalScreenerCategory('triangles')">
                 <span>📐</span><span>Triangles</span>
-                <span class="ts-cat-tab-badge">8 Active</span>
+                <span class="ts-cat-tab-badge">10 Active</span>
             </button>
             <button type="button" class="ts-cat-tab-btn" onclick="switchTechnicalScreenerCategory('channels')">
                 <span>⏸️</span><span>Channels</span>
-                <span class="ts-cat-tab-badge">10 Active</span>
+                <span class="ts-cat-tab-badge">12 Active</span>
             </button>
             <button type="button" class="ts-cat-tab-btn" onclick="switchTechnicalScreenerCategory('nr_wr')">
                 <span>📏</span><span>NR / WR</span>
-                <span class="ts-cat-tab-badge">18 Active</span>
-            </button>
-            <button type="button" class="ts-cat-tab-btn" onclick="switchTechnicalScreenerCategory('chart_patterns')">
-                <span>📊</span><span>Popular Patterns</span>
-                <span class="ts-cat-tab-badge">26 Active</span>
+                <span class="ts-cat-tab-badge">21 Active</span>
             </button>
         </nav>
 

@@ -1317,13 +1317,73 @@
             return `${map.day}/${map.month}/${map.year} ${map.hour}:${map.minute} ${(map.dayPeriod || '').toUpperCase()}`.trim();
         }
 
+        const BULLION_SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+        function getIstIsoOffsetDate(dayOffset = 0) {
+            const istTodayStr = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Kolkata',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            }).format(new Date());
+            if (!dayOffset) return istTodayStr;
+            const [y, m, d] = istTodayStr.split('-').map(Number);
+            return new Date(Date.UTC(y, m - 1, d + dayOffset)).toISOString().slice(0, 10);
+        }
+
+        function parseBullionDateParts(rawVal) {
+            if (!rawVal) return null;
+            const cleaned = String(rawVal).trim().split('T')[0];
+            if (!cleaned) return null;
+
+            let m = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+            if (m) {
+                return { year: Number(m[1]), monthIdx: Number(m[2]) - 1, day: Number(m[3]) };
+            }
+
+            m = cleaned.match(/^(\d{1,2})[/\-\s]([A-Za-z]{3,9})[/\-\s](\d{2,4})$/);
+            if (m) {
+                const monShort = m[2].slice(0, 3).toLowerCase();
+                const monthIdx = BULLION_SHORT_MONTHS.findIndex(mon => mon.toLowerCase() === monShort);
+                if (monthIdx !== -1) {
+                    const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+                    return { year, monthIdx, day: Number(m[1]) };
+                }
+            }
+
+            m = cleaned.match(/^(\d{1,2})[/\-](\d{1,2})[/\-](\d{2,4})$/);
+            if (m) {
+                const year = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+                return { year, monthIdx: Number(m[2]) - 1, day: Number(m[1]) };
+            }
+            return null;
+        }
+
+        function formatBullionDateBadge(rawDate, rawDisplay) {
+            const parts = parseBullionDateParts(rawDate) || parseBullionDateParts(rawDisplay);
+            if (!parts) return rawDisplay || rawDate || '--';
+
+            const { year, monthIdx, day } = parts;
+            const probe = new Date(Date.UTC(year, monthIdx, day));
+            if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== monthIdx || probe.getUTCDate() !== day) {
+                return rawDisplay || rawDate || '--';
+            }
+
+            const iso = `${String(year).padStart(4, '0')}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            if (iso === getIstIsoOffsetDate(0)) return 'Today';
+            if (iso === getIstIsoOffsetDate(-1)) return 'Yesterday';
+            return `${String(day).padStart(2, '0')} ${BULLION_SHORT_MONTHS[monthIdx]} ${year}`;
+        }
+
         function renderInsightsBullionUI(data) {
             const mount = document.getElementById('insights-bullion-mount');
             const dateBadge = document.getElementById('bullion-date-badge');
             const updateTime = document.getElementById('bullion-update-time');
             if (!mount || !data) return;
 
-            if (dateBadge && (data.date || data.date_display)) dateBadge.innerText = data.date || data.date_display;
+            if (dateBadge && (data.date || data.date_display)) {
+                dateBadge.innerText = formatBullionDateBadge(data.date, data.date_display);
+            }
             if (updateTime) {
                 const updatedLabel = data.update_time || formatBullionUpdatedAt(data.updated_at);
                 updateTime.innerText = updatedLabel ? `⏱️ Updated: ${updatedLabel}` : '⏱️ Updated: --';

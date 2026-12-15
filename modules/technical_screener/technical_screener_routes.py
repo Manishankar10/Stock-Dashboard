@@ -26,7 +26,7 @@ _SCREENER_LOCK = threading.Lock()
 
 def _get_master_screener_hierarchy():
     """
-    Returns the complete hierarchy of the 6 parent categories and all screener definitions.
+    Returns the complete hierarchy of the 5 parent categories and all screener definitions.
     Collection 1: technical_screener_hierarchy
     """
     return {
@@ -35,8 +35,8 @@ def _get_master_screener_hierarchy():
                 "id": "smart_scanners",
                 "name": "Smart Scanners",
                 "icon": "⚡",
-                "badge": "16 Scanners",
-                "description": "Institutional Moving Averages, Momentum, Trend & Volatility Indicators",
+                "badge": "36 Active",
+                "description": "Institutional Moving Averages, Momentum, Reversals & Classic Chart Patterns",
                 "status": "ready",
                 "phase": 1,
                 "subgroups": [
@@ -67,6 +67,38 @@ def _get_master_screener_hierarchy():
                             "death_cross",
                             "low_52w"
                         ]
+                    },
+                    {
+                        "id": "classic_reversals",
+                        "name": "Double / Triple Tops, Bottoms & H&S",
+                        "screeners": [
+                            "double_bottom",
+                            "double_bottom_potential",
+                            "double_bottom_init",
+                            "double_top",
+                            "double_top_potential",
+                            "double_top_init",
+                            "triple_bottom",
+                            "triple_bottom_potential",
+                            "triple_top",
+                            "triple_top_potential",
+                            "reverse_head_shoulder",
+                            "reverse_head_shoulder_potential",
+                            "head_shoulder",
+                            "head_shoulder_potential"
+                        ]
+                    },
+                    {
+                        "id": "base_v_patterns",
+                        "name": "Cup, Rounding & V Patterns",
+                        "screeners": [
+                            "cup_and_handle",
+                            "cup_and_handle_inverse",
+                            "rounding_bottom",
+                            "rounding_top",
+                            "v_pattern",
+                            "inverse_v_pattern"
+                        ]
                     }
                 ]
             },
@@ -74,8 +106,8 @@ def _get_master_screener_hierarchy():
                 "id": "trendlines",
                 "name": "Trendlines",
                 "icon": "📈",
-                "badge": "16 Active",
-                "description": "Rising, Falling, Horizontal Trendlines & 4-Type RSI Divergence Trendlines",
+                "badge": "18 Active",
+                "description": "Rising, Falling, Horizontal, Swing Structure & 4-Type RSI Divergence Trendlines",
                 "status": "ready",
                 "phase": 2,
                 "subgroups": [
@@ -118,6 +150,14 @@ def _get_master_screener_hierarchy():
                             "rsi_hid_bull_div",
                             "rsi_hid_bear_div"
                         ]
+                    },
+                    {
+                        "id": "swing_structure_trendlines",
+                        "name": "Swing Structure Trendlines",
+                        "screeners": [
+                            "higher_highs_lows",
+                            "lower_highs_lows"
+                        ]
                     }
                 ]
             },
@@ -125,8 +165,8 @@ def _get_master_screener_hierarchy():
                 "id": "triangles",
                 "name": "Triangles",
                 "icon": "📐",
-                "badge": "8 Active",
-                "description": "Ascending, Descending & Symmetrical Geometric Triangle Breakouts",
+                "badge": "10 Active",
+                "description": "Ascending, Descending, Symmetrical Triangles & Pennant Coils",
                 "status": "ready",
                 "phase": 3,
                 "subgroups": [
@@ -155,6 +195,14 @@ def _get_master_screener_hierarchy():
                             "symmetrical_triangle_breakout",
                             "symmetrical_triangle_breakdown"
                         ]
+                    },
+                    {
+                        "id": "pennants_wedges",
+                        "name": "Pennants & Contracting Wedges",
+                        "screeners": [
+                            "bullish_pennant",
+                            "bearish_pennant"
+                        ]
                     }
                 ]
             },
@@ -162,8 +210,8 @@ def _get_master_screener_hierarchy():
                 "id": "channels",
                 "name": "Channels",
                 "icon": "⏸️",
-                "badge": "10 Active",
-                "description": "Ascending, Descending & Rectangle Dynamic Price Channels",
+                "badge": "12 Active",
+                "description": "Ascending, Descending, Rectangle & Flag Consolidation Channels",
                 "status": "ready",
                 "phase": 4,
                 "subgroups": [
@@ -194,6 +242,14 @@ def _get_master_screener_hierarchy():
                             "rectangle_channel_breakdown",
                             "rectangle_channel_potential"
                         ]
+                    },
+                    {
+                        "id": "flag_channels",
+                        "name": "Flag Consolidation Channels",
+                        "screeners": [
+                            "bullish_flag",
+                            "bearish_flag"
+                        ]
                     }
                 ]
             },
@@ -201,7 +257,7 @@ def _get_master_screener_hierarchy():
                 "id": "nr_wr",
                 "name": "NR / WR",
                 "icon": "📏",
-                "badge": "18 Active",
+                "badge": "21 Active",
                 "description": "Narrow Range (NR) Volatility Contraction & Wide Range (WR) Expansion",
                 "status": "ready",
                 "phase": 5,
@@ -237,55 +293,6 @@ def _get_master_screener_hierarchy():
                             "wr20",
                             "wr20_bull_cont",
                             "wr20_bear_cont"
-                        ]
-                    }
-                ]
-            },
-            {
-                "id": "chart_patterns",
-                "name": "Popular Chart Patterns",
-                "icon": "📊",
-                "badge": "26 Active",
-                "description": "Classic Reversal & Continuation Patterns (Double/Triple, H&S, Flags, Cups)",
-                "status": "ready",
-                "phase": 6,
-                "subgroups": [
-                    {
-                        "id": "bullish_patterns",
-                        "name": "Bullish Patterns",
-                        "screeners": [
-                            "double_bottom",
-                            "double_bottom_potential",
-                            "double_bottom_init",
-                            "triple_bottom",
-                            "triple_bottom_potential",
-                            "reverse_head_shoulder",
-                            "reverse_head_shoulder_potential",
-                            "higher_highs_lows",
-                            "rounding_bottom",
-                            "bullish_flag",
-                            "cup_and_handle",
-                            "bullish_pennant",
-                            "v_pattern"
-                        ]
-                    },
-                    {
-                        "id": "bearish_patterns",
-                        "name": "Bearish Patterns",
-                        "screeners": [
-                            "double_top",
-                            "double_top_potential",
-                            "double_top_init",
-                            "triple_top",
-                            "triple_top_potential",
-                            "head_shoulder",
-                            "head_shoulder_potential",
-                            "lower_highs_lows",
-                            "rounding_top",
-                            "bearish_flag",
-                            "cup_and_handle_inverse",
-                            "bearish_pennant",
-                            "inverse_v_pattern"
                         ]
                     }
                 ]
@@ -533,34 +540,34 @@ def _get_master_screener_hierarchy():
             "wr20_bull_cont": { "id": "wr20_bull_cont", "title": "WR 20 Bullish Continuation", "icon": "🚀", "badge": "Continuation", "badge_type": "bullish", "color": "#10b981", "category_id": "nr_wr", "subgroup_id": "wide_range", "description": "Institutional impulse continuation after 20-day wide range bar" },
             "wr20_bear_cont": { "id": "wr20_bear_cont", "title": "WR 20 Bearish Continuation", "icon": "🔻", "badge": "Continuation", "badge_type": "bearish", "color": "#dc2626", "category_id": "nr_wr", "subgroup_id": "wide_range", "description": "Heavy institutional selling continuation following 20-day wide range down-bar" },
 
-            # --- POPULAR CHART PATTERNS ---
-            "double_bottom": { "id": "double_bottom", "title": "Double Bottom", "icon": "🔄", "badge": "Confirmed", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Confirmed 'W' pattern breakout above neckline resistance" },
-            "double_bottom_potential": { "id": "double_bottom_potential", "title": "Double Bottom (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bullish", "color": "#06b6d4", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Second trough formed and bouncing toward the neckline" },
-            "double_bottom_init": { "id": "double_bottom_init", "title": "Double Bottom Init", "icon": "🌱", "badge": "Init", "badge_type": "neutral", "color": "#6366f1", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Early swing structure testing first trough support level" },
-            "triple_bottom": { "id": "triple_bottom", "title": "Triple Bottom", "icon": "🔄", "badge": "Confirmed", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Confirmed breakout from 3 distinct equal swing lows" },
-            "triple_bottom_potential": { "id": "triple_bottom_potential", "title": "Triple Bottom (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bullish", "color": "#06b6d4", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Third trough tested and recovering toward neckline" },
-            "reverse_head_shoulder": { "id": "reverse_head_shoulder", "title": "Reverse Head & Shoulder", "icon": "👤", "badge": "Confirmed", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Inverted H&S neckline breakout (Major trend reversal)" },
-            "reverse_head_shoulder_potential": { "id": "reverse_head_shoulder_potential", "title": "Reverse H&S (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bullish", "color": "#06b6d4", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Right shoulder completed, advancing toward neckline" },
-            "higher_highs_lows": { "id": "higher_highs_lows", "title": "Higher Highs & Higher Lows", "icon": "📈", "badge": "Uptrend", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Pure Dow Theory structural bull trend with consecutive swing steps" },
-            "rounding_bottom": { "id": "rounding_bottom", "title": "Rounding Bottom", "icon": "🥣", "badge": "Reversal", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Saucer / bowl-shaped gradual institutional accumulation base" },
-            "bullish_flag": { "id": "bullish_flag", "title": "Bullish Flag", "icon": "🚩", "badge": "Continuation", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Impulsive flagpole followed by tight downward consolidation channel" },
-            "cup_and_handle": { "id": "cup_and_handle", "title": "Cup and Handle", "icon": "☕", "badge": "Breakout", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "William O'Neil classic: Rounded cup with shallow handle breakout" },
-            "bullish_pennant": { "id": "bullish_pennant", "title": "Bullish Pennant", "icon": "🎪", "badge": "Continuation", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Sharp trend pole followed by symmetrical tight contracting wedge" },
-            "v_pattern": { "id": "v_pattern", "title": "V Pattern", "icon": "✌️", "badge": "V Reversal", "badge_type": "bullish", "color": "#10b981", "category_id": "chart_patterns", "subgroup_id": "bullish_patterns", "description": "Aggressive, high-velocity symmetrical recovery from sharp sell-off" },
+            # --- CLASSICAL PATTERNS (Distributed across Smart Scanners, Trendlines, Triangles & Channels) ---
+            "double_bottom": { "id": "double_bottom", "title": "Double Bottom", "icon": "🔄", "badge": "Confirmed", "badge_type": "bullish", "color": "#10b981", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Confirmed 'W' pattern breakout above neckline resistance" },
+            "double_bottom_potential": { "id": "double_bottom_potential", "title": "Double Bottom (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bullish", "color": "#06b6d4", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Second trough formed and bouncing toward the neckline" },
+            "double_bottom_init": { "id": "double_bottom_init", "title": "Double Bottom Init", "icon": "🌱", "badge": "Init", "badge_type": "neutral", "color": "#6366f1", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Early swing structure testing first trough support level" },
+            "triple_bottom": { "id": "triple_bottom", "title": "Triple Bottom", "icon": "🔄", "badge": "Confirmed", "badge_type": "bullish", "color": "#10b981", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Confirmed breakout from 3 distinct equal swing lows" },
+            "triple_bottom_potential": { "id": "triple_bottom_potential", "title": "Triple Bottom (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bullish", "color": "#06b6d4", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Third trough tested and recovering toward neckline" },
+            "reverse_head_shoulder": { "id": "reverse_head_shoulder", "title": "Reverse Head & Shoulder", "icon": "👤", "badge": "Confirmed", "badge_type": "bullish", "color": "#10b981", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Inverted H&S neckline breakout (Major trend reversal)" },
+            "reverse_head_shoulder_potential": { "id": "reverse_head_shoulder_potential", "title": "Reverse H&S (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bullish", "color": "#06b6d4", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Right shoulder completed, advancing toward neckline" },
+            "higher_highs_lows": { "id": "higher_highs_lows", "title": "Higher Highs & Higher Lows", "icon": "📈", "badge": "Uptrend", "badge_type": "bullish", "color": "#10b981", "category_id": "trendlines", "subgroup_id": "swing_structure_trendlines", "description": "Pure Dow Theory structural bull trend with consecutive swing steps" },
+            "rounding_bottom": { "id": "rounding_bottom", "title": "Rounding Bottom", "icon": "🥣", "badge": "Reversal", "badge_type": "bullish", "color": "#10b981", "category_id": "smart_scanners", "subgroup_id": "base_v_patterns", "description": "Saucer / bowl-shaped gradual institutional accumulation base" },
+            "bullish_flag": { "id": "bullish_flag", "title": "Bullish Flag", "icon": "🚩", "badge": "Continuation", "badge_type": "bullish", "color": "#10b981", "category_id": "channels", "subgroup_id": "flag_channels", "description": "Impulsive flagpole followed by tight downward consolidation channel" },
+            "cup_and_handle": { "id": "cup_and_handle", "title": "Cup and Handle", "icon": "☕", "badge": "Breakout", "badge_type": "bullish", "color": "#10b981", "category_id": "smart_scanners", "subgroup_id": "base_v_patterns", "description": "William O'Neil classic: Rounded cup with shallow handle breakout" },
+            "bullish_pennant": { "id": "bullish_pennant", "title": "Bullish Pennant", "icon": "🎪", "badge": "Continuation", "badge_type": "bullish", "color": "#10b981", "category_id": "triangles", "subgroup_id": "pennants_wedges", "description": "Sharp trend pole followed by symmetrical tight contracting wedge" },
+            "v_pattern": { "id": "v_pattern", "title": "V Pattern", "icon": "✌️", "badge": "V Reversal", "badge_type": "bullish", "color": "#10b981", "category_id": "smart_scanners", "subgroup_id": "base_v_patterns", "description": "Aggressive, high-velocity symmetrical recovery from sharp sell-off" },
 
-            "double_top": { "id": "double_top", "title": "Double Top", "icon": "🔄", "badge": "Confirmed", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Confirmed 'M' pattern breakdown below intermediate support neckline" },
-            "double_top_potential": { "id": "double_top_potential", "title": "Double Top (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bearish", "color": "#f59e0b", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Second peak formed and falling toward intermediate valley" },
-            "double_top_init": { "id": "double_top_init", "title": "Double Top Init", "icon": "🌱", "badge": "Init", "badge_type": "neutral", "color": "#6366f1", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Early swing structure rejecting near previous swing peak" },
-            "triple_top": { "id": "triple_top", "title": "Triple Top", "icon": "🔄", "badge": "Confirmed", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Confirmed breakdown from 3 equal swing resistance tops" },
-            "triple_top_potential": { "id": "triple_top_potential", "title": "Triple Top (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bearish", "color": "#f59e0b", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Third peak rejected and declining toward support neckline" },
-            "head_shoulder": { "id": "head_shoulder", "title": "Head & Shoulder", "icon": "👤", "badge": "Confirmed", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Classic distribution: Neckline breakdown below Left/Head/Right shoulders" },
-            "head_shoulder_potential": { "id": "head_shoulder_potential", "title": "Head & Shoulder (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bearish", "color": "#f59e0b", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Right shoulder rejected from peak, declining toward neckline" },
-            "lower_highs_lows": { "id": "lower_highs_lows", "title": "Lower Highs & Lower Lows", "icon": "📉", "badge": "Downtrend", "badge_type": "bearish", "color": "#dc2626", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Pure Dow Theory structural bear trend with consecutive lower steps" },
-            "rounding_top": { "id": "rounding_top", "title": "Rounding Top", "icon": "🥣", "badge": "Distribution", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Inverted saucer gradual distribution top signaling major trend exhaustion" },
-            "bearish_flag": { "id": "bearish_flag", "title": "Bearish Flag", "icon": "🚩", "badge": "Continuation", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Sharp downward pole followed by upward counter-trend consolidation channel" },
-            "cup_and_handle_inverse": { "id": "cup_and_handle_inverse", "title": "Cup and Handle Inverse", "icon": "☕", "badge": "Breakdown", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Inverted dome base with upward drift handle breakdown" },
-            "bearish_pennant": { "id": "bearish_pennant", "title": "Bearish Pennant", "icon": "🎪", "badge": "Continuation", "badge_type": "bearish", "color": "#ef4444", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Sharp downward sell-off pole followed by tight contracting consolidation" },
-            "inverse_v_pattern": { "id": "inverse_v_pattern", "title": "Inverse V Pattern", "icon": "✌️", "badge": "Inverted V", "badge_type": "bearish", "color": "#dc2626", "category_id": "chart_patterns", "subgroup_id": "bearish_patterns", "description": "Aggressive, high-velocity dump immediately following parabolic spike" }
+            "double_top": { "id": "double_top", "title": "Double Top", "icon": "🔄", "badge": "Confirmed", "badge_type": "bearish", "color": "#ef4444", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Confirmed 'M' pattern breakdown below intermediate support neckline" },
+            "double_top_potential": { "id": "double_top_potential", "title": "Double Top (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bearish", "color": "#f59e0b", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Second peak formed and falling toward intermediate valley" },
+            "double_top_init": { "id": "double_top_init", "title": "Double Top Init", "icon": "🌱", "badge": "Init", "badge_type": "neutral", "color": "#6366f1", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Early swing structure rejecting near previous swing peak" },
+            "triple_top": { "id": "triple_top", "title": "Triple Top", "icon": "🔄", "badge": "Confirmed", "badge_type": "bearish", "color": "#ef4444", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Confirmed breakdown from 3 equal swing resistance tops" },
+            "triple_top_potential": { "id": "triple_top_potential", "title": "Triple Top (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bearish", "color": "#f59e0b", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Third peak rejected and declining toward support neckline" },
+            "head_shoulder": { "id": "head_shoulder", "title": "Head & Shoulder", "icon": "👤", "badge": "Confirmed", "badge_type": "bearish", "color": "#ef4444", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Classic distribution: Neckline breakdown below Left/Head/Right shoulders" },
+            "head_shoulder_potential": { "id": "head_shoulder_potential", "title": "Head & Shoulder (Potential)", "icon": "⏳", "badge": "Potential", "badge_type": "bearish", "color": "#f59e0b", "category_id": "smart_scanners", "subgroup_id": "classic_reversals", "description": "Right shoulder rejected from peak, declining toward neckline" },
+            "lower_highs_lows": { "id": "lower_highs_lows", "title": "Lower Highs & Lower Lows", "icon": "📉", "badge": "Downtrend", "badge_type": "bearish", "color": "#dc2626", "category_id": "trendlines", "subgroup_id": "swing_structure_trendlines", "description": "Pure Dow Theory structural bear trend with consecutive lower steps" },
+            "rounding_top": { "id": "rounding_top", "title": "Rounding Top", "icon": "🥣", "badge": "Distribution", "badge_type": "bearish", "color": "#ef4444", "category_id": "smart_scanners", "subgroup_id": "base_v_patterns", "description": "Inverted saucer gradual distribution top signaling major trend exhaustion" },
+            "bearish_flag": { "id": "bearish_flag", "title": "Bearish Flag", "icon": "🚩", "badge": "Continuation", "badge_type": "bearish", "color": "#ef4444", "category_id": "channels", "subgroup_id": "flag_channels", "description": "Sharp downward pole followed by upward counter-trend consolidation channel" },
+            "cup_and_handle_inverse": { "id": "cup_and_handle_inverse", "title": "Cup and Handle Inverse", "icon": "☕", "badge": "Breakdown", "badge_type": "bearish", "color": "#ef4444", "category_id": "smart_scanners", "subgroup_id": "base_v_patterns", "description": "Inverted dome base with upward drift handle breakdown" },
+            "bearish_pennant": { "id": "bearish_pennant", "title": "Bearish Pennant", "icon": "🎪", "badge": "Continuation", "badge_type": "bearish", "color": "#ef4444", "category_id": "triangles", "subgroup_id": "pennants_wedges", "description": "Sharp downward sell-off pole followed by tight contracting consolidation" },
+            "inverse_v_pattern": { "id": "inverse_v_pattern", "title": "Inverse V Pattern", "icon": "✌️", "badge": "Inverted V", "badge_type": "bearish", "color": "#dc2626", "category_id": "smart_scanners", "subgroup_id": "base_v_patterns", "description": "Aggressive, high-velocity dump immediately following parabolic spike" }
         }
     }
 
@@ -2201,6 +2208,63 @@ def _analyze_chart_patterns_for_stock(closes, highs, lows, volumes, dates, symbo
 
     return matched
 
+_CHART_PATTERN_SCANNER_IDS = frozenset({
+    "double_bottom", "double_bottom_potential", "double_bottom_init",
+    "triple_bottom", "triple_bottom_potential",
+    "reverse_head_shoulder", "reverse_head_shoulder_potential",
+    "higher_highs_lows", "rounding_bottom", "bullish_flag",
+    "cup_and_handle", "bullish_pennant", "v_pattern",
+    "double_top", "double_top_potential", "double_top_init",
+    "triple_top", "triple_top_potential",
+    "head_shoulder", "head_shoulder_potential",
+    "lower_highs_lows", "rounding_top", "bearish_flag",
+    "cup_and_handle_inverse", "bearish_pennant", "inverse_v_pattern",
+})
+
+
+def _get_user_screener_prefs(uname, valid_definitions=None):
+    """Load per-user favorite screener IDs and last selected timeframe from user record."""
+    try:
+        from modules.auth_admin.auth_admin_routes import load_users
+        users = load_users() or {}
+        rec = users.get(str(uname or "admin").lower(), {})
+        favs = rec.get("favorite_screeners") or []
+        if not isinstance(favs, list):
+            favs = []
+        if valid_definitions is not None:
+            favs = [s for s in favs if isinstance(s, str) and s in valid_definitions]
+        tf = str(rec.get("last_technical_screener_timeframe") or "daily").strip().lower()
+        if tf not in ("daily", "weekly", "monthly"):
+            tf = "daily"
+        return {"favorites": favs, "last_timeframe": tf}
+    except Exception as e:
+        print(f"Error loading user screener prefs: {e}")
+        return {"favorites": [], "last_timeframe": "daily"}
+
+
+def _save_user_screener_prefs(uname, favorites=None, last_timeframe=None):
+    """Persist per-user favorite screeners and/or last selected timeframe in user record."""
+    try:
+        from modules.auth_admin.auth_admin_routes import load_users, save_users
+        key = str(uname or "admin").lower()
+        users = load_users() or {}
+        if key not in users:
+            return False
+        changed = False
+        if favorites is not None:
+            users[key]["favorite_screeners"] = favorites
+            changed = True
+        if last_timeframe in ("daily", "weekly", "monthly"):
+            users[key]["last_technical_screener_timeframe"] = last_timeframe
+            changed = True
+        if changed:
+            save_users(users)
+        return True
+    except Exception as e:
+        print(f"Error saving user screener prefs: {e}")
+        return False
+
+
 def _sync_screener_hierarchy(hierarchy, master):
     """Synchronize Collection 1 hierarchy with master categories, subgroups, and definitions."""
     if not hierarchy or not hierarchy.get("categories") or not hierarchy.get("definitions"):
@@ -2209,23 +2273,36 @@ def _sync_screener_hierarchy(hierarchy, master):
         return hierarchy
 
     updated = False
-    existing_cats = hierarchy.setdefault("categories", [])
-    cat_map = {c.get("id"): c for c in existing_cats}
+    master_cats = master.get("categories", [])
+    existing_cat_map = {c.get("id"): c for c in hierarchy.get("categories", [])}
 
-    for m_cat in master.get("categories", []):
+    new_cats = []
+    for m_cat in master_cats:
         cid = m_cat.get("id")
-        cat = cat_map.get(cid)
-        if not cat:
-            existing_cats.append(m_cat)
+        cur = existing_cat_map.get(cid)
+        if not cur:
+            new_cats.append(m_cat)
             updated = True
-            continue
-        for field in ("name", "status", "badge", "description", "icon", "subgroups"):
-            if cat.get(field) != m_cat.get(field):
-                cat[field] = m_cat.get(field)
-                updated = True
+        else:
+            cat_copy = dict(cur)
+            for field in ("name", "status", "badge", "description", "icon", "phase", "subgroups"):
+                if cat_copy.get(field) != m_cat.get(field):
+                    cat_copy[field] = m_cat.get(field)
+                    updated = True
+            new_cats.append(cat_copy)
 
+    if [c.get("id") for c in hierarchy.get("categories", [])] != [c.get("id") for c in new_cats]:
+        updated = True
+    hierarchy["categories"] = new_cats
+
+    master_defs = master.get("definitions", {})
     defs = hierarchy.setdefault("definitions", {})
-    for s_id, s_def in master.get("definitions", {}).items():
+    stale_def_keys = [k for k in list(defs.keys()) if k not in master_defs]
+    if stale_def_keys:
+        for k in stale_def_keys:
+            defs.pop(k, None)
+        updated = True
+    for s_id, s_def in master_defs.items():
         if defs.get(s_id) != s_def:
             defs[s_id] = s_def
             updated = True
@@ -2238,13 +2315,63 @@ def _sync_screener_hierarchy(hierarchy, master):
 @technical_screener_bp.route("/api/technical-screener/hierarchy", methods=["GET"])
 def get_technical_screener_hierarchy_api():
     """
-    Returns the master screener hierarchy and definitions from Collection 1.
-    If not in DB yet, seeds Collection 1. Synchronizes active phase status.
+    Returns master screener hierarchy from Collection 1 plus user's favorite screeners & last frequency.
     """
+    uname = session.get("username", "admin") if hasattr(session, "get") else "admin"
     master = _get_master_screener_hierarchy()
     hierarchy = _sync_screener_hierarchy(load_technical_screener_hierarchy_db(), master)
+    prefs = _get_user_screener_prefs(uname, valid_definitions=hierarchy.get("definitions", {}))
 
-    return jsonify({"success": True, "hierarchy": hierarchy})
+    return jsonify({
+        "success": True,
+        "hierarchy": hierarchy,
+        "favorites": prefs["favorites"],
+        "last_timeframe": prefs["last_timeframe"]
+    })
+
+
+@technical_screener_bp.route("/api/technical-screener/favorites", methods=["POST"])
+def update_technical_screener_favorites_api():
+    """Persist per-user favorite screener IDs inside user preferences."""
+    uname = session.get("username", "admin") if hasattr(session, "get") else "admin"
+    master = _get_master_screener_hierarchy()
+    hierarchy = _sync_screener_hierarchy(load_technical_screener_hierarchy_db(), master)
+    valid_defs = hierarchy.get("definitions", {})
+
+    body = request.get_json(silent=True) or {}
+    if isinstance(body.get("favorites"), list):
+        seen = set()
+        clean_favs = []
+        for s_id in body["favorites"]:
+            if isinstance(s_id, str) and s_id in valid_defs and s_id not in seen:
+                seen.add(s_id)
+                clean_favs.append(s_id)
+    elif isinstance(body.get("toggle"), str):
+        sc_id = body["toggle"].strip()
+        prefs = _get_user_screener_prefs(uname, valid_definitions=valid_defs)
+        clean_favs = list(prefs["favorites"])
+        if sc_id in valid_defs:
+            if sc_id in clean_favs:
+                clean_favs.remove(sc_id)
+            else:
+                clean_favs.append(sc_id)
+    else:
+        return jsonify({"success": False, "error": "Invalid favorites payload"}), 400
+
+    _save_user_screener_prefs(uname, favorites=clean_favs)
+    return jsonify({"success": True, "favorites": clean_favs})
+
+
+@technical_screener_bp.route("/api/technical-screener/preferences", methods=["POST"])
+def update_technical_screener_preferences_api():
+    """Persist user's last selected timeframe (daily, weekly, monthly)."""
+    uname = session.get("username", "admin") if hasattr(session, "get") else "admin"
+    body = request.get_json(silent=True) or {}
+    tf = str(body.get("timeframe") or "").strip().lower()
+    if tf not in ("daily", "weekly", "monthly"):
+        return jsonify({"success": False, "error": "Invalid timeframe"}), 400
+    _save_user_screener_prefs(uname, last_timeframe=tf)
+    return jsonify({"success": True, "last_timeframe": tf})
 
 @technical_screener_bp.route("/api/technical-screener/watchlists", methods=["GET"])
 def get_technical_screener_watchlists_api():
@@ -2282,26 +2409,42 @@ def get_technical_screener_watchlists_api():
 @technical_screener_bp.route("/api/technical-screener/scan", methods=["GET"])
 def run_technical_screener_scan_api():
     """
-    On-demand scanning per Parent Category and Scope.
-    Only computes scanners belonging to the requested category!
-    Stores/appends results in Collection 2 (technical_screener_info) per stock symbol.
+    On-demand scanning per Parent Category (including Favorites) and Scope.
+    Loads from Collection 2 cache unless force_refresh=true, which runs a live CMP scan.
     """
     uname = session.get("username", "admin") if hasattr(session, "get") else "admin"
     category = request.args.get("category", "smart_scanners").strip().lower()
     scope = request.args.get("scope", "all").strip().lower()
-    timeframe = request.args.get("timeframe", "daily").strip().lower()
-    if timeframe not in ("daily", "weekly", "monthly"):
-        timeframe = "daily"
+    timeframe = request.args.get("timeframe", "").strip().lower()
+    save_tf = request.args.get("save_tf", "false").lower() in ("true", "1", "yes")
     watchlist_id = request.args.get("watchlist_id", "").strip()
     force_refresh = request.args.get("force_refresh", "false").lower() in ("true", "1", "yes")
 
-    # Get master hierarchy to check category validity
+    # Get synchronized hierarchy from Collection 1
     master = _get_master_screener_hierarchy()
     hierarchy = _sync_screener_hierarchy(load_technical_screener_hierarchy_db(), master)
+    defs = hierarchy.get("definitions", {})
+    user_prefs = _get_user_screener_prefs(uname, valid_definitions=defs)
 
-    cat_meta = next((c for c in hierarchy.get("categories", []) if c.get("id") == category), None)
-    if not cat_meta:
-        return jsonify({"success": False, "error": f"Unknown category: {category}"}), 400
+    if timeframe not in ("daily", "weekly", "monthly"):
+        timeframe = user_prefs["last_timeframe"]
+    elif save_tf or force_refresh:
+        _save_user_screener_prefs(uname, last_timeframe=timeframe)
+
+    cat_map = {c.get("id"): c for c in hierarchy.get("categories", [])}
+    is_favorites = (category == "favorites")
+
+    if is_favorites:
+        target_screener_ids = list(user_prefs["favorites"])
+        needed_cats = {defs[sid]["category_id"] for sid in target_screener_ids if sid in defs and defs[sid].get("category_id") in cat_map}
+    else:
+        cat_meta = cat_map.get(category)
+        if not cat_meta:
+            return jsonify({"success": False, "error": f"Unknown category: {category}"}), 400
+        target_screener_ids = []
+        for sg in cat_meta.get("subgroups", []):
+            target_screener_ids.extend(sg.get("screeners", []))
+        needed_cats = {category}
 
     target_symbols = _get_target_symbols_for_scope(scope=scope, watchlist_id=watchlist_id, uname=uname)
     if not target_symbols:
@@ -2316,22 +2459,49 @@ def run_technical_screener_scan_api():
             "stocks": {}
         })
 
-    # All categories active
-    cache_key = f"{uname}_{category}_{scope}_{watchlist_id}_{timeframe}"
-    now_ts = time.time()
+    if is_favorites and not target_screener_ids:
+        return jsonify({
+            "success": True,
+            "category": "favorites",
+            "scope": scope,
+            "timeframe": timeframe,
+            "total_scanned": len(target_symbols),
+            "no_favorites": True,
+            "from_cache": True,
+            "needs_scan": False,
+            "scanners": {},
+            "stocks": {}
+        })
+
+    # Collect all scanner IDs belonging to each needed category so cross-category scans stay complete
+    cat_screener_map = {}
+    for cid in needed_cats:
+        c_meta = cat_map.get(cid, {})
+        c_ids = []
+        for sg in c_meta.get("subgroups", []):
+            c_ids.extend(sg.get("screeners", []))
+        cat_screener_map[cid] = c_ids
+    all_needed_scanners = []
+    for c_ids in cat_screener_map.values():
+        all_needed_scanners.extend(c_ids)
+    all_needed_set = set(all_needed_scanners)
 
     if not force_refresh:
-        # Check if we already have recent data in Collection 2 for this timeframe
+        # Check if we already have cached data in Collection 2 for this timeframe
         existing_info = load_technical_screener_info_db(symbols=target_symbols, timeframe=timeframe)
-        valid_cached_stocks = 0
-        for sym in target_symbols:
-            doc = existing_info.get(sym.upper())
-            if doc and doc.get("scanners") and doc.get("categories_scanned", {}).get(category):
-                valid_cached_stocks += 1
+        scanned_cats = set()
+        for cid in needed_cats:
+            for sym in target_symbols:
+                doc = existing_info.get(sym.upper())
+                if doc and doc.get("scanners") and doc.get("categories_scanned", {}).get(cid):
+                    scanned_cats.add(cid)
+                    break
 
-        # If we have cached results for at least 1 stock, build response directly from Collection 2
-        if valid_cached_stocks > 0:
-            scanners_result = _build_category_scanners_response(hierarchy, category, existing_info, target_symbols)
+        if len(scanned_cats) > 0:
+            unscanned = sorted(needed_cats - scanned_cats)
+            scanners_result = _build_scanners_response_for_ids(
+                hierarchy, target_screener_ids, existing_info, target_symbols, unscanned_categories=unscanned
+            )
             return jsonify({
                 "success": True,
                 "category": category,
@@ -2340,11 +2510,11 @@ def run_technical_screener_scan_api():
                 "total_scanned": len(target_symbols),
                 "from_cache": True,
                 "needs_scan": False,
+                "unscanned_categories": unscanned,
                 "scanners": scanners_result,
                 "stocks": existing_info
             })
         else:
-            # Don't auto-load heavy network scans by default! Wait for explicit "Scan Now" click
             return jsonify({
                 "success": True,
                 "category": category,
@@ -2368,9 +2538,17 @@ def run_technical_screener_scan_api():
         yf_interval = "1d"
         yf_range = "2y"
 
-    # Run on-demand calculation for target symbols
+    try:
+        from modules.common.system_settings import get_market_data_source
+        data_source = get_market_data_source()
+    except Exception:
+        data_source = "yahoo"
+
+    ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    run_chart_patterns = any(sid in _CHART_PATTERN_SCANNER_IDS for sid in all_needed_set)
+
+    # Run on-demand live CMP calculation for target symbols
     with _SCREENER_LOCK:
-        # Prepare Yahoo Finance Session
         y_session = requests.Session()
         y_session.headers.update({
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -2379,26 +2557,53 @@ def run_technical_screener_scan_api():
         def analyze_single_stock(symbol):
             try:
                 hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']
-                yf_sym = f"{symbol}.NS"
                 data = None
-                for host in hosts:
-                    url = f'https://{host}/v8/finance/chart/{yf_sym}?interval={yf_interval}&range={yf_range}&includeAdjustedClose=true'
-                    try:
-                        r = y_session.get(url, timeout=3.5)
-                        if r.status_code == 200:
-                            j = r.json()
-                            res = j.get('chart', {}).get('result')
-                            if res and len(res) > 0:
-                                data = res[0]
-                                break
-                    except Exception:
-                        pass
+                for suffix in (".NS", ".BO"):
+                    yf_sym = f"{symbol}{suffix}"
+                    for host in hosts:
+                        url = f'https://{host}/v8/finance/chart/{yf_sym}?interval={yf_interval}&range={yf_range}&includePrePost=true&includeAdjustedClose=true'
+                        try:
+                            r = y_session.get(url, timeout=3.5)
+                            if r.status_code == 200:
+                                j = r.json()
+                                res = j.get('chart', {}).get('result')
+                                if res and len(res) > 0:
+                                    data = res[0]
+                                    break
+                        except Exception:
+                            pass
+                    if data:
+                        break
 
                 if not data:
                     return None
 
                 meta = data.get('meta', {})
                 name = meta.get('shortName') or meta.get('longName') or symbol
+
+                live_cmp = meta.get('regularMarketPrice')
+                live_prev_close = meta.get('previousClose') or meta.get('regularMarketPreviousClose')
+                live_chg_pct = meta.get('regularMarketChangePercent')
+                live_reg_time = meta.get('regularMarketTime')
+                live_day_open = meta.get('regularMarketOpen')
+                live_day_high = meta.get('regularMarketDayHigh')
+                live_day_low = meta.get('regularMarketDayLow')
+                live_day_vol = meta.get('regularMarketVolume')
+
+                if data_source == "nse":
+                    try:
+                        from modules.common.nse_charting import fetch_nse_quote
+                        nse_q = fetch_nse_quote(symbol)
+                        if nse_q and not nse_q.get("error") and nse_q.get("price"):
+                            live_cmp = nse_q["price"]
+                            if nse_q.get("previous_close"):
+                                live_prev_close = nse_q["previous_close"]
+                            if nse_q.get("change_pct") is not None:
+                                live_chg_pct = nse_q["change_pct"]
+                            if nse_q.get("name"):
+                                name = nse_q["name"]
+                    except Exception:
+                        pass
 
                 quote = data.get('indicators', {}).get('quote', [{}])[0]
                 raw_closes = quote.get('close', []) or []
@@ -2416,7 +2621,6 @@ def run_technical_screener_scan_api():
                     return None
 
                 # Convert timestamps to IST and deduplicate period keys for parity with /api/chart_history
-                ist_tz = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
                 candle_map = {}
                 for pos, idx in enumerate(valid_idx):
                     raw_ts = raw_timestamps[idx] if idx < len(raw_timestamps) else None
@@ -2458,6 +2662,42 @@ def run_technical_screener_scan_api():
                         }
 
                 merged_bars = list(candle_map.values())
+
+                # Patch or append live CMP bar so force scan evaluates signals against real-time CMP
+                if live_cmp is not None:
+                    try:
+                        cmp_float = float(live_cmp)
+                    except (TypeError, ValueError):
+                        cmp_float = 0.0
+                    if cmp_float > 0:
+                        if live_reg_time:
+                            cmp_dt = datetime.datetime.fromtimestamp(int(live_reg_time), ist_tz)
+                        else:
+                            cmp_dt = datetime.datetime.now(ist_tz)
+                        if timeframe == "weekly":
+                            cmp_date_key = (cmp_dt - datetime.timedelta(days=cmp_dt.weekday())).strftime('%Y-%m-%d')
+                        elif timeframe == "monthly":
+                            cmp_date_key = cmp_dt.strftime('%Y-%m-01')
+                        else:
+                            cmp_date_key = cmp_dt.strftime('%Y-%m-%d')
+
+                        if merged_bars and merged_bars[-1]["date"] == cmp_date_key:
+                            last_bar = merged_bars[-1]
+                            last_bar["close"] = cmp_float
+                            last_bar["high"] = max(last_bar["high"], cmp_float, float(live_day_high) if live_day_high else cmp_float)
+                            last_bar["low"] = min(last_bar["low"], cmp_float, float(live_day_low) if live_day_low else cmp_float)
+                            if live_day_vol and timeframe == "daily":
+                                last_bar["volume"] = max(last_bar["volume"] or 0, int(live_day_vol))
+                        elif not merged_bars or (cmp_date_key and cmp_date_key > merged_bars[-1]["date"]):
+                            merged_bars.append({
+                                "date": cmp_date_key,
+                                "open": float(live_day_open) if live_day_open else cmp_float,
+                                "high": max(cmp_float, float(live_day_high) if live_day_high else cmp_float),
+                                "low": min(cmp_float, float(live_day_low) if live_day_low else cmp_float),
+                                "close": cmp_float,
+                                "volume": int(live_day_vol) if live_day_vol else 0,
+                            })
+
                 if len(merged_bars) < 30:
                     return None
 
@@ -2468,9 +2708,27 @@ def run_technical_screener_scan_api():
                 volumes = [b["volume"] for b in merged_bars]
                 dates = [b["date"] for b in merged_bars]
 
-                ltp = round(closes[-1], 2)
+                ltp = round(float(live_cmp), 2) if (live_cmp and float(live_cmp) > 0) else round(closes[-1], 2)
                 prev_close = round(closes[-2], 2) if len(closes) >= 2 else ltp
-                change_pct = round(((ltp - prev_close) / prev_close) * 100.0, 2)
+
+                if timeframe == "daily":
+                    if live_chg_pct is not None:
+                        change_pct = round(float(live_chg_pct), 2)
+                    elif live_prev_close and float(live_prev_close) > 0:
+                        lp = float(live_prev_close)
+                        change_pct = round(((ltp - lp) / lp) * 100.0, 2)
+                    elif prev_close:
+                        change_pct = round(((ltp - prev_close) / prev_close) * 100.0, 2)
+                    else:
+                        change_pct = 0.0
+                else:
+                    if prev_close and abs(ltp - prev_close) > 1e-6:
+                        change_pct = round(((ltp - prev_close) / prev_close) * 100.0, 2)
+                    elif live_chg_pct is not None:
+                        change_pct = round(float(live_chg_pct), 2)
+                    else:
+                        change_pct = 0.0
+
                 vol_latest = volumes[-1]
                 curr_date = dates[-1] if dates else ""
                 prev_date = dates[-2] if len(dates) >= 2 else curr_date
@@ -2534,20 +2792,26 @@ def run_technical_screener_scan_api():
 
                 matched_scanners = {}
 
-                if category == "trendlines":
-                    matched_scanners = _analyze_trendlines_for_stock(
+                if "trendlines" in needed_cats:
+                    matched_scanners.update(_analyze_trendlines_for_stock(
                         closes, highs, lows, dates, symbol, name, ltp, prev_close,
-                        opens=opens, volume=(volumes[-1] if volumes else 0), rsi=rsi14
-                    )
-                elif category == "triangles":
-                    matched_scanners = _analyze_triangles_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close)
-                elif category == "channels":
-                    matched_scanners = _analyze_channels_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close)
-                elif category == "nr_wr":
-                    matched_scanners = _analyze_nr_wr_for_stock(closes, highs, lows, opens, dates, symbol, name, ltp, prev_close)
-                elif category == "chart_patterns":
-                    matched_scanners = _analyze_chart_patterns_for_stock(closes, highs, lows, volumes, dates, symbol, name, ltp, prev_close)
-                else:
+                        opens=opens, volume=vol_latest, rsi=rsi14
+                    ))
+                if "triangles" in needed_cats:
+                    matched_scanners.update(_analyze_triangles_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close))
+                if "channels" in needed_cats:
+                    matched_scanners.update(_analyze_channels_for_stock(closes, highs, lows, dates, symbol, name, ltp, prev_close))
+                if "nr_wr" in needed_cats:
+                    matched_scanners.update(_analyze_nr_wr_for_stock(closes, highs, lows, opens, dates, symbol, name, ltp, prev_close))
+                if run_chart_patterns:
+                    cp_res = _analyze_chart_patterns_for_stock(closes, highs, lows, volumes, dates, symbol, name, ltp, prev_close)
+                    for cp_k, cp_v in cp_res.items():
+                        if cp_k in all_needed_set:
+                            if cp_v and isinstance(cp_v, dict):
+                                cp_v["ltp"] = ltp
+                                cp_v["change_pct"] = change_pct
+                            matched_scanners[cp_k] = cp_v
+                if "smart_scanners" in needed_cats:
                     # 1. Golden Crossover
                     if sma50_latest and sma200_latest and sma50_latest > sma200_latest:
                         s_item = dict(base_scanner_result)
@@ -2711,6 +2975,11 @@ def run_technical_screener_scan_api():
                         s_item["markers"] = [{"time": curr_date, "position": "aboveBar", "color": "#ef5350", "shape": "arrowDown", "text": "52W Low"}]
                         matched_scanners["low_52w"] = s_item
 
+                # Clear any scanners in the scanned category that are not currently active
+                for s_id in all_needed_set:
+                    if s_id not in matched_scanners:
+                        matched_scanners[s_id] = None
+
                 return {
                     "symbol": symbol,
                     "name": name,
@@ -2736,11 +3005,11 @@ def run_technical_screener_scan_api():
                 stock_updates_to_save[sym] = stock_res
 
         # Append to Collection 2: technical_screener_info (scoped by timeframe)
-        batch_append_technical_screener_info_db(stock_updates_to_save, category_id=category, timeframe=timeframe)
+        batch_append_technical_screener_info_db(stock_updates_to_save, category_id=list(needed_cats), timeframe=timeframe)
 
         # Load updated state from Collection 2 for the requested timeframe
         all_info = load_technical_screener_info_db(symbols=target_symbols, timeframe=timeframe)
-        scanners_result = _build_category_scanners_response(hierarchy, category, all_info, target_symbols)
+        scanners_result = _build_scanners_response_for_ids(hierarchy, target_screener_ids, all_info, target_symbols)
 
         return jsonify({
             "success": True,
@@ -2749,9 +3018,51 @@ def run_technical_screener_scan_api():
             "timeframe": timeframe,
             "total_scanned": len(target_symbols),
             "from_cache": False,
+            "cmp_scanned": True,
             "scanners": scanners_result,
             "stocks": all_info
         })
+
+
+def _build_scanners_response_for_ids(hierarchy, scanner_ids, stock_info_map, target_symbols, unscanned_categories=None):
+    """Groups matching stocks for an explicit ordered list of screener IDs."""
+    definitions = hierarchy.get("definitions", {})
+    unscanned_set = set(unscanned_categories or [])
+    output_scanners = {}
+
+    for s_id in scanner_ids:
+        s_def = definitions.get(s_id, {})
+        cid = s_def.get("category_id", "")
+        entry = {
+            "id": s_id,
+            "title": s_def.get("title", s_id),
+            "icon": s_def.get("icon", "⚡"),
+            "badge": s_def.get("badge", "Bullish"),
+            "badge_type": s_def.get("badge_type", "bullish"),
+            "color": s_def.get("color", "#10b981"),
+            "description": s_def.get("description", ""),
+            "category_id": cid,
+            "subgroup_id": s_def.get("subgroup_id", ""),
+            "not_scanned": cid in unscanned_set,
+            "stocks": []
+        }
+        output_scanners[s_id] = entry
+
+    for sym in target_symbols:
+        clean_sym = sym.upper()
+        doc = stock_info_map.get(clean_sym)
+        if not doc:
+            continue
+        scs = doc.get("scanners", {})
+        for s_id in output_scanners:
+            if s_id in scs and scs[s_id]:
+                st_match = dict(scs[s_id])
+                st_match["symbol"] = clean_sym
+                st_match["name"] = doc.get("name", clean_sym)
+                output_scanners[s_id]["stocks"].append(st_match)
+
+    return output_scanners
+
 
 def _build_category_scanners_response(hierarchy, category_id, stock_info_map, target_symbols):
     """
@@ -2765,38 +3076,7 @@ def _build_category_scanners_response(hierarchy, category_id, stock_info_map, ta
     for sg in cat_meta.get("subgroups", []):
         cat_screener_ids.extend(sg.get("screeners", []))
 
-    definitions = hierarchy.get("definitions", {})
-    output_scanners = {}
-
-    for s_id in cat_screener_ids:
-        s_def = definitions.get(s_id, {})
-        output_scanners[s_id] = {
-            "id": s_id,
-            "title": s_def.get("title", s_id),
-            "icon": s_def.get("icon", "⚡"),
-            "badge": s_def.get("badge", "Bullish"),
-            "badge_type": s_def.get("badge_type", "bullish"),
-            "color": s_def.get("color", "#10b981"),
-            "description": s_def.get("description", ""),
-            "subgroup_id": s_def.get("subgroup_id", ""),
-            "stocks": []
-        }
-
-    # Aggregate matched stocks from Collection 2
-    for sym in target_symbols:
-        clean_sym = sym.upper()
-        doc = stock_info_map.get(clean_sym)
-        if not doc:
-            continue
-        scs = doc.get("scanners", {})
-        for s_id in cat_screener_ids:
-            if s_id in scs and scs[s_id]:
-                st_match = dict(scs[s_id])
-                st_match["symbol"] = clean_sym
-                st_match["name"] = doc.get("name", clean_sym)
-                output_scanners[s_id]["stocks"].append(st_match)
-
-    return output_scanners
+    return _build_scanners_response_for_ids(hierarchy, cat_screener_ids, stock_info_map, target_symbols)
 
 @technical_screener_bp.route("/api/technical-screener/stock/<symbol>", methods=["GET"])
 def get_stock_technical_summary_api(symbol):

@@ -7,17 +7,55 @@
 (function() {
     'use strict';
 
-    let currentCategory = 'smart_scanners';
+    const TS_FAVORITES_STORAGE_KEY = 'capital_desk_ts_favorite_screeners';
+    const TS_TIMEFRAME_STORAGE_KEY = 'capital_desk_ts_last_timeframe';
+
+    function loadLocalFavorites() {
+        try {
+            const raw = localStorage.getItem(TS_FAVORITES_STORAGE_KEY);
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) return arr.filter(x => typeof x === 'string');
+            }
+        } catch (e) {}
+        return [];
+    }
+
+    function saveLocalFavorites(list) {
+        try {
+            localStorage.setItem(TS_FAVORITES_STORAGE_KEY, JSON.stringify(list || []));
+        } catch (e) {}
+    }
+
+    function loadLocalTimeframe() {
+        try {
+            const tf = (localStorage.getItem(TS_TIMEFRAME_STORAGE_KEY) || '').trim().toLowerCase();
+            if (tf === 'daily' || tf === 'weekly' || tf === 'monthly') return tf;
+        } catch (e) {}
+        return 'daily';
+    }
+
+    function saveLocalTimeframe(tf) {
+        try {
+            if (tf === 'daily' || tf === 'weekly' || tf === 'monthly') {
+                localStorage.setItem(TS_TIMEFRAME_STORAGE_KEY, tf);
+            }
+        } catch (e) {}
+    }
+
+    let currentCategory = 'favorites';
     let currentScope = 'all';
-    let currentTimeframe = 'daily';
+    let currentTimeframe = loadLocalTimeframe();
     let currentWatchlistId = null;
     let hierarchyData = null;
+    let favoriteScreeners = loadLocalFavorites();
     let scanResults = null;
     let isScanning = false;
 
     // Expose to window for Router integration
     window.loadTechnicalScreenerModule = loadTechnicalScreenerModule;
     window.switchTechnicalScreenerCategory = switchTechnicalScreenerCategory;
+    window.toggleFavoriteScreener = toggleFavoriteScreener;
     window.setTechnicalScreenerScope = setTechnicalScreenerScope;
     window.setTechnicalScreenerTimeframe = setTechnicalScreenerTimeframe;
     window.setTechnicalScreenerWatchlist = onTechnicalScreenerWatchlistChange;
@@ -29,12 +67,16 @@
     window.openFundamentalsSafely = openFundamentalsSafely;
 
     /**
-     * Entry point called on tab activation
+     * Entry point called on tab activation:
+     * Restores user's last frequency, syncs hierarchy + favorites, and loads only active tab (default: Favorites) from cache.
      */
     async function loadTechnicalScreenerModule() {
-        if (!hierarchyData) {
-            await fetchHierarchy();
+        const tfSelect = document.getElementById('ts-timeframe-select');
+        if (tfSelect && tfSelect.value !== currentTimeframe) {
+            tfSelect.value = currentTimeframe;
         }
+
+        await fetchHierarchy();
         if (!hierarchyData) {
             renderError('Unable to load technical screener hierarchy. Please check your network and retry.');
             return;
@@ -43,7 +85,7 @@
     }
 
     /**
-     * Fetch master hierarchy from Collection 1
+     * Fetch master hierarchy from Collection 1 + user favorites & last frequency
      */
     async function fetchHierarchy() {
         try {
@@ -52,6 +94,23 @@
             const json = await resp.json();
             if (json.success && json.hierarchy) {
                 hierarchyData = json.hierarchy;
+                if (Array.isArray(json.favorites)) {
+                    favoriteScreeners = json.favorites;
+                    saveLocalFavorites(favoriteScreeners);
+                }
+                if (json.last_timeframe === 'daily' || json.last_timeframe === 'weekly' || json.last_timeframe === 'monthly') {
+                    currentTimeframe = json.last_timeframe;
+                    saveLocalTimeframe(currentTimeframe);
+                    const tfSelect = document.getElementById('ts-timeframe-select');
+                    if (tfSelect && tfSelect.value !== currentTimeframe) {
+                        tfSelect.value = currentTimeframe;
+                    }
+                }
+                // Validate currentCategory exists (or is 'favorites')
+                const validCatIds = new Set(['favorites', ...(hierarchyData.categories || []).map(c => c.id)]);
+                if (!validCatIds.has(currentCategory)) {
+                    currentCategory = 'favorites';
+                }
                 renderCategoryDeck();
             }
         } catch (err) {
@@ -60,13 +119,25 @@
     }
 
     /**
-     * Render Parent Category Rails
+     * Render Parent Category Rails with Favorites first tab
      */
     function renderCategoryDeck() {
         const deck = document.getElementById('ts-category-deck');
         if (!deck || !hierarchyData || !hierarchyData.categories) return;
 
-        let html = '';
+        const validDefs = hierarchyData.definitions || {};
+        const validFavCount = favoriteScreeners.filter(id => !!validDefs[id]).length;
+        const isFavActive = currentCategory === 'favorites';
+
+        let html = `
+            <button type="button" class="ts-cat-tab-btn ${isFavActive ? 'active' : ''}"
+                    onclick="switchTechnicalScreenerCategory('favorites')">
+                <span>⭐</span>
+                <span>Favorites</span>
+                <span class="ts-cat-tab-badge">${validFavCount} Saved</span>
+            </button>
+        `;
+
         hierarchyData.categories.forEach(cat => {
             const isActive = cat.id === currentCategory;
             const isReady = cat.status === 'ready';
@@ -182,7 +253,66 @@
     }
 
     /**
-     * Set Timeframe Filter ('daily', 'weekly', 'monthly')
+     * Toggle Favorite state for a screener card and persist to server + localStorage
+     */
+    async function toggleFavoriteScreener(scId, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        if (!scId) return;
+
+        const idx = favoriteScreeners.indexOf(scId);
+        const nowFav = (idx === -1);
+        if (nowFav) {
+            favoriteScreeners.push(scId);
+        } else {
+            favoriteScreeners.splice(idx, 1);
+        }
+        saveLocalFavorites(favoriteScreeners);
+        renderCategoryDeck();
+
+        // Update star buttons in DOM immediately
+        document.querySelectorAll(`.ts-fav-star-btn[data-screener-id="${CSS.escape(scId)}"]`).forEach(btn => {
+            btn.classList.toggle('active', nowFav);
+            btn.textContent = nowFav ? '★' : '☆';
+            btn.title = nowFav ? 'Remove from Favorites' : 'Add to Favorites';
+        });
+
+        try {
+            const resp = await fetch('/api/technical-screener/favorites', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ favorites: favoriteScreeners })
+            });
+            if (resp.ok) {
+                const json = await resp.json();
+                if (json.success && Array.isArray(json.favorites)) {
+                    favoriteScreeners = json.favorites;
+                    saveLocalFavorites(favoriteScreeners);
+                    renderCategoryDeck();
+                }
+            }
+        } catch (err) {
+            console.warn('Error saving favorite screener:', err);
+        }
+
+        if (currentCategory === 'favorites' && !nowFav) {
+            if (scanResults && scanResults.scanners) {
+                delete scanResults.scanners[scId];
+            }
+            if (favoriteScreeners.length === 0) {
+                renderScreenerView({ success: true, category: 'favorites', no_favorites: true, scanners: {} });
+            } else if (scanResults) {
+                renderScreenerView(scanResults);
+            } else {
+                await triggerTechnicalScreenerScan(false);
+            }
+        }
+    }
+
+    /**
+     * Set Timeframe Filter ('daily', 'weekly', 'monthly') and remember last choice
      */
     async function setTechnicalScreenerTimeframe(tf) {
         if (isScanning) return;
@@ -191,6 +321,7 @@
         if (currentTimeframe === tf) return;
 
         currentTimeframe = tf;
+        saveLocalTimeframe(tf);
 
         // Sync dropdown selection if changed programmatically
         const select = document.getElementById('ts-timeframe-select');
@@ -198,30 +329,35 @@
             select.value = tf;
         }
 
+        fetch('/api/technical-screener/preferences', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timeframe: tf })
+        }).catch(() => {});
+
         await triggerTechnicalScreenerScan(false);
     }
 
     /**
-     * Trigger On-Demand Scan
+     * Trigger Cache Load (forceRefresh=false) or Live CMP Scan (forceRefresh=true)
      */
     async function triggerTechnicalScreenerScan(forceRefresh = false) {
         if (isScanning) return;
         isScanning = true;
 
-        const refreshBtn = document.getElementById('ts-btn-refresh-scan');
         const refreshIcon = document.getElementById('ts-refresh-icon');
         const refreshLabel = document.getElementById('ts-refresh-label');
         const statsEl = document.getElementById('ts-stats-counter');
         const statusLabel = document.getElementById('ts-status-label');
 
         if (refreshIcon) refreshIcon.style.animation = 'spin 1s linear infinite';
-        if (refreshLabel) refreshLabel.textContent = 'Scanning...';
-        if (statusLabel) statusLabel.textContent = 'Computing...';
+        if (refreshLabel) refreshLabel.textContent = forceRefresh ? 'Scanning CMP...' : 'Loading...';
+        if (statusLabel) statusLabel.textContent = forceRefresh ? 'Live CMP Scan...' : 'Checking Cache...';
 
         renderSkeletons();
 
         try {
-            let url = `/api/technical-screener/scan?category=${encodeURIComponent(currentCategory)}&scope=${encodeURIComponent(currentScope)}&timeframe=${encodeURIComponent(currentTimeframe)}`;
+            let url = `/api/technical-screener/scan?category=${encodeURIComponent(currentCategory)}&scope=${encodeURIComponent(currentScope)}&timeframe=${encodeURIComponent(currentTimeframe)}&save_tf=true`;
             if (currentWatchlistId && currentScope === 'watchlist') {
                 url += `&watchlist_id=${encodeURIComponent(currentWatchlistId)}`;
             }
@@ -236,17 +372,22 @@
             if (data.success) {
                 scanResults = data;
                 renderScreenerView(data);
+                filterTechnicalScreenerResults();
                 if (statsEl) {
                     const tfLabel = currentTimeframe === 'weekly' ? 'Weekly 1W' : (currentTimeframe === 'monthly' ? 'Monthly 1M' : 'Daily 1D');
                     if (data.no_stocks) {
                         statsEl.innerHTML = `No stocks found in <b>${escapeHtml(formatScopeLabel(currentScope))}</b>`;
+                    } else if (data.no_favorites) {
+                        statsEl.innerHTML = `Timeframe: <b>${tfLabel}</b> · <b>0</b> favorite screeners saved`;
                     } else if (data.needs_scan) {
-                        statsEl.innerHTML = `Timeframe: <b>${tfLabel}</b> · Universe: <b>${data.total_scanned || 0}</b> stocks · Click 'Scan Now' to run`;
+                        statsEl.innerHTML = `Timeframe: <b>${tfLabel}</b> · Universe: <b>${data.total_scanned || 0}</b> stocks · Click 'Scan Now' to run CMP scan`;
                     } else {
                         const totalScanners = Object.keys(data.scanners || {}).length;
                         const totalMatched = Object.values(data.scanners || {}).reduce((acc, s) => acc + (s.stocks ? s.stocks.length : 0), 0);
-                        const cacheNotice = data.from_cache ? ' · <span style="color:#10b981;">⚡ Cached Instant</span>' : '';
-                        statsEl.innerHTML = `Timeframe: <b>${tfLabel}</b> · Showing <b>${totalScanners}</b> scanners · Analyzed <b>${data.total_scanned || 0}</b> stocks · <b>${totalMatched}</b> active signals${cacheNotice}`;
+                        const sourceNotice = data.from_cache
+                            ? ' · <span style="color:#10b981;">⚡ Cached Instant</span>'
+                            : ' · <span style="color:#38bdf8;">📡 Live CMP Scan</span>';
+                        statsEl.innerHTML = `Timeframe: <b>${tfLabel}</b> · Showing <b>${totalScanners}</b> scanners · Analyzed <b>${data.total_scanned || 0}</b> stocks · <b>${totalMatched}</b> active signals${sourceNotice}`;
                     }
                 }
             } else {
@@ -275,13 +416,109 @@
     }
 
     /**
-     * Render Screener View based on Category
+     * Render a single Screener Glass Card (shared by Favorites tab and Category tabs)
+     */
+    function renderScreenerCardHtml(scId, sc, showCategoryTag = false) {
+        if (!sc) return '';
+        const stocks = sc.stocks || [];
+        const matchCount = stocks.length;
+        const hasMatches = matchCount > 0;
+        const badgeTypeClass = sc.badge_type || 'neutral';
+        const isFav = favoriteScreeners.includes(scId);
+        const catMeta = showCategoryTag && sc.category_id
+            ? hierarchyData?.categories?.find(c => c.id === sc.category_id)
+            : null;
+        const tfLabel = currentTimeframe === 'weekly' ? '1W' : (currentTimeframe === 'monthly' ? '1M' : '1D');
+
+        let html = `
+            <div class="ts-screener-card" data-screener-id="${escapeHtml(sc.id || scId)}">
+                <div class="ts-card-top">
+                    <div class="ts-card-title-group">
+                        <div class="ts-card-title-row">
+                            <span style="font-size: 15px;">${sc.icon || '⚡'}</span>
+                            <h4 class="ts-card-title">${escapeHtml(sc.title)}</h4>
+                            <span class="ts-badge ${badgeTypeClass}">${escapeHtml(sc.badge || 'Signal')}</span>
+                            ${catMeta ? `<span class="ts-badge neutral">${catMeta.icon || ''} ${escapeHtml(catMeta.name)}</span>` : ''}
+                        </div>
+                        <p class="ts-card-desc">${escapeHtml(sc.description)}</p>
+                    </div>
+                    <div class="ts-card-top-actions">
+                        <span class="ts-match-pill ${hasMatches ? 'has-matches' : ''}">
+                            <span>${matchCount}</span> ${matchCount === 1 ? 'Stock' : 'Stocks'}
+                        </span>
+                        <button type="button" class="ts-fav-star-btn ${isFav ? 'active' : ''}" data-screener-id="${escapeHtml(scId)}"
+                                onclick="toggleFavoriteScreener('${escapeHtml(scId)}', event)"
+                                title="${isFav ? 'Remove from Favorites' : 'Add to Favorites'}">${isFav ? '★' : '☆'}</button>
+                    </div>
+                </div>
+
+                <!-- Matched Stocks List -->
+                <div class="ts-stocks-list">
+        `;
+
+        if (sc.not_scanned && !hasMatches) {
+            html += `
+                <div class="ts-card-empty">
+                    <span>📡 ${escapeHtml(catMeta?.name || 'This category')} is not scanned yet for ${tfLabel} — click <b>Scan Now</b> above</span>
+                </div>
+            `;
+        } else if (!hasMatches) {
+            html += `
+                <div class="ts-card-empty">
+                    <span>🔍 No stocks currently trigger this setup in ${escapeHtml(currentScope.toUpperCase())} scope</span>
+                </div>
+            `;
+        } else {
+            stocks.forEach(stk => {
+                const sym = stk.symbol || '';
+                const cleanSym = typeof cleanDisplaySymbol === 'function' ? cleanDisplaySymbol(sym) : sym.replace(/\.(NS|BS|BO)$/i, '');
+                const name = stk.name || cleanSym;
+                const ltp = typeof stk.ltp === 'number' ? `₹${stk.ltp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+                const chg = typeof stk.change_pct === 'number' ? stk.change_pct : 0;
+                const chgClass = chg >= 0 ? 'pos' : 'neg';
+                const chgSign = chg >= 0 ? '+' : '';
+                const metric = stk.metric || '';
+
+                html += `
+                    <div class="ts-stock-row" data-stock-symbol="${escapeHtml(sym)}" data-stock-name="${escapeHtml(name)}">
+                        <div class="ts-stock-row-main">
+                            <div class="ts-stock-id-group">
+                                <span class="ts-stock-sym" onclick="openTechnicalStockChart('${escapeHtml(sym)}', '${escapeHtml(scId)}')">${escapeHtml(cleanSym)}</span>
+                                <span class="ts-stock-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+                            </div>
+                            <div class="ts-stock-price-group">
+                                <span class="ts-stock-ltp">${ltp}</span>
+                                <span class="ts-stock-chg ${chgClass}">${chgSign}${chg.toFixed(2)}%</span>
+                            </div>
+                        </div>
+                        <div class="ts-stock-row-sub">
+                            ${metric ? `<span class="ts-stock-metric-pill" title="${escapeHtml(metric)}">${escapeHtml(metric)}</span>` : '<span class="ts-stock-metric-spacer"></span>'}
+                            <div class="ts-stock-actions">
+                                <button type="button" class="ts-mini-btn" onclick="openTechnicalStockChart('${escapeHtml(sym)}', '${escapeHtml(scId)}')">Chart</button>
+                                <button type="button" class="ts-mini-btn" onclick="openFundamentalsSafely('${escapeHtml(sym)}')">Info</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        html += `
+                </div>
+            </div>
+        `;
+        return html;
+    }
+
+    /**
+     * Render Screener View based on Category (Favorites tab or Master Category tab)
      */
     function renderScreenerView(data) {
         const container = document.getElementById('ts-scanners-container');
         if (!container) return;
 
-        const catMeta = hierarchyData?.categories?.find(c => c.id === currentCategory);
+        const isFavoritesTab = currentCategory === 'favorites';
+        const catMeta = isFavoritesTab ? { id: 'favorites', name: 'Favorites', status: 'ready' } : hierarchyData?.categories?.find(c => c.id === currentCategory);
         if (!catMeta) {
             renderError('Unable to load configuration for this category. Please click Retry.');
             return;
@@ -301,7 +538,24 @@
             return;
         }
 
-        // Check if on-demand scan is required (not loaded by default)
+        // Empty Favorites state
+        if (isFavoritesTab && (data.no_favorites || favoriteScreeners.length === 0)) {
+            container.innerHTML = `
+                <div class="ts-scan-prompt-wrap">
+                    <div class="ts-scan-prompt-card">
+                        <div class="ts-prompt-icon">⭐</div>
+                        <h3 class="ts-prompt-title">No Favorite Screeners Yet</h3>
+                        <p class="ts-prompt-desc">Click the <strong>☆</strong> star icon on any screener card in Smart Scanners, Trendlines, Triangles, Channels, or NR / WR to pin your favorites here.</p>
+                        <button type="button" class="ts-action-btn primary ts-prompt-btn" onclick="switchTechnicalScreenerCategory('smart_scanners')">
+                            <span>⚡</span> <span>Browse Screeners</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        // Check if on-demand scan is required (no cached data for this timeframe)
         if (data.needs_scan) {
             const catName = catMeta ? catMeta.name : 'Technical Signals';
             const tfLabel = currentTimeframe === 'weekly' ? 'Weekly (1W)' : (currentTimeframe === 'monthly' ? 'Monthly (1M)' : 'Daily (1D)');
@@ -311,9 +565,9 @@
                         <div class="ts-prompt-icon">📡</div>
                         <h3 class="ts-prompt-title">Ready to Scan ${escapeHtml(catName)}</h3>
                         <p class="ts-prompt-desc">Found <strong>${data.total_scanned || 0}</strong> stocks in <strong>${escapeHtml(formatScopeLabel(currentScope))}</strong> for <strong>${escapeHtml(tfLabel)}</strong> timeframe.</p>
-                        <p class="ts-prompt-subdesc">Click <strong>Scan Now</strong> to compute real-time technical signals.</p>
+                        <p class="ts-prompt-subdesc">No cached scan exists for this frequency yet. Click <strong>Scan Now</strong> to compute signals using live CMP.</p>
                         <button type="button" class="ts-action-btn primary ts-prompt-btn" onclick="triggerTechnicalScreenerScan(true)">
-                            <span>🔄</span> <span>Scan Now</span>
+                            <span>🔄</span> <span>Scan Now (Live CMP)</span>
                         </button>
                     </div>
                 </div>
@@ -327,10 +581,27 @@
             return;
         }
 
-        // Phase 1: Smart Scanners View
-        const subgroups = catMeta?.subgroups || [];
         const scannersMap = data.scanners || {};
 
+        if (isFavoritesTab) {
+            const favIds = favoriteScreeners.filter(id => !!scannersMap[id]);
+            const totalFavMatches = favIds.reduce((sum, id) => sum + ((scannersMap[id]?.stocks || []).length), 0);
+            let html = `
+                <section class="ts-subgroup-block" data-subgroup-id="favorites_pinned">
+                    <header class="ts-subgroup-header">
+                        <h3 class="ts-subgroup-title">⭐ Starred Favorite Screeners</h3>
+                        <span class="ts-subgroup-count">${favIds.length} Scanners · ${totalFavMatches} Matches</span>
+                    </header>
+                    <div class="ts-screeners-grid">
+                        ${favIds.map(scId => renderScreenerCardHtml(scId, scannersMap[scId], true)).join('')}
+                    </div>
+                </section>
+            `;
+            container.innerHTML = html;
+            return;
+        }
+
+        const subgroups = catMeta?.subgroups || [];
         let html = '';
 
         subgroups.forEach(sub => {
@@ -349,82 +620,7 @@
                         <span class="ts-subgroup-count">${scIds.length} Scanners · ${totalSubMatches} Matches</span>
                     </header>
                     <div class="ts-screeners-grid">
-            `;
-
-            scIds.forEach(scId => {
-                const sc = scannersMap[scId];
-                if (!sc) return;
-
-                const stocks = sc.stocks || [];
-                const matchCount = stocks.length;
-                const hasMatches = matchCount > 0;
-                const badgeTypeClass = sc.badge_type || 'neutral';
-
-                html += `
-                    <div class="ts-screener-card" data-screener-id="${escapeHtml(sc.id)}">
-                        <div class="ts-card-top">
-                            <div class="ts-card-title-group">
-                                <div class="ts-card-title-row">
-                                    <span style="font-size: 16px;">${sc.icon || '⚡'}</span>
-                                    <h4 class="ts-card-title">${escapeHtml(sc.title)}</h4>
-                                    <span class="ts-badge ${badgeTypeClass}">${escapeHtml(sc.badge || 'Signal')}</span>
-                                </div>
-                                <p class="ts-card-desc">${escapeHtml(sc.description)}</p>
-                            </div>
-                            <span class="ts-match-pill ${hasMatches ? 'has-matches' : ''}">
-                                <span>${matchCount}</span> ${matchCount === 1 ? 'Stock' : 'Stocks'}
-                            </span>
-                        </div>
-
-                        <!-- Matched Stocks List -->
-                        <div class="ts-stocks-list">
-                `;
-
-                if (!hasMatches) {
-                    html += `
-                        <div class="ts-card-empty">
-                            <span>🔍 No stocks currently trigger this setup in ${currentScope.toUpperCase()} scope</span>
-                        </div>
-                    `;
-                } else {
-                    stocks.forEach(stk => {
-                        const sym = stk.symbol || '';
-                        const name = stk.name || (typeof cleanDisplaySymbol === 'function' ? cleanDisplaySymbol(sym) : sym.replace(/\.(NS|BS|BO)$/i, ''));
-                        const ltp = typeof stk.ltp === 'number' ? `₹${stk.ltp.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '—';
-                        const chg = typeof stk.change_pct === 'number' ? stk.change_pct : 0;
-                        const chgClass = chg >= 0 ? 'pos' : 'neg';
-                        const chgSign = chg >= 0 ? '+' : '';
-                        const metric = stk.metric || '';
-
-                        html += `
-                            <div class="ts-stock-row" data-stock-symbol="${escapeHtml(sym)}" data-stock-name="${escapeHtml(name)}">
-                                <div class="ts-stock-meta">
-                                    <div class="ts-stock-symbol-row">
-                                        <span class="ts-stock-sym" onclick="openTechnicalStockChart('${escapeHtml(sym)}', '${escapeHtml(scId)}')">${escapeHtml(typeof cleanDisplaySymbol === 'function' ? cleanDisplaySymbol(sym) : sym.replace(/\.(NS|BS|BO)$/i, ''))}</span>
-                                        <span class="ts-stock-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-                                    </div>
-                                    ${metric ? `<span class="ts-stock-metric-pill" title="${escapeHtml(metric)}">${escapeHtml(metric)}</span>` : ''}
-                                </div>
-                                <div class="ts-stock-right">
-                                    <span class="ts-stock-ltp">${ltp}</span>
-                                    <span class="ts-stock-chg ${chgClass}">${chgSign}${chg.toFixed(2)}%</span>
-                                    <div class="ts-stock-actions">
-                                        <button type="button" class="ts-mini-btn" onclick="openTechnicalStockChart('${escapeHtml(sym)}', '${escapeHtml(scId)}')">Chart</button>
-                                        <button type="button" class="ts-mini-btn" onclick="openFundamentalsSafely('${escapeHtml(sym)}')">Info</button>
-                                    </div>
-                                </div>
-                            </div>
-                        `;
-                    });
-                }
-
-                html += `
-                        </div>
-                    </div>
-                `;
-            });
-
-            html += `
+                        ${scIds.map(scId => renderScreenerCardHtml(scId, scannersMap[scId], false)).join('')}
                     </div>
                 </section>
             `;
@@ -529,7 +725,7 @@
                 const metric = row.querySelector('.ts-stock-metric-pill')?.textContent?.toLowerCase() || '';
 
                 if (query === '' || sym.includes(query) || name.includes(query) || metric.includes(query)) {
-                    row.style.display = 'flex';
+                    row.style.display = '';
                     anyRowVisible = true;
                 } else {
                     row.style.display = 'none';

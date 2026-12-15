@@ -4968,3 +4968,25 @@
     .rsidiv-linestyle-group { grid-area: lstyle; }
     .rsidiv-width-group { grid-area: width; }
 }
+
+/* =========================================================
+   TOOLS & MARKET PULSE PAGES: BREATHING ROOM & MARGINS
+   ========================================================= */
+@media (min-width: 769px) {
+    .main-content-wrapper > .container > .tab-content#tab-mutual-funds,
+    .main-content-wrapper > .container > .tab-content#tab-mutual-fund-detail,
+    .main-content-wrapper > .container > .tab-content#tab-plan-calculator,
+    .main-content-wrapper > .container > .tab-content#tab-technical-screener,
+    .main-content-wrapper > .container > .tab-content#tab-chartink,
+    .main-content-wrapper > .container > .tab-content#tab-ipos,
+    .main-content-wrapper > .container > .tab-content#tab-corporate-actions,
+    .main-content-wrapper > .container > .tab-content#tab-quarterly-results,
+    .main-content-wrapper > .container > .tab-content#tab-transactions,
+    .main-content-wrapper > .container > .tab-content#tab-sector-rotation,
+    .main-content-wrapper > .container > .tab-content#tab-industries-overview,
+    .main-content-wrapper > .container > .tab-content#tab-shareholding,
+    .main-content-wrapper > .container > .tab-content#tab-peoples {
+        padding: 14px 20px 32px !important;
+        box-sizing: border-box !important;
+    }
+}

@@ -714,6 +714,10 @@ def batch_append_technical_screener_info_db(stock_updates, category_id="smart_sc
 
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
     tf = (timeframe or "daily").strip().lower()
+    if isinstance(category_id, (list, tuple, set)):
+        cat_ids = [str(c).strip() for c in category_id if c]
+    else:
+        cat_ids = [str(category_id).strip()] if category_id else ["smart_scanners"]
 
     # 1. MongoDB Atlas update
     if db is not None:
@@ -730,8 +734,9 @@ def batch_append_technical_screener_info_db(stock_updates, category_id="smart_sc
                     f"{tf}.volume": item.get("volume"),
                     f"{tf}.rsi": item.get("rsi"),
                     f"{tf}.updated_at": now_iso,
-                    f"{tf}.categories_scanned.{category_id}": now_iso
                 }
+                for cid in cat_ids:
+                    update_fields[f"{tf}.categories_scanned.{cid}"] = now_iso
                 new_scanners = item.get("new_scanners", {})
                 for sc_id, sc_val in new_scanners.items():
                     update_fields[f"{tf}.scanners.{sc_id}"] = sc_val
@@ -768,7 +773,8 @@ def batch_append_technical_screener_info_db(stock_updates, category_id="smart_sc
                 tf_doc["updated_at"] = now_iso
 
                 cats = tf_doc.setdefault("categories_scanned", {})
-                cats[category_id] = now_iso
+                for cid in cat_ids:
+                    cats[cid] = now_iso
 
                 scanners_dict = tf_doc.setdefault("scanners", {})
                 new_scanners = item.get("new_scanners", {})

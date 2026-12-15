@@ -659,6 +659,45 @@ def _parse_scraped_update_time(raw_update_time, target_iso_date):
     return None
 
 
+def _format_bullion_date_display(raw_date, ist_now=None):
+    """Format a bullion rate date as 'Today', 'Yesterday', or 'DD Mon YYYY' in IST."""
+    if ist_now is None:
+        ist_now = now_ist()
+    if not raw_date:
+        return ""
+    cleaned = str(raw_date).strip().split("T")[0]
+    if not cleaned:
+        return ""
+
+    parsed_date = None
+    for fmt in ("%Y-%m-%d", "%d/%b/%Y", "%d-%b-%Y", "%d %b %Y", "%d/%B/%Y", "%d %B %Y", "%d/%m/%Y", "%d-%m-%Y"):
+        try:
+            parsed_date = datetime.datetime.strptime(cleaned, fmt).date()
+            break
+        except ValueError:
+            continue
+    if parsed_date is None:
+        return cleaned
+
+    today_d = ist_now.date()
+    if parsed_date == today_d:
+        return "Today"
+    if parsed_date == today_d - datetime.timedelta(days=1):
+        return "Yesterday"
+    return parsed_date.strftime("%d %b %Y")
+
+
+def _with_bullion_date_display(record, ist_now=None):
+    """Return a shallow copy of a bullion record with dynamic IST date_display."""
+    if not isinstance(record, dict):
+        return record
+    enriched = dict(record)
+    label = _format_bullion_date_display(enriched.get("date") or enriched.get("date_display"), ist_now)
+    if label:
+        enriched["date_display"] = label
+    return enriched
+
+
 def fetch_live_gold_silver_rates(force_refresh=False):
     """
     Schedule-aware Bullion (Gold & Silver) Fetcher & Cache:
@@ -693,24 +732,24 @@ def fetch_live_gold_silver_rates(force_refresh=False):
         if curr_date == today_iso:
             curr["is_frozen"] = True
             curr["status_label"] = "Today's Official Rate"
-            return curr
+            return _with_bullion_date_display(curr, ist_now)
 
         # Case B: Sunday - Bullion markets are closed.
         if weekday == 6:
             curr["is_frozen"] = True
             curr["status_label"] = "Weekend (Market Closed)"
-            return curr
+            return _with_bullion_date_display(curr, ist_now)
 
         # Case C: Before 09:45 AM IST - Today's rates not published yet.
         if minute_of_day < time_10am_window_start:
             curr["is_frozen"] = True
             curr["status_label"] = "Latest Official Rate (Updates ~10:00 AM)"
-            return curr
+            return _with_bullion_date_display(curr, ist_now)
 
         # Case D: After 09:45 AM IST, but today's rate not yet captured in DB.
         # Check cooldown to prevent scraping on every page request while waiting for publication
         if (now - _BULLION_CACHE.get("last_scrape_attempt", 0)) < 600:
-            return curr
+            return _with_bullion_date_display(curr, ist_now)
 
     # 3. Perform external scraping from livechennai.com
     _BULLION_CACHE["last_scrape_attempt"] = now
@@ -846,17 +885,17 @@ def fetch_live_gold_silver_rates(force_refresh=False):
                 latest_rec["is_frozen"] = True
                 latest_rec["status_label"] = "Today's Official Rate"
             _BULLION_CACHE["data"] = latest_rec
-            return latest_rec
+            return _with_bullion_date_display(latest_rec, ist_now)
     except Exception as e:
         print(f"Error fetching live gold/silver rates from livechennai: {e}")
 
     if _BULLION_CACHE.get("data"):
-        return _BULLION_CACHE["data"]
+        return _with_bullion_date_display(_BULLION_CACHE["data"], ist_now)
     db_rec = get_latest_bullion_with_changes()
     if db_rec:
         _BULLION_CACHE["data"] = db_rec
-        return db_rec
-    return FALLBACK_BULLION_RATES
+        return _with_bullion_date_display(db_rec, ist_now)
+    return _with_bullion_date_display(FALLBACK_BULLION_RATES, ist_now)
 
 
 @insights_bp.route("/api/insights/bullion/history", methods=["GET"])
@@ -877,7 +916,7 @@ def get_insights_bullion_api():
         data = fetch_live_gold_silver_rates(force_refresh=force_refresh)
         return jsonify({"success": True, "bullion": data})
     except Exception as e:
-        return jsonify({"success": False, "error": str(e), "bullion": FALLBACK_BULLION_RATES})
+        return jsonify({"success": False, "error": str(e), "bullion": _with_bullion_date_display(FALLBACK_BULLION_RATES)})
 
 @insights_bp.route("/api/insights/mmi", methods=["GET"])
 def get_insights_mmi_api():
