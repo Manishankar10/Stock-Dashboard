@@ -908,5 +908,69 @@ def get_strategy_capital_logs_api(strategy_id):
         return jsonify({"success": False, "error": str(e)}), 500
 
 
+# ==============================================================================
+# OPTIONAL SEPARATE DAILY REBALANCE ROUTES (SAFE TO CUT ANY TIME)
+# ==============================================================================
+@momentum_smallcases_bp.route("/api/momentum-smallcases/strategies/<strategy_id>/daily-rebalance", methods=["GET"])
+def get_daily_rebalance_api(strategy_id):
+    """Fetches stored Daily Rebalance timeline for a strategy (after last monthly rebalance)."""
+    try:
+        from modules.momentum_smallcases.daily_rebalance import (
+            DAILY_REBALANCE_ENABLED,
+            get_strategy_daily_rebalances,
+        )
+
+        if not DAILY_REBALANCE_ENABLED:
+            return jsonify({"success": True, "enabled": False, "runs": []})
+
+        user = session.get("username") or "admin"
+        res = get_strategy_daily_rebalances(strategy_id, username=user)
+        return jsonify(res)
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 404 if "not found" in str(ve).lower() else 400
+    except Exception as e:
+        logger.error(f"Error loading daily rebalance for '{strategy_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/strategies/<strategy_id>/daily-rebalance", methods=["POST"])
+def run_daily_rebalance_api(strategy_id):
+    """Executes separate Daily Rebalance across trading days from last monthly rebalance up to today."""
+    try:
+        from modules.momentum_smallcases.daily_rebalance import (
+            DAILY_REBALANCE_ENABLED,
+            run_strategy_daily_rebalance,
+        )
+
+        if not DAILY_REBALANCE_ENABLED:
+            return jsonify({"success": False, "enabled": False, "error": "Daily Rebalance is disabled."}), 404
+
+        user = session.get("username") or "admin"
+        body = request.get_json(silent=True) or {}
+        up_to_date = body.get("up_to_date")
+        res = run_strategy_daily_rebalance(strategy_id, username=user, up_to_date=up_to_date)
+        return jsonify(res)
+    except ValueError as ve:
+        return jsonify({"success": False, "error": str(ve)}), 400
+    except Exception as e:
+        logger.error(f"Error executing daily rebalance for '{strategy_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@momentum_smallcases_bp.route("/api/momentum-smallcases/strategies/<strategy_id>/daily-rebalance", methods=["DELETE"])
+def delete_daily_rebalance_api(strategy_id):
+    """Clears stored Daily Rebalance data for a strategy without affecting monthly runs."""
+    try:
+        from modules.momentum_smallcases.daily_rebalance import clear_strategy_daily_rebalances
+
+        user = session.get("username") or "admin"
+        clear_strategy_daily_rebalances(strategy_id, username=user)
+        return jsonify({"success": True, "message": "Daily Rebalance cleared."})
+    except Exception as e:
+        logger.error(f"Error deleting daily rebalance for '{strategy_id}': {e}", exc_info=True)
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+
 
 

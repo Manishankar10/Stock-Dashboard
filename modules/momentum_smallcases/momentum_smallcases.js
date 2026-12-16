@@ -777,6 +777,9 @@
         if (secStrategies) secStrategies.style.display = 'none';
         if (secDetail) secDetail.style.display = 'none';
         if (secManual) secManual.style.display = 'none';
+        if (subview !== 'strategy-detail' && typeof window.hideDailyRebalancePanel === 'function') {
+            window.hideDailyRebalancePanel();
+        }
 
         if (stratBtn) stratBtn.classList.remove('active');
         if (manualBtn) manualBtn.classList.remove('active');
@@ -1656,6 +1659,9 @@
             } else {
                 renderUnrunStrategyView(s);
             }
+            if (typeof window.loadDailyRebalanceState === 'function') {
+                window.loadDailyRebalanceState(s.id);
+            }
         } catch (err) {
             console.error('Error fetching strategy detail:', err);
             if (container) {
@@ -1691,6 +1697,10 @@
                 </button>
             ` : '';
 
+            const dailyRebalanceBtnHtml = (typeof window.renderDailyRebalanceActionButton === 'function')
+                ? window.renderDailyRebalanceActionButton(currentStrategy)
+                : '';
+
             if (isNextRebalFuture) {
                 actionBtnHtml = `
                     <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
@@ -1701,6 +1711,7 @@
                             <span style="display: inline-flex; align-items: center;">${getClockIconSVG(14)}</span> <span>Next: ${formatDateDisplay(nextRebalDate)}</span>
                         </button>
                         ${withdrawBtnHtml}
+                        ${dailyRebalanceBtnHtml}
                     </div>
                 `;
             } else {
@@ -1713,6 +1724,7 @@
                             <span>⚡</span> <span>Rebalance All Remaining</span>
                         </button>
                         ${withdrawBtnHtml}
+                        ${dailyRebalanceBtnHtml}
                     </div>
                 `;
             }

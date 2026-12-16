@@ -2015,6 +2015,7 @@ def update_user_strategy_formula(strategy_id, formula, username=None):
     target["formula"] = formula
     target["updated_at"] = now_iso
     _persist_strategy_update(username, strategy_id, target)
+    _clear_daily_rebalance_safely(strategy_id=strategy_id, username=username)
     return target
 
 
@@ -2232,6 +2233,7 @@ def run_strategy_init(strategy_id, username=None, _target_ref=None, _preloaded_c
     })
 
     _persist_strategy_update(username, strategy_id, target)
+    _clear_daily_rebalance_safely(strategy_id=strategy_id, username=username)
     return target
 
 
@@ -2505,6 +2507,7 @@ def run_strategy_rebalance(
         new_tax_logs=tax_final["new_tax_logs"],
         set_fields=set_fields,
     )
+    _clear_daily_rebalance_safely(strategy_id=strategy_id, username=username)
     return target
 
 
@@ -3088,6 +3091,24 @@ def run_strategy_all_rebalances(strategy_id, stepup_per_rebalance=0.0, up_to_dat
     }
 
 
+def _clear_daily_rebalance_safely(strategy_id=None, username=None, reset_all=False):
+    """Isolated cleanup hook for optional Daily Rebalance module; safe to cut cleanly."""
+    try:
+        from modules.momentum_smallcases.daily_rebalance import (
+            DAILY_REBALANCE_ENABLED,
+            clear_strategy_daily_rebalances,
+            clear_all_daily_rebalances,
+        )
+        if not DAILY_REBALANCE_ENABLED:
+            return
+        if reset_all:
+            clear_all_daily_rebalances(username=username)
+        elif strategy_id:
+            clear_strategy_daily_rebalances(strategy_id, username=username)
+    except Exception:
+        pass
+
+
 def delete_user_strategy(strategy_id, username=None):
     """Deletes a strategy by ID atomically across user doc and externalized run collections."""
     user = _resolve_username(username)
@@ -3112,6 +3133,7 @@ def delete_user_strategy(strategy_id, username=None):
             if deleted:
                 db[RUNS_COLLECTION].delete_many({"strategy_id": target_id})
                 db[RANKED_SNAPSHOTS_COLLECTION].delete_many({"strategy_id": target_id})
+                _clear_daily_rebalance_safely(strategy_id=target_id, username=user)
                 return True
             return False
     except Exception as e:
@@ -3124,6 +3146,7 @@ def delete_user_strategy(strategy_id, username=None):
     if len(strategies) != initial_len:
         data["strategies"] = strategies
         save_user_momentum_smallcases(data, user)
+        _clear_daily_rebalance_safely(strategy_id=target_id, username=user)
         return True
 
     # Fallback to admin if not found in current user doc
@@ -3171,6 +3194,7 @@ def reset_all_momentum_data(username=None):
     except Exception as e:
         logger.warning(f"Error resetting MongoDB momentum_smallcases: {e}")
 
+    _clear_daily_rebalance_safely(username=user, reset_all=True)
     return {"success": True, "message": "All momentum smallcase data has been completely reset."}
 
 
