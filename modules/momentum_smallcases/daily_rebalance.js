@@ -18,15 +18,100 @@
 
     const MODAL_ID = 'mscDailyRebalanceModal';
     const BTN_ID = 'mscDailyRebalanceBtn';
-    let dailyState = {
-        strategyId: null,
-        baseRunDate: null,
-        baseRunTitle: null,
-        cutoffDate: null,
-        runs: [],
-        selectedIdx: null,
-        isLoading: false,
-    };
+    let dailyState = createEmptyDailyState(null);
+
+    function createEmptyDailyState(strategyId) {
+        return {
+            strategyId: strategyId || null,
+            baseRunDate: null,
+            baseRunTitle: null,
+            baseRunValue: null,
+            monthSummary: null,
+            cutoffDate: null,
+            runs: [],
+            selectedIdx: null,
+            isLoading: false,
+        };
+    }
+
+    function applyDailyResponseData(strategyId, data) {
+        const runs = Array.isArray(data && data.runs) ? data.runs : [];
+        dailyState = {
+            strategyId,
+            baseRunDate: (data && data.base_run_date) || null,
+            baseRunTitle: (data && data.base_run_title) || 'Last Monthly Rebalance',
+            baseRunValue: (data && data.base_run_value != null) ? Number(data.base_run_value) : null,
+            monthSummary: (data && data.month_summary) || null,
+            cutoffDate: (data && data.cutoff_date) || null,
+            runs,
+            selectedIdx: runs.length > 0 ? runs.length - 1 : null,
+            isLoading: false,
+        };
+    }
+
+    function resolveSnapshotVal(snap) {
+        const s = snap || {};
+        if (s.total_portfolio_value != null) return Number(s.total_portfolio_value || 0);
+        const holdings = Array.isArray(s.holdings) ? s.holdings : [];
+        const hVal = holdings.reduce((acc, h) => {
+            const v = (h.current_value != null) ? Number(h.current_value) : (Number(h.quantity || 0) * Number(h.current_price || 0));
+            return acc + (Number.isFinite(v) ? v : 0);
+        }, 0);
+        return hVal + Number(s.wallet_balance || 0);
+    }
+
+    function resolveRunMonthMetrics(runIdx) {
+        const runs = dailyState.runs || [];
+        const run = runs[runIdx];
+        if (!run) {
+            return { baseVal: 0, curVal: 0, monthPnl: 0, monthPnlPct: 0, dayChange: 0, dayChangePct: 0 };
+        }
+        const curVal = resolveSnapshotVal(run.portfolio_snapshot);
+        const baseVal = (run.base_run_value != null)
+            ? Number(run.base_run_value)
+            : (dailyState.baseRunValue != null ? Number(dailyState.baseRunValue) : curVal);
+        const prevVal = runIdx > 0 ? resolveSnapshotVal(runs[runIdx - 1].portfolio_snapshot) : baseVal;
+
+        const monthPnl = (run.month_pnl != null) ? Number(run.month_pnl) : (curVal - baseVal);
+        const monthPnlPct = (run.month_pnl_percent != null)
+            ? Number(run.month_pnl_percent)
+            : (baseVal > 0 ? (monthPnl / baseVal) * 100.0 : 0.0);
+        const dayChange = (run.day_change != null) ? Number(run.day_change) : (curVal - prevVal);
+        const dayChangePct = (run.day_change_percent != null)
+            ? Number(run.day_change_percent)
+            : (prevVal > 0 ? (dayChange / prevVal) * 100.0 : 0.0);
+
+        return { baseVal, curVal, monthPnl, monthPnlPct, dayChange, dayChangePct };
+    }
+
+    function resolveMonthSummary() {
+        const runs = dailyState.runs || [];
+        const ms = dailyState.monthSummary;
+        if (ms && ms.total_pnl != null) {
+            return {
+                startValue: Number(ms.start_value || 0),
+                latestValue: Number(ms.latest_value || 0),
+                totalPnl: Number(ms.total_pnl || 0),
+                totalPnlPct: Number(ms.total_pnl_percent || 0),
+                totalFees: Number(ms.total_fees_paid || 0),
+                tradingDays: Number(ms.trading_days || runs.length),
+            };
+        }
+        if (runs.length === 0) {
+            const startVal = Number(dailyState.baseRunValue || 0);
+            return { startValue: startVal, latestValue: startVal, totalPnl: 0, totalPnlPct: 0, totalFees: 0, tradingDays: 0 };
+        }
+        const lastMetrics = resolveRunMonthMetrics(runs.length - 1);
+        const totalFees = runs.reduce((acc, r) => acc + Number((r.portfolio_snapshot && r.portfolio_snapshot.fees_paid) || 0), 0);
+        return {
+            startValue: lastMetrics.baseVal,
+            latestValue: lastMetrics.curVal,
+            totalPnl: lastMetrics.monthPnl,
+            totalPnlPct: lastMetrics.monthPnlPct,
+            totalFees,
+            tradingDays: runs.length,
+        };
+    }
 
     function escHtml(str) {
         if (str === null || str === undefined) return '';
@@ -210,15 +295,7 @@
             return;
         }
         if (dailyState.strategyId !== strategyId) {
-            dailyState = {
-                strategyId,
-                baseRunDate: null,
-                baseRunTitle: null,
-                cutoffDate: null,
-                runs: [],
-                selectedIdx: null,
-                isLoading: false,
-            };
+            dailyState = createEmptyDailyState(strategyId);
             hideDailyRebalancePanel();
         }
 
@@ -227,16 +304,12 @@
             const data = await res.json();
             if (!res.ok || !data.success || data.enabled === false) {
                 dailyState.runs = [];
+                dailyState.monthSummary = null;
                 dailyState.selectedIdx = null;
                 return;
             }
             const runs = Array.isArray(data.runs) ? data.runs : [];
-            dailyState.strategyId = strategyId;
-            dailyState.baseRunDate = data.base_run_date || null;
-            dailyState.baseRunTitle = data.base_run_title || 'Last Monthly Rebalance';
-            dailyState.cutoffDate = data.cutoff_date || null;
-            dailyState.runs = runs;
-            dailyState.selectedIdx = runs.length > 0 ? runs.length - 1 : null;
+            applyDailyResponseData(strategyId, data);
             const modal = document.getElementById(MODAL_ID);
             if (modal && modal.style.display === 'flex') {
                 if (runs.length > 0) {
@@ -257,15 +330,7 @@
         modal.style.display = 'flex';
 
         if (dailyState.strategyId !== strategyId) {
-            dailyState = {
-                strategyId,
-                baseRunDate: null,
-                baseRunTitle: null,
-                cutoffDate: null,
-                runs: [],
-                selectedIdx: null,
-                isLoading: false,
-            };
+            dailyState = createEmptyDailyState(strategyId);
         }
 
         // Check stored state first; if already populated for this strategy display immediately in popup
@@ -290,15 +355,7 @@
             const gRes = await fetch(`/api/momentum-smallcases/strategies/${encodeURIComponent(strategyId)}/daily-rebalance`);
             const gData = await gRes.json();
             if (gRes.ok && gData.success && Array.isArray(gData.runs) && gData.runs.length > 0) {
-                dailyState = {
-                    strategyId,
-                    baseRunDate: gData.base_run_date || null,
-                    baseRunTitle: gData.base_run_title || 'Last Monthly Rebalance',
-                    cutoffDate: gData.cutoff_date || null,
-                    runs: gData.runs,
-                    selectedIdx: gData.runs.length - 1,
-                    isLoading: false,
-                };
+                applyDailyResponseData(strategyId, gData);
                 renderDailyModalContent(true);
                 return;
             }
@@ -347,15 +404,7 @@
                 throw new Error(data.error || 'Failed to execute Daily Rebalance.');
             }
             const runs = Array.isArray(data.runs) ? data.runs : [];
-            dailyState = {
-                strategyId,
-                baseRunDate: data.base_run_date || null,
-                baseRunTitle: data.base_run_title || 'Last Monthly Rebalance',
-                cutoffDate: data.cutoff_date || null,
-                runs,
-                selectedIdx: runs.length > 0 ? runs.length - 1 : null,
-                isLoading: false,
-            };
+            applyDailyResponseData(strategyId, data);
             renderDailyModalContent(true);
             notify(data.message || `Daily Rebalance ready (${runs.length} trading days).`, 'success');
         } catch (err) {
@@ -380,6 +429,7 @@
                 method: 'DELETE',
             });
             dailyState.runs = [];
+            dailyState.monthSummary = null;
             dailyState.selectedIdx = null;
             closeDailyRebalanceModal();
             notify('Daily Rebalance cleared.', 'info');
@@ -420,6 +470,12 @@
             ? `${escHtml(dailyState.baseRunTitle || 'Last Rebalance')} (${fmtDate(dailyState.baseRunDate)})`
             : 'Last Rebalance';
         const latestTxt = fmtDate(runs[runs.length - 1].executed_date);
+        const summary = resolveMonthSummary();
+        const isMonthGain = summary.totalPnl >= 0;
+        const monthColor = isMonthGain ? '#10b981' : '#ef4444';
+        const monthBg = isMonthGain ? 'rgba(16, 185, 129, 0.10)' : 'rgba(239, 68, 68, 0.10)';
+        const monthBorder = isMonthGain ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)';
+        const monthTitle = summary.totalPnl > 0 ? 'Month Total Gain' : (summary.totalPnl < 0 ? 'Month Total Loss' : 'Month Total P&L');
 
         if (badge) {
             badge.style.display = 'inline-flex';
@@ -434,11 +490,16 @@
             const isSel = idx === dailyState.selectedIdx;
             const dStr = fmtDate(r.executed_date);
             const label = r.title || `Day #${idx + 1}`;
+            const m = resolveRunMonthMetrics(idx);
+            const nodeCol = m.monthPnl >= 0 ? '#10b981' : '#ef4444';
             timelineHtml += `
-                <div class="msc-timeline-node ${isSel ? 'selected' : ''}" onclick="selectDailyTimelineRun(${idx})" title="View Daily Rebalance on ${dStr}">
+                <div class="msc-timeline-node ${isSel ? 'selected' : ''}" onclick="selectDailyTimelineRun(${idx})" title="View Daily Rebalance on ${dStr} | Month P&amp;L: ${fmtSignedCur(m.monthPnl)} (${fmtPct(m.monthPnlPct)})">
                     <div class="msc-timeline-icon completed" style="font-size: 12px; font-weight: 700;">D${idx + 1}</div>
                     <div class="msc-timeline-label">${escHtml(label)}</div>
                     <div class="msc-timeline-subtext">${dStr}</div>
+                    <div class="msc-timeline-subtext" style="margin-top: 3px; font-family: monospace; font-weight: 700; font-size: 10.5px; color: ${nodeCol};">
+                        ${fmtSignedCur(m.monthPnl)} (${fmtPct(m.monthPnlPct)})
+                    </div>
                 </div>
             `;
             if (idx < runs.length - 1) {
@@ -447,6 +508,30 @@
         });
 
         body.innerHTML = `
+            <!-- Month Total Gain/Loss Summary Banner (This Rebalance Month Only) -->
+            <div id="mscDailyMonthSummary" style="background: ${monthBg}; border: 1px solid ${monthBorder}; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div style="min-width: 0;">
+                    <div style="font-size: 12.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                        <span>${isMonthGain ? '📈' : '📉'}</span>
+                        <span>${monthTitle} (Only This Month: ${fmtDate(dailyState.baseRunDate)} &rarr; ${latestTxt})</span>
+                    </div>
+                    <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap;">
+                        <span>Anchor Start: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.startValue)}</strong></span>
+                        <span>&rarr;</span>
+                        <span>Latest Value: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.latestValue)}</strong></span>
+                        ${summary.totalFees > 0 ? `<span>&bull; Daily Fees: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.totalFees)}</strong></span>` : ''}
+                    </div>
+                </div>
+                <div style="text-align: right; font-family: monospace;">
+                    <div style="font-size: 16px; font-weight: 800; color: ${monthColor}; line-height: 1.2;">
+                        ${fmtSignedCur(summary.totalPnl)}
+                    </div>
+                    <div style="font-size: 11.5px; font-weight: 700; color: ${monthColor};">
+                        ${fmtPct(summary.totalPnlPct)} in ${summary.tradingDays} trading day${summary.tradingDays === 1 ? '' : 's'}
+                    </div>
+                </div>
+            </div>
+
             <!-- 1. Rebalance Timeline (Trading Days Only) -->
             <div class="msc-timeline-wrapper" id="sd-daily-timeline-mount" style="margin-bottom: 16px;">
                 ${timelineHtml}
@@ -484,9 +569,9 @@
 
         const snapVal = Number(portfolio.total_portfolio_value || 0);
         const snapCap = Number(portfolio.total_capital || 0);
-        const snapPnl = Number(portfolio.total_pnl != null ? portfolio.total_pnl : (snapVal - snapCap));
-        const snapPnlPct = snapCap > 0 ? (snapPnl / snapCap) * 100.0 : 0.0;
-        const snapColor = snapPnl >= 0 ? '#10b981' : '#ef4444';
+        const metrics = resolveRunMonthMetrics(dailyState.selectedIdx);
+        const monthColor = metrics.monthPnl >= 0 ? '#10b981' : '#ef4444';
+        const dayColor = metrics.dayChange >= 0 ? '#10b981' : '#ef4444';
 
         const totalExitedPnl = exitedStocks.reduce((acc, s) => acc + (Number(s.pnl) || 0), 0);
         const totalExitedInv = exitedStocks.reduce((acc, s) => acc + (Number(s.invested) || 0), 0);
@@ -507,8 +592,13 @@
                 </div>
                 <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px;">
                     <span style="color: var(--text-secondary);">
-                        Snapshot Value: <strong style="color: ${snapColor}; font-family: monospace;">₹${fmtCur(snapVal)}</strong>
-                        <span style="color: ${snapColor}; font-weight: 600;">(${fmtSignedCur(snapPnl)} / ${fmtPct(snapPnlPct)})</span>
+                        Snapshot Value: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(snapVal)}</strong>
+                    </span>
+                    <span style="color: var(--text-secondary);" title="Net gain/loss only for this rebalance month vs Anchor ₹${fmtCur(metrics.baseVal)}">
+                        Month Gain/Loss: <strong style="color: ${monthColor}; font-family: monospace;">${fmtSignedCur(metrics.monthPnl)} (${fmtPct(metrics.monthPnlPct)})</strong>
+                    </span>
+                    <span style="color: var(--text-secondary);" title="Change vs ${escHtml(run.compared_against_label || fmtDate(run.compared_against_date))}">
+                        Day Change: <strong style="color: ${dayColor}; font-family: monospace;">${fmtSignedCur(metrics.dayChange)} (${fmtPct(metrics.dayChangePct)})</strong>
                     </span>
                     <span style="color: var(--text-secondary);">
                         Wallet: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(portfolio.wallet_balance || 0)}</strong>

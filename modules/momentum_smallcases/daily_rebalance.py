@@ -193,6 +193,70 @@ def _get_trading_days_between(start_exclusive_d, end_inclusive_d, holidays_set):
     return days
 
 
+def _resolve_snapshot_value(snapshot, fallback_capital=0.0):
+    """Extracts total portfolio valuation (holdings market value + wallet balance)."""
+    snap = snapshot or {}
+    if snap.get("total_portfolio_value") is not None:
+        return round(float(snap.get("total_portfolio_value") or 0.0), 2)
+    holdings_val = sum(
+        float(
+            h.get("current_value")
+            if h.get("current_value") is not None
+            else (float(h.get("quantity") or 0) * float(h.get("current_price") or 0.0))
+        )
+        for h in (snap.get("holdings") or [])
+    )
+    wallet_val = float(snap.get("wallet_balance") or 0.0)
+    if holdings_val or wallet_val:
+        return round(holdings_val + wallet_val, 2)
+    return round(float(fallback_capital or 0.0), 2)
+
+
+def _enrich_daily_timeline_metrics(runs, base_value, base_date=None):
+    """
+    Computes gain/loss strictly for the current rebalance month (relative to the
+    base monthly anchor value) plus day-over-day changes across the daily timeline.
+    """
+    base_val = round(float(base_value or 0.0), 2)
+    prev_val = base_val
+    total_fees = 0.0
+    enriched = []
+
+    for r in (runs or []):
+        entry = dict(r)
+        snap = entry.get("portfolio_snapshot") or {}
+        cur_val = _resolve_snapshot_value(snap)
+        month_pnl = round(cur_val - base_val, 2)
+        month_pnl_pct = round((month_pnl / base_val) * 100.0, 2) if base_val > 0 else 0.0
+        day_chg = round(cur_val - prev_val, 2)
+        day_chg_pct = round((day_chg / prev_val) * 100.0, 2) if prev_val > 0 else 0.0
+        day_fees = round(float(snap.get("fees_paid") or 0.0), 2)
+        total_fees = round(total_fees + day_fees, 2)
+
+        entry["base_run_value"] = base_val
+        entry["month_pnl"] = month_pnl
+        entry["month_pnl_percent"] = month_pnl_pct
+        entry["day_change"] = day_chg
+        entry["day_change_percent"] = day_chg_pct
+        enriched.append(entry)
+        prev_val = cur_val
+
+    latest_val = prev_val if enriched else base_val
+    total_month_pnl = round(latest_val - base_val, 2) if enriched else 0.0
+    total_month_pct = round((total_month_pnl / base_val) * 100.0, 2) if (enriched and base_val > 0) else 0.0
+    month_summary = {
+        "start_date": base_date,
+        "end_date": enriched[-1].get("executed_date") if enriched else base_date,
+        "start_value": base_val,
+        "latest_value": latest_val,
+        "total_pnl": total_month_pnl,
+        "total_pnl_percent": total_month_pct,
+        "total_fees_paid": total_fees,
+        "trading_days": len(enriched),
+    }
+    return enriched, month_summary
+
+
 def _build_clean_snapshot(portfolio, fallback_capital):
     snap = dict(portfolio or {})
     return {
@@ -220,6 +284,8 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
         raise ValueError("Strategy not found.")
 
     base_run, base_date = _resolve_base_monthly_run(target)
+    base_cap_fallback = float(target.get("total_capital") or target.get("amount_to_invest") or 0.0)
+    base_val = _resolve_snapshot_value(base_run.get("portfolio_snapshot") if base_run else None, fallback_capital=base_cap_fallback)
     doc = _load_daily_doc(strategy_id, username=username)
     if not doc or not base_run:
         return {
@@ -229,6 +295,8 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
             "base_run_id": base_run.get("run_id") if base_run else None,
             "base_run_date": base_date.isoformat() if base_date else None,
             "base_run_title": base_run.get("title") if base_run else None,
+            "base_run_value": base_val,
+            "month_summary": None,
             "runs": [],
         }
 
@@ -243,19 +311,30 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
             "base_run_id": base_run.get("run_id"),
             "base_run_date": base_date.isoformat() if base_date else None,
             "base_run_title": base_run.get("title"),
+            "base_run_value": base_val,
+            "month_summary": None,
             "runs": [],
         }
+
+    eff_base_date = doc.get("base_run_date") or (base_date.isoformat() if base_date else None)
+    enriched_runs, month_summary = _enrich_daily_timeline_metrics(
+        doc.get("runs") or [],
+        base_val,
+        base_date=eff_base_date,
+    )
 
     return {
         "success": True,
         "enabled": True,
         "strategy_id": strategy_id,
         "base_run_id": doc.get("base_run_id"),
-        "base_run_date": doc.get("base_run_date"),
+        "base_run_date": eff_base_date,
         "base_run_title": doc.get("base_run_title"),
+        "base_run_value": base_val,
+        "month_summary": month_summary,
         "cutoff_date": doc.get("cutoff_date"),
         "updated_at": doc.get("updated_at"),
-        "runs": doc.get("runs") or [],
+        "runs": enriched_runs,
     }
 
 
@@ -339,6 +418,7 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         if base_snap.get("total_capital") is not None
         else (target.get("total_capital") or target.get("amount_to_invest") or 0.0)
     )
+    base_value = _resolve_snapshot_value(base_snap, fallback_capital=base_capital)
     base_title = str(base_run.get("title") or ("Initial Run (Init)" if base_run.get("run_type") == "INIT" else "Last Monthly Rebalance"))
 
     no_of_stocks = int(target.get("no_of_stocks") or 12)
@@ -433,12 +513,20 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
             f"Could not evaluate daily rankings after {base_date.strftime('%d/%m/%Y')} up to {cutoff_d.strftime('%d/%m/%Y')}."
         )
 
+    daily_runs, month_summary = _enrich_daily_timeline_metrics(
+        daily_runs,
+        base_value,
+        base_date=base_date.isoformat(),
+    )
+
     now_iso = datetime.now().isoformat()
     doc = {
         "strategy_id": strategy_id,
         "base_run_id": base_run.get("run_id"),
         "base_run_date": base_date.isoformat(),
         "base_run_title": base_title,
+        "base_run_value": base_value,
+        "month_summary": month_summary,
         "cutoff_date": cutoff_d.isoformat(),
         "updated_at": now_iso,
         "runs": daily_runs,
@@ -452,6 +540,8 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         "base_run_id": doc["base_run_id"],
         "base_run_date": doc["base_run_date"],
         "base_run_title": doc["base_run_title"],
+        "base_run_value": base_value,
+        "month_summary": month_summary,
         "cutoff_date": doc["cutoff_date"],
         "updated_at": now_iso,
         "runs": daily_runs,
