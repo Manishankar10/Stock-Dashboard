@@ -30,6 +30,7 @@
             cutoffDate: null,
             runs: [],
             selectedIdx: null,
+            exitScope: 'day',
             isLoading: false,
         };
     }
@@ -45,6 +46,7 @@
             cutoffDate: (data && data.cutoff_date) || null,
             runs,
             selectedIdx: runs.length > 0 ? runs.length - 1 : null,
+            exitScope: 'day',
             isLoading: false,
         };
     }
@@ -87,7 +89,7 @@
     function resolveMonthSummary() {
         const runs = dailyState.runs || [];
         const ms = dailyState.monthSummary;
-        if (ms && ms.total_pnl != null) {
+        if (ms && ms.total_pnl != null && ms.exited_month_pnl != null) {
             return {
                 startValue: Number(ms.start_value || 0),
                 latestValue: Number(ms.latest_value || 0),
@@ -95,14 +97,80 @@
                 totalPnlPct: Number(ms.total_pnl_percent || 0),
                 totalFees: Number(ms.total_fees_paid || 0),
                 tradingDays: Number(ms.trading_days || runs.length),
+                exitedCount: Number(ms.exited_count || 0),
+                exitedMonthBasis: Number(ms.exited_month_basis || 0),
+                exitedMonthValue: Number(ms.exited_month_value || 0),
+                exitedMonthPnl: Number(ms.exited_month_pnl || 0),
+                exitedMonthPnlPct: Number(ms.exited_month_pnl_percent || 0),
+                exitedRealizedInvested: Number(ms.exited_realized_invested || 0),
+                exitedRealizedPnl: Number(ms.exited_realized_pnl || 0),
+                exitedRealizedPnlPct: Number(ms.exited_realized_pnl_percent || 0),
+                exitedFees: Number(ms.exited_fees_paid || 0),
+                monthExitedStocks: Array.isArray(ms.month_exited_stocks) ? ms.month_exited_stocks : [],
             };
         }
         if (runs.length === 0) {
             const startVal = Number(dailyState.baseRunValue || 0);
-            return { startValue: startVal, latestValue: startVal, totalPnl: 0, totalPnlPct: 0, totalFees: 0, tradingDays: 0 };
+            return {
+                startValue: startVal,
+                latestValue: startVal,
+                totalPnl: 0,
+                totalPnlPct: 0,
+                totalFees: 0,
+                tradingDays: 0,
+                exitedCount: 0,
+                exitedMonthBasis: 0,
+                exitedMonthValue: 0,
+                exitedMonthPnl: 0,
+                exitedMonthPnlPct: 0,
+                exitedRealizedInvested: 0,
+                exitedRealizedPnl: 0,
+                exitedRealizedPnlPct: 0,
+                exitedFees: 0,
+                monthExitedStocks: [],
+            };
         }
         const lastMetrics = resolveRunMonthMetrics(runs.length - 1);
         const totalFees = runs.reduce((acc, r) => acc + Number((r.portfolio_snapshot && r.portfolio_snapshot.fees_paid) || 0), 0);
+        const monthExitedStocks = [];
+        let exitedInv = 0;
+        let exitedVal = 0;
+        let exitedPnl = 0;
+        let exitedFees = 0;
+        runs.forEach((r, idx) => {
+            const list = r.exited_stocks || (r.portfolio_snapshot && r.portfolio_snapshot.exited_stocks) || [];
+            list.forEach((ex) => {
+                const qty = Number(ex.quantity || 0);
+                const avgPx = Number(ex.average_price || 0);
+                const exitPx = Number(ex.exit_price || 0);
+                const inv = ex.invested != null ? Number(ex.invested) : qty * avgPx;
+                const val = ex.exit_value != null ? Number(ex.exit_value) : qty * exitPx;
+                const pnl = ex.pnl != null ? Number(ex.pnl) : (val - inv);
+                const fee = ex.fee != null ? Number(ex.fee) : (val * 0.001);
+                exitedInv += inv;
+                exitedVal += val;
+                exitedPnl += pnl;
+                exitedFees += fee;
+                monthExitedStocks.push({
+                    run_title: r.title || `Day #${idx + 1}`,
+                    executed_date: r.executed_date,
+                    symbol: ex.symbol,
+                    quantity: qty,
+                    average_price: avgPx,
+                    month_basis_price: avgPx,
+                    exit_price: exitPx,
+                    invested: inv,
+                    month_basis_value: inv,
+                    exit_value: val,
+                    month_pnl: pnl,
+                    month_pnl_percent: inv > 0 ? (pnl / inv) * 100.0 : 0.0,
+                    pnl,
+                    pnl_percent: ex.pnl_percent != null ? Number(ex.pnl_percent) : (inv > 0 ? (pnl / inv) * 100.0 : 0.0),
+                    fee,
+                });
+            });
+        });
+        const exitedPct = exitedInv > 0 ? (exitedPnl / exitedInv) * 100.0 : 0.0;
         return {
             startValue: lastMetrics.baseVal,
             latestValue: lastMetrics.curVal,
@@ -110,7 +178,22 @@
             totalPnlPct: lastMetrics.monthPnlPct,
             totalFees,
             tradingDays: runs.length,
+            exitedCount: monthExitedStocks.length,
+            exitedMonthBasis: exitedInv,
+            exitedMonthValue: exitedVal,
+            exitedMonthPnl: exitedPnl,
+            exitedMonthPnlPct: exitedPct,
+            exitedRealizedInvested: exitedInv,
+            exitedRealizedPnl: exitedPnl,
+            exitedRealizedPnlPct: exitedPct,
+            exitedFees,
+            monthExitedStocks,
         };
+    }
+
+    function setDailyExitScope(scope) {
+        dailyState.exitScope = scope === 'month' ? 'month' : 'day';
+        renderSelectedDailyRunBody();
     }
 
     function escHtml(str) {
@@ -477,6 +560,16 @@
         const monthBorder = isMonthGain ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)';
         const monthTitle = summary.totalPnl > 0 ? 'Month Total Gain' : (summary.totalPnl < 0 ? 'Month Total Loss' : 'Month Total P&L');
 
+        const hasExits = summary.exitedCount > 0;
+        const isExitGain = summary.exitedMonthPnl >= 0;
+        const exitColor = !hasExits ? 'var(--text-secondary)' : (isExitGain ? '#10b981' : '#ef4444');
+        const exitBg = !hasExits ? 'var(--bg-subtle)' : (isExitGain ? 'rgba(16, 185, 129, 0.10)' : 'rgba(239, 68, 68, 0.10)');
+        const exitBorder = !hasExits ? 'var(--border-color)' : (isExitGain ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)');
+        const exitTitle = !hasExits
+            ? 'Month Exit Stocks P&L'
+            : (summary.exitedMonthPnl > 0 ? 'Month Exit Stocks Gain' : (summary.exitedMonthPnl < 0 ? 'Month Exit Stocks Loss' : 'Month Exit Stocks P&L'));
+        const showVsAvgBuy = hasExits && Math.abs(summary.exitedRealizedPnl - summary.exitedMonthPnl) >= 0.05;
+
         if (badge) {
             badge.style.display = 'inline-flex';
             badge.textContent = `${runs.length} Trading Day${runs.length === 1 ? '' : 's'}`;
@@ -508,26 +601,53 @@
         });
 
         body.innerHTML = `
-            <!-- Month Total Gain/Loss Summary Banner (This Rebalance Month Only) -->
-            <div id="mscDailyMonthSummary" style="background: ${monthBg}; border: 1px solid ${monthBorder}; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                <div style="min-width: 0;">
-                    <div style="font-size: 12.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                        <span>${isMonthGain ? '📈' : '📉'}</span>
-                        <span>${monthTitle} (Only This Month: ${fmtDate(dailyState.baseRunDate)} &rarr; ${latestTxt})</span>
+            <!-- Month Summary Row: Full Portfolio & Exit-Stocks-Only (This Rebalance Month Only) -->
+            <div id="mscDailyMonthSummaryRow" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; margin-bottom: 12px;">
+                <div id="mscDailyMonthSummary" style="background: ${monthBg}; border: 1px solid ${monthBorder}; border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div style="min-width: 0; flex: 1 1 200px;">
+                        <div style="font-size: 12.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <span>${isMonthGain ? '📈' : '📉'}</span>
+                            <span>${monthTitle} (Only This Month: ${fmtDate(dailyState.baseRunDate)} &rarr; ${latestTxt})</span>
+                        </div>
+                        <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap;">
+                            <span>Anchor: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.startValue)}</strong></span>
+                            <span>&rarr;</span>
+                            <span>Latest: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.latestValue)}</strong></span>
+                            ${summary.totalFees > 0 ? `<span>&bull; Fees: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.totalFees)}</strong></span>` : ''}
+                        </div>
                     </div>
-                    <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; display: flex; gap: 10px; flex-wrap: wrap;">
-                        <span>Anchor Start: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.startValue)}</strong></span>
-                        <span>&rarr;</span>
-                        <span>Latest Value: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.latestValue)}</strong></span>
-                        ${summary.totalFees > 0 ? `<span>&bull; Daily Fees: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.totalFees)}</strong></span>` : ''}
+                    <div style="text-align: right; font-family: monospace; flex-shrink: 0;">
+                        <div style="font-size: 15.5px; font-weight: 800; color: ${monthColor}; line-height: 1.2;">
+                            ${fmtSignedCur(summary.totalPnl)}
+                        </div>
+                        <div style="font-size: 11px; font-weight: 700; color: ${monthColor};">
+                            ${fmtPct(summary.totalPnlPct)} (${summary.tradingDays}d)
+                        </div>
                     </div>
                 </div>
-                <div style="text-align: right; font-family: monospace;">
-                    <div style="font-size: 16px; font-weight: 800; color: ${monthColor}; line-height: 1.2;">
-                        ${fmtSignedCur(summary.totalPnl)}
+
+                <div id="mscDailyExitMonthSummary" style="background: ${exitBg}; border: 1px solid ${exitBorder}; border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div style="min-width: 0; flex: 1 1 200px;">
+                        <div style="font-size: 12.5px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <span>🚪</span>
+                            <span>${exitTitle} (Only Exit Stocks: ${summary.exitedCount} exit${summary.exitedCount === 1 ? '' : 's'})</span>
+                        </div>
+                        <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap;">
+                            ${hasExits ? `
+                                <span>Basis: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.exitedMonthBasis)}</strong></span>
+                                <span>&rarr;</span>
+                                <span>Exit Val: <strong style="color: var(--text-primary); font-family: monospace;">₹${fmtCur(summary.exitedMonthValue)}</strong></span>
+                                ${showVsAvgBuy ? `<span title="Realized P&amp;L vs historical Avg Buy Price across prior months">&bull; Vs Avg Buy: <strong style="color: ${summary.exitedRealizedPnl >= 0 ? '#10b981' : '#ef4444'}; font-family: monospace;">${fmtSignedCur(summary.exitedRealizedPnl)}</strong></span>` : ''}
+                            ` : `<span>No stocks exited across ${summary.tradingDays} trading day${summary.tradingDays === 1 ? '' : 's'} in this month.</span>`}
+                        </div>
                     </div>
-                    <div style="font-size: 11.5px; font-weight: 700; color: ${monthColor};">
-                        ${fmtPct(summary.totalPnlPct)} in ${summary.tradingDays} trading day${summary.tradingDays === 1 ? '' : 's'}
+                    <div style="text-align: right; font-family: monospace; flex-shrink: 0;">
+                        <div style="font-size: 15.5px; font-weight: 800; color: ${exitColor}; line-height: 1.2;">
+                            ${hasExits ? fmtSignedCur(summary.exitedMonthPnl) : '₹0.00'}
+                        </div>
+                        <div style="font-size: 11px; font-weight: 700; color: ${exitColor};">
+                            ${hasExits ? `${fmtPct(summary.exitedMonthPnlPct)} (${summary.exitedCount} exit${summary.exitedCount === 1 ? '' : 's'})` : '0 exits in month'}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -572,6 +692,12 @@
         const metrics = resolveRunMonthMetrics(dailyState.selectedIdx);
         const monthColor = metrics.monthPnl >= 0 ? '#10b981' : '#ef4444';
         const dayColor = metrics.dayChange >= 0 ? '#10b981' : '#ef4444';
+        const monthSummary = resolveMonthSummary();
+        const showAllMonthExits = dailyState.exitScope === 'month';
+        const monthExitedStocks = monthSummary.monthExitedStocks || [];
+        const monthExitColor = monthSummary.exitedCount === 0
+            ? 'var(--text-secondary)'
+            : (monthSummary.exitedMonthPnl >= 0 ? '#10b981' : '#ef4444');
 
         const totalExitedPnl = exitedStocks.reduce((acc, s) => acc + (Number(s.pnl) || 0), 0);
         const totalExitedInv = exitedStocks.reduce((acc, s) => acc + (Number(s.invested) || 0), 0);
@@ -702,18 +828,107 @@
             <!-- 4. Exited Stocks -->
             <div class="msc-card-section" style="background: var(--bg-subtle); border: 1px solid var(--border-color); border-radius: 8px; padding: 16px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-                    <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
-                        <span style="color: #ef4444;">🚪</span> <span>Exited Stocks (${exitedStocks.length} ${exitedStocks.length === 1 ? 'stock' : 'stocks'})</span>
-                    </h4>
-                    ${exitedStocks.length > 0 ? `
-                        <div style="font-size: 12px; font-family: monospace;">
-                            <span style="color: var(--text-secondary);">Total Exited P&amp;L:</span>
-                            <strong style="color: ${exitedColor}; font-weight: 700; margin-left: 4px;">${fmtSignedCur(totalExitedPnl)} (${fmtPct(totalExitedPct)})</strong>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
+                            <span style="color: #ef4444;">🚪</span> <span>Exited Stocks</span>
+                        </h4>
+                        <div style="display: inline-flex; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; padding: 2px; gap: 2px;">
+                            <button type="button" id="mscDailyExitScopeDayBtn" onclick="setDailyExitScope('day')" style="font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 4px; border: none; cursor: pointer; background: ${!showAllMonthExits ? '#6366f1' : 'transparent'}; color: ${!showAllMonthExits ? '#ffffff' : 'var(--text-secondary)'};">
+                                This Day (${exitedStocks.length})
+                            </button>
+                            <button type="button" id="mscDailyExitScopeMonthBtn" onclick="setDailyExitScope('month')" style="font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 4px; border: none; cursor: pointer; background: ${showAllMonthExits ? '#6366f1' : 'transparent'}; color: ${showAllMonthExits ? '#ffffff' : 'var(--text-secondary)'};">
+                                All Month Exits (${monthSummary.exitedCount})
+                            </button>
                         </div>
-                    ` : ''}
+                    </div>
+                    <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; font-family: monospace;">
+                        ${!showAllMonthExits && exitedStocks.length > 0 ? `
+                            <span>
+                                <span style="color: var(--text-secondary);">Day Exited P&amp;L:</span>
+                                <strong style="color: ${exitedColor}; font-weight: 700; margin-left: 4px;">${fmtSignedCur(totalExitedPnl)} (${fmtPct(totalExitedPct)})</strong>
+                            </span>
+                        ` : ''}
+                        <span>
+                            <span style="color: var(--text-secondary);">Month Exit Total (${monthSummary.exitedCount}):</span>
+                            <strong style="color: ${monthExitColor}; font-weight: 700; margin-left: 4px;">${monthSummary.exitedCount > 0 ? `${fmtSignedCur(monthSummary.exitedMonthPnl)} (${fmtPct(monthSummary.exitedMonthPnlPct)})` : '₹0.00 (0.00%)'}</strong>
+                        </span>
+                    </div>
                 </div>
                 <div class="msc-table-responsive" style="overflow-x: auto;">
                     <table class="msc-indices-table" style="font-size: 12px;">
+        `;
+
+        if (showAllMonthExits) {
+            const hasDiffBasis = monthExitedStocks.some((s) => Math.abs((Number(s.month_basis_value) || 0) - (Number(s.invested) || 0)) >= 0.05);
+            html += `
+                        <thead>
+                            <tr style="background: var(--bg-card);">
+                                <th style="width: 45px;">S.NO</th>
+                                <th>EXIT DAY</th>
+                                <th>STOCK SYMBOL</th>
+                                <th style="text-align: right;">QTY</th>
+                                <th style="text-align: right;">${hasDiffBasis ? 'MONTH BASIS PRICE' : 'AVERAGE PRICE'}</th>
+                                <th style="text-align: right;">EXIT PRICE</th>
+                                <th style="text-align: right;">MONTH P/L</th>
+                                <th style="text-align: right;">MONTH P/L %</th>
+                                ${hasDiffBasis ? '<th style="text-align: right;">VS AVG BUY P/L</th>' : ''}
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            const colSpan = hasDiffBasis ? 9 : 8;
+            if (monthExitedStocks.length === 0) {
+                html += `
+                    <tr>
+                        <td colspan="${colSpan}" style="text-align: center; padding: 18px; color: var(--text-secondary);">
+                            No stocks exited during this rebalance month.
+                        </td>
+                    </tr>
+                `;
+            } else {
+                monthExitedStocks.forEach((s, idx) => {
+                    const mPnl = Number(s.month_pnl != null ? s.month_pnl : (s.pnl || 0));
+                    const mPct = Number(s.month_pnl_percent != null ? s.month_pnl_percent : (s.pnl_percent || 0));
+                    const mCol = mPnl >= 0 ? '#10b981' : '#ef4444';
+                    const rPnl = Number(s.pnl || 0);
+                    const rCol = rPnl >= 0 ? '#10b981' : '#ef4444';
+                    const basisPx = s.month_basis_price != null ? s.month_basis_price : s.average_price;
+                    html += `
+                        <tr>
+                            <td style="color: var(--text-secondary); font-weight: 500;">${idx + 1}</td>
+                            <td style="font-size: 11.5px; color: var(--text-secondary); white-space: nowrap;">
+                                <strong>${escHtml(s.run_title || '')}</strong> &bull; ${fmtDate(s.executed_date)}
+                            </td>
+                            <td>
+                                <strong style="color: var(--text-primary); cursor: pointer;" onclick="if(typeof openInHouseChart==='function') openInHouseChart('${escHtml(s.symbol)}');">${escHtml(s.symbol)}</strong>
+                            </td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 600;">${s.quantity}</td>
+                            <td style="text-align: right; font-family: monospace;">
+                                ₹${fmtCur(basisPx)}
+                                ${hasDiffBasis && Math.abs((Number(basisPx) || 0) - (Number(s.average_price) || 0)) >= 0.05 ? `<div style="font-size: 10px; color: var(--text-secondary);">Avg: ₹${fmtCur(s.average_price)}</div>` : ''}
+                            </td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 600;">₹${fmtCur(s.exit_price)}</td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${mCol};">${fmtSignedCur(mPnl)}</td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${mCol};">${fmtPct(mPct)}</td>
+                            ${hasDiffBasis ? `<td style="text-align: right; font-family: monospace; font-weight: 600; color: ${rCol};">${fmtSignedCur(rPnl)}</td>` : ''}
+                        </tr>
+                    `;
+                });
+                const totMCol = monthSummary.exitedMonthPnl >= 0 ? '#10b981' : '#ef4444';
+                const totRCol = monthSummary.exitedRealizedPnl >= 0 ? '#10b981' : '#ef4444';
+                html += `
+                    <tr style="background: var(--bg-card); border-top: 2px solid var(--border-color); font-weight: 700;">
+                        <td colspan="4" style="color: var(--text-primary);">Total Month Exits (${monthSummary.exitedCount})</td>
+                        <td style="text-align: right; font-family: monospace; color: var(--text-secondary);">₹${fmtCur(monthSummary.exitedMonthBasis)}</td>
+                        <td style="text-align: right; font-family: monospace; color: var(--text-primary);">₹${fmtCur(monthSummary.exitedMonthValue)}</td>
+                        <td style="text-align: right; font-family: monospace; color: ${totMCol};">${fmtSignedCur(monthSummary.exitedMonthPnl)}</td>
+                        <td style="text-align: right; font-family: monospace; color: ${totMCol};">${fmtPct(monthSummary.exitedMonthPnlPct)}</td>
+                        ${hasDiffBasis ? `<td style="text-align: right; font-family: monospace; color: ${totRCol};">${fmtSignedCur(monthSummary.exitedRealizedPnl)}</td>` : ''}
+                    </tr>
+                `;
+            }
+        } else {
+            html += `
                         <thead>
                             <tr style="background: var(--bg-card);">
                                 <th style="width: 45px;">S.NO</th>
@@ -726,35 +941,35 @@
                             </tr>
                         </thead>
                         <tbody>
-        `;
-
-        if (exitedStocks.length === 0) {
-            html += `
-                <tr>
-                    <td colspan="7" style="text-align: center; padding: 18px; color: var(--text-secondary);">
-                        No stocks exited on this trading day (all holdings stayed within exit regime rank).
-                    </td>
-                </tr>
             `;
-        } else {
-            exitedStocks.forEach((s, idx) => {
-                const pnl = Number(s.pnl || 0);
-                const pnlPct = Number(s.pnl_percent || 0);
-                const pCol = pnl >= 0 ? '#10b981' : '#ef4444';
+            if (exitedStocks.length === 0) {
                 html += `
                     <tr>
-                        <td style="color: var(--text-secondary); font-weight: 500;">${idx + 1}</td>
-                        <td>
-                            <strong style="color: var(--text-primary); cursor: pointer;" onclick="if(typeof openInHouseChart==='function') openInHouseChart('${escHtml(s.symbol)}');">${escHtml(s.symbol)}</strong>
+                        <td colspan="7" style="text-align: center; padding: 18px; color: var(--text-secondary);">
+                            No stocks exited on this trading day (all holdings stayed within exit regime rank).
                         </td>
-                        <td style="text-align: right; font-family: monospace; font-weight: 600;">${s.quantity}</td>
-                        <td style="text-align: right; font-family: monospace;">₹${fmtCur(s.average_price)}</td>
-                        <td style="text-align: right; font-family: monospace; font-weight: 600;">₹${fmtCur(s.exit_price)}</td>
-                        <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${pCol};">${fmtSignedCur(pnl)}</td>
-                        <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${pCol};">${fmtPct(pnlPct)}</td>
                     </tr>
                 `;
-            });
+            } else {
+                exitedStocks.forEach((s, idx) => {
+                    const pnl = Number(s.pnl || 0);
+                    const pnlPct = Number(s.pnl_percent || 0);
+                    const pCol = pnl >= 0 ? '#10b981' : '#ef4444';
+                    html += `
+                        <tr>
+                            <td style="color: var(--text-secondary); font-weight: 500;">${idx + 1}</td>
+                            <td>
+                                <strong style="color: var(--text-primary); cursor: pointer;" onclick="if(typeof openInHouseChart==='function') openInHouseChart('${escHtml(s.symbol)}');">${escHtml(s.symbol)}</strong>
+                            </td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 600;">${s.quantity}</td>
+                            <td style="text-align: right; font-family: monospace;">₹${fmtCur(s.average_price)}</td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 600;">₹${fmtCur(s.exit_price)}</td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${pCol};">${fmtSignedCur(pnl)}</td>
+                            <td style="text-align: right; font-family: monospace; font-weight: 700; color: ${pCol};">${fmtPct(pnlPct)}</td>
+                        </tr>
+                    `;
+                });
+            }
         }
 
         html += `
@@ -783,5 +998,6 @@
     window.executeDailyRebalance = executeDailyRebalance;
     window.clearDailyRebalance = clearDailyRebalance;
     window.selectDailyTimelineRun = selectDailyTimelineRun;
+    window.setDailyExitScope = setDailyExitScope;
     window.hideDailyRebalancePanel = hideDailyRebalancePanel;
 })();

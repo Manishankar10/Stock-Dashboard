@@ -212,17 +212,73 @@ def _resolve_snapshot_value(snapshot, fallback_capital=0.0):
     return round(float(fallback_capital or 0.0), 2)
 
 
-def _enrich_daily_timeline_metrics(runs, base_value, base_date=None):
+def _init_month_lots(base_holdings):
+    """Initializes monthly tracking lots using anchor market value (`qty * current_price`)."""
+    lots = {}
+    prev_h_map = {}
+    for h in (base_holdings or []):
+        sym = str(h.get("symbol") or "").strip().upper()
+        qty = int(h.get("quantity") or 0)
+        if not sym or qty <= 0:
+            continue
+        anchor_px = float(h.get("current_price") or h.get("buy_price") or 0.0)
+        lots[sym] = {
+            "qty": qty,
+            "basis_val": round(qty * anchor_px, 2),
+        }
+        prev_h_map[sym] = h
+    return lots, prev_h_map
+
+
+def _update_lots_for_holdings(lots, prev_h_map, cur_holdings):
+    """Updates lot month cost basis after daily buys, top-ups, or partial trims."""
+    cur_h_map = {}
+    for ch in (cur_holdings or []):
+        sym = str(ch.get("symbol") or "").strip().upper()
+        q_new = int(ch.get("quantity") or 0)
+        if not sym or q_new <= 0:
+            continue
+        cur_h_map[sym] = ch
+        if sym not in lots:
+            lots[sym] = {
+                "qty": q_new,
+                "basis_val": round(float(ch.get("invested") or 0.0), 2),
+            }
+        else:
+            ph = prev_h_map.get(sym)
+            q_old = int(lots[sym].get("qty") or (ph.get("quantity") if ph else q_new))
+            if ph is not None and q_new > q_old:
+                delta_inv = round(float(ch.get("invested") or 0.0) - float(ph.get("invested") or 0.0), 2)
+                lots[sym]["basis_val"] = round(lots[sym]["basis_val"] + max(0.0, delta_inv), 2)
+            elif q_old > 0 and q_new < q_old:
+                lots[sym]["basis_val"] = round(lots[sym]["basis_val"] * (float(q_new) / float(q_old)), 2)
+            lots[sym]["qty"] = q_new
+    return cur_h_map
+
+
+def _enrich_daily_timeline_metrics(runs, base_value, base_date=None, base_holdings=None):
     """
-    Computes gain/loss strictly for the current rebalance month (relative to the
-    base monthly anchor value) plus day-over-day changes across the daily timeline.
+    Computes gain/loss strictly for the current rebalance month:
+    - Portfolio gain/loss vs `base_value` at the monthly anchor + day-over-day change
+    - Exited-stocks-only gain/loss across all exits within the month (both on month
+      cost basis and vs historical average buy price), plus the chronological exit ledger.
     """
     base_val = round(float(base_value or 0.0), 2)
     prev_val = base_val
     total_fees = 0.0
     enriched = []
 
-    for r in (runs or []):
+    has_base_holdings = base_holdings is not None
+    lots, prev_h_map = _init_month_lots(base_holdings)
+
+    month_exited_stocks = []
+    exited_month_basis = 0.0
+    exited_month_value = 0.0
+    exited_realized_invested = 0.0
+    exited_realized_pnl = 0.0
+    exited_fees_paid = 0.0
+
+    for idx, r in enumerate(runs or [], start=1):
         entry = dict(r)
         snap = entry.get("portfolio_snapshot") or {}
         cur_val = _resolve_snapshot_value(snap)
@@ -233,17 +289,83 @@ def _enrich_daily_timeline_metrics(runs, base_value, base_date=None):
         day_fees = round(float(snap.get("fees_paid") or 0.0), 2)
         total_fees = round(total_fees + day_fees, 2)
 
+        run_title = entry.get("title") or f"Day #{idx}"
+        exec_date = entry.get("executed_date")
+        for ex in (entry.get("exited_stocks") or []):
+            sym = str(ex.get("symbol") or "").strip().upper()
+            qty = int(ex.get("quantity") or 0)
+            avg_px = round(float(ex.get("average_price") or 0.0), 2)
+            exit_px = round(float(ex.get("exit_price") or 0.0), 2)
+            inv = round(float(ex.get("invested") if ex.get("invested") is not None else (qty * avg_px)), 2)
+            ex_val = round(float(ex.get("exit_value") if ex.get("exit_value") is not None else (qty * exit_px)), 2)
+            real_pnl = round(float(ex.get("pnl") if ex.get("pnl") is not None else (ex_val - inv)), 2)
+            real_pct = round(
+                float(ex.get("pnl_percent") if ex.get("pnl_percent") is not None else ((real_pnl / inv) * 100.0 if inv > 0 else 0.0)),
+                2,
+            )
+            ex_fee = round(float(ex.get("fee") if ex.get("fee") is not None else round(ex_val * 0.001, 2)), 2)
+
+            lot = lots.pop(sym, None) if has_base_holdings else None
+            if lot is not None and float(lot.get("basis_val") or 0.0) > 0:
+                m_basis_val = round(float(lot["basis_val"]), 2)
+            else:
+                m_basis_val = inv
+            m_basis_px = round(m_basis_val / qty, 2) if qty > 0 else avg_px
+            ex_m_pnl = round(ex_val - m_basis_val, 2)
+            ex_m_pct = round((ex_m_pnl / m_basis_val) * 100.0, 2) if m_basis_val > 0 else 0.0
+
+            exited_month_basis = round(exited_month_basis + m_basis_val, 2)
+            exited_month_value = round(exited_month_value + ex_val, 2)
+            exited_realized_invested = round(exited_realized_invested + inv, 2)
+            exited_realized_pnl = round(exited_realized_pnl + real_pnl, 2)
+            exited_fees_paid = round(exited_fees_paid + ex_fee, 2)
+
+            month_exited_stocks.append({
+                "run_id": entry.get("run_id"),
+                "run_number": entry.get("run_number") or idx,
+                "run_title": run_title,
+                "executed_date": exec_date,
+                "symbol": sym,
+                "quantity": qty,
+                "average_price": avg_px,
+                "month_basis_price": m_basis_px,
+                "exit_price": exit_px,
+                "invested": inv,
+                "month_basis_value": m_basis_val,
+                "exit_value": ex_val,
+                "month_pnl": ex_m_pnl,
+                "month_pnl_percent": ex_m_pct,
+                "pnl": real_pnl,
+                "pnl_percent": real_pct,
+                "fee": ex_fee,
+            })
+
+        if has_base_holdings:
+            prev_h_map = _update_lots_for_holdings(lots, prev_h_map, snap.get("holdings") or [])
+
+        cum_ex_m_pnl = round(exited_month_value - exited_month_basis, 2)
+        cum_ex_m_pct = round((cum_ex_m_pnl / exited_month_basis) * 100.0, 2) if exited_month_basis > 0 else 0.0
+
         entry["base_run_value"] = base_val
         entry["month_pnl"] = month_pnl
         entry["month_pnl_percent"] = month_pnl_pct
         entry["day_change"] = day_chg
         entry["day_change_percent"] = day_chg_pct
+        entry["cum_exited_count"] = len(month_exited_stocks)
+        entry["cum_exited_month_pnl"] = cum_ex_m_pnl
+        entry["cum_exited_month_pnl_percent"] = cum_ex_m_pct
+        entry["cum_exited_realized_pnl"] = exited_realized_pnl
         enriched.append(entry)
         prev_val = cur_val
 
     latest_val = prev_val if enriched else base_val
     total_month_pnl = round(latest_val - base_val, 2) if enriched else 0.0
     total_month_pct = round((total_month_pnl / base_val) * 100.0, 2) if (enriched and base_val > 0) else 0.0
+
+    exited_month_pnl = round(exited_month_value - exited_month_basis, 2)
+    exited_month_pct = round((exited_month_pnl / exited_month_basis) * 100.0, 2) if exited_month_basis > 0 else 0.0
+    exited_realized_pct = round((exited_realized_pnl / exited_realized_invested) * 100.0, 2) if exited_realized_invested > 0 else 0.0
+
     month_summary = {
         "start_date": base_date,
         "end_date": enriched[-1].get("executed_date") if enriched else base_date,
@@ -253,6 +375,16 @@ def _enrich_daily_timeline_metrics(runs, base_value, base_date=None):
         "total_pnl_percent": total_month_pct,
         "total_fees_paid": total_fees,
         "trading_days": len(enriched),
+        "exited_count": len(month_exited_stocks),
+        "exited_month_basis": exited_month_basis,
+        "exited_month_value": exited_month_value,
+        "exited_month_pnl": exited_month_pnl,
+        "exited_month_pnl_percent": exited_month_pct,
+        "exited_realized_invested": exited_realized_invested,
+        "exited_realized_pnl": exited_realized_pnl,
+        "exited_realized_pnl_percent": exited_realized_pct,
+        "exited_fees_paid": exited_fees_paid,
+        "month_exited_stocks": month_exited_stocks,
     }
     return enriched, month_summary
 
@@ -317,10 +449,12 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
         }
 
     eff_base_date = doc.get("base_run_date") or (base_date.isoformat() if base_date else None)
+    base_holdings = (base_run.get("portfolio_snapshot") or {}).get("holdings") or []
     enriched_runs, month_summary = _enrich_daily_timeline_metrics(
         doc.get("runs") or [],
         base_val,
         base_date=eff_base_date,
+        base_holdings=base_holdings,
     )
 
     return {
@@ -517,6 +651,7 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         daily_runs,
         base_value,
         base_date=base_date.isoformat(),
+        base_holdings=base_snap.get("holdings") or [],
     )
 
     now_iso = datetime.now().isoformat()
