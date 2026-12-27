@@ -508,7 +508,103 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
                         cg_tables[t_title][tds[0].text.strip()] = tds[1].text.strip()
 
         about_div = soup.find("div", class_="about")
-        summary = about_div.text.strip() if about_div else ""
+        summary = about_div.get_text(" ", strip=True) if about_div else ""
+
+        key_points_el = soup.select_one(".company-profile .commentary, .company-info .commentary")
+        key_points = ""
+        if key_points_el:
+            kp_copy = parse_html(str(key_points_el))
+            for sup in kp_copy.select("sup, .ink-600.smaller, a.plausible-event-name"):
+                if re.match(r"^\[\d+\]$", sup.get_text(strip=True)):
+                    sup.decompose()
+            for h_kp in kp_copy.select("h1, h2, h3, h4, .title"):
+                if "key points" in h_kp.get_text(strip=True).lower():
+                    h_kp.decompose()
+            raw_kp = kp_copy.get_text(" ", strip=True)
+            key_points = re.sub(r"\s*\[\d+\]\s*", " ", raw_kp).strip()
+            key_points = re.sub(r"\s{2,}", " ", key_points)
+
+        # Official company links (Website, BSE, NSE, F&O)
+        company_links = []
+        seen_link_labels = set()
+        top_el = soup.select_one("#top") or soup
+        for a in top_el.select("a[href]"):
+            href = (a.get("href") or "").strip()
+            txt = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+            if not href.startswith("http"):
+                continue
+            low_h = href.lower()
+            low_t = txt.lower()
+            if "screener.in" in low_h or re.match(r"^\[\d+\]$", txt):
+                continue
+            label = None
+            if "bseindia.com/stock-share-price" in low_h:
+                label = txt if "bse" in low_t else "BSE"
+            elif "nseindia.com/get-quotes/derivatives" in low_h:
+                label = "F&O"
+            elif "nseindia.com/get-quotes/equity" in low_h:
+                label = txt if "nse" in low_t else "NSE"
+            elif low_t == "website" or ("." in txt and " " not in txt and len(txt) < 40 and not any(x in low_h for x in ("bseindia", "nseindia", "youtube", "twitter", "linkedin"))):
+                label = "Website"
+            if label:
+                dedup_key = "website" if label == "Website" else ("bse" if label.startswith("BSE") else ("nse" if label.startswith("NSE") else "fo"))
+                if dedup_key not in seen_link_labels:
+                    seen_link_labels.add(dedup_key)
+                    company_links.append({"label": label, "url": href})
+
+        def _parse_table_el(tbl):
+            if not tbl:
+                return {"columns": [], "rows": []}
+            thead = tbl.find("thead")
+            tbody = tbl.find("tbody")
+            if not thead or not tbody:
+                return {"columns": [], "rows": []}
+            ths = [th.text.strip() for th in thead.find_all("th")]
+            cols = [c for c in ths[1:] if c]
+            rows_list = []
+            for tr in tbody.find_all("tr"):
+                tds = tr.find_all("td")
+                if not tds:
+                    continue
+                btn = tds[0].find("button")
+                onclick = btn.get("onclick", "") if btn else ""
+                expandable = False
+                schedule_name = None
+                schedule_section = None
+                schedule_type = "schedule"
+                if btn:
+                    if "showSchedule" in onclick:
+                        m = re.search(r"showSchedule\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]", onclick)
+                        if m:
+                            expandable = True
+                            schedule_name = m.group(1)
+                            schedule_section = m.group(2)
+                            schedule_type = "schedule"
+                    elif "showShareholders" in onclick:
+                        m = re.search(r"showShareholders\s*\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]", onclick)
+                        if m:
+                            expandable = True
+                            schedule_name = m.group(1)
+                            schedule_section = m.group(2)
+                            schedule_type = "shareholders"
+                raw_lbl = tds[0].text.strip().replace("\u200b", "").replace("\xa0+", "").replace("\xa0", " ")
+                clean_lbl = raw_lbl.rstrip("+").strip()
+                vals = [td.text.strip().replace("\u20b9", "").strip() for td in tds[1:]]
+                rows_list.append({
+                    "label": clean_lbl,
+                    "values": vals,
+                    "expandable": expandable,
+                    "schedule_name": schedule_name,
+                    "schedule_section": schedule_section,
+                    "schedule_type": schedule_type,
+                })
+            return {"columns": cols, "rows": rows_list}
+
+        def parse_shareholding_by_id(div_id):
+            holder = soup.find(id=div_id)
+            if holder:
+                return _parse_table_el(holder.find("table"))
+            return {"columns": [], "rows": []}
 
         def clean_num(val_str):
             if not val_str:
@@ -541,7 +637,10 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
         bs = parse_sec("balance-sheet")
         cf = parse_sec("cash-flow")
         fin_ratios = parse_sec("ratios")
-        sh = parse_sec("shareholding")
+        sh = parse_shareholding_by_id("quarterly-shp")
+        if not sh.get("rows"):
+            sh = parse_sec("shareholding")
+        sh_yearly = parse_shareholding_by_id("yearly-shp")
 
         def _has_sec_results(sec_data):
             if not sec_data:
@@ -567,7 +666,10 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
                     bs = parse_sec("balance-sheet")
                     cf = parse_sec("cash-flow")
                     fin_ratios = parse_sec("ratios")
-                    sh = parse_sec("shareholding")
+                    sh = parse_shareholding_by_id("quarterly-shp")
+                    if not sh.get("rows"):
+                        sh = parse_sec("shareholding")
+                    sh_yearly = parse_shareholding_by_id("yearly-shp")
             except Exception:
                 pass
 
@@ -674,6 +776,67 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
                         seen_quarters[quarter_str]["audio"] = audio_url
         concalls_list = list(seen_quarters.values())
 
+        # Parse full Documents section (Announcements, Annual Reports, Credit Ratings)
+        announcements_list = []
+        annual_reports_list = []
+        credit_ratings_list = []
+        docs_sec = soup.find("section", id="documents")
+        if docs_sec:
+            for box in docs_sec.select(".documents"):
+                cls_list = box.get("class") or []
+                h_el = box.find(["h3", "h4"])
+                h_txt = (h_el.get_text(" ", strip=True).lower() if h_el else "")
+                if "concalls" in cls_list or "concall" in h_txt:
+                    continue
+                if "annual-reports" in cls_list or "annual report" in h_txt:
+                    for li in box.select("li"):
+                        a = li.find("a", href=True)
+                        if not a:
+                            continue
+                        title = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+                        meta_el = li.select_one(".ink-600, .smaller, div")
+                        meta = re.sub(r"\s+", " ", meta_el.get_text(" ", strip=True)).strip() if meta_el else ""
+                        meta = re.sub(r"\bAI Summary\b", "", meta, flags=re.I).strip()
+                        if title:
+                            annual_reports_list.append({
+                                "title": title,
+                                "meta": meta,
+                                "url": a["href"].strip()
+                            })
+                elif "credit-ratings" in cls_list or "credit rating" in h_txt:
+                    for li in box.select("li"):
+                        a = li.find("a", href=True)
+                        if not a:
+                            continue
+                        meta_el = a.select_one(".ink-600, .smaller, div")
+                        meta = re.sub(r"\s+", " ", meta_el.get_text(" ", strip=True)).strip() if meta_el else ""
+                        a_clone = parse_html(str(a))
+                        for d_el in a_clone.select("div"):
+                            d_el.decompose()
+                        title = re.sub(r"\s+", " ", a_clone.get_text(" ", strip=True)).strip() or "Rating update"
+                        credit_ratings_list.append({
+                            "title": title,
+                            "meta": meta,
+                            "url": a["href"].strip()
+                        })
+                elif "announcement" in h_txt:
+                    for li in box.select("li"):
+                        a = li.find("a", href=True)
+                        if not a:
+                            continue
+                        meta_el = a.select_one(".ink-600, .smaller, div")
+                        meta = re.sub(r"\s+", " ", meta_el.get_text(" ", strip=True)).strip() if meta_el else ""
+                        a_clone = parse_html(str(a))
+                        for d_el in a_clone.select("div"):
+                            d_el.decompose()
+                        title = re.sub(r"\s+", " ", a_clone.get_text(" ", strip=True)).strip()
+                        if title:
+                            announcements_list.append({
+                                "title": title,
+                                "meta": meta,
+                                "url": a["href"].strip()
+                            })
+
         # Screener Price & DMA Chart data
         chart_data = []
         if future_chart:
@@ -709,6 +872,8 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
                 "logo": logo_url,
                 "country": "India",
                 "summary": summary,
+                "key_points": key_points,
+                "external_links": company_links,
             },
             "top_ratios": ratios,
             "pros": pros,
@@ -736,8 +901,15 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
             "cashflow": cf,
             "ratios": fin_ratios,
             "shareholding": sh,
+            "shareholding_yearly": sh_yearly,
             "income_statement": quarters if quarters.get("rows") else pnl,
             "concalls": concalls_list,
+            "documents": {
+                "announcements": announcements_list,
+                "annual_reports": annual_reports_list,
+                "credit_ratings": credit_ratings_list,
+                "concalls": concalls_list,
+            },
             "charts": {
                 "price": chart_data,
                 "annual": [],

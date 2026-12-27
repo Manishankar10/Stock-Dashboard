@@ -1615,9 +1615,14 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
   border-radius: 6px;
   padding: 2px;
   gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
 }
+.chart-type-tabs::-webkit-scrollbar { display: none; }
 .chart-type-btn {
-  padding: 4px 10px;
+  padding: 4px 9px;
   font-size: 11px;
   font-weight: 600;
   border: none;
@@ -1626,6 +1631,183 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
   color: var(--text-secondary);
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Summary Profile Strip (Screener.in #top style) */
+.summary-profile-wrap {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.summary-profile-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+}
+.summary-meta-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.summary-meta-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.55px;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+.summary-meta-text {
+  font-size: 12.2px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+.summary-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.summary-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--accent);
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  transition: all 0.15s ease;
+}
+.summary-link-chip:hover {
+  background: #3b82f6;
+  color: #fff;
+  border-color: #3b82f6;
+}
+
+/* Shareholding Quarterly / Yearly Period Tabs */
+.shp-controls-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shp-period-tabs {
+  display: inline-flex;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+.shp-period-btn {
+  padding: 4px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.shp-period-btn:hover { color: var(--text-primary); }
+.shp-period-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* Screener.in 4-Panel Documents Section */
+.documents-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.doc-panel {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.doc-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-color);
+}
+.doc-panel-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.doc-panel-count {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.doc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.doc-row-link {
+  display: block;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--text-primary);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.doc-row-link:hover {
+  border-color: var(--accent);
+}
+.doc-row-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+.doc-row-meta {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.doc-panel-concalls {
+  grid-column: 1 / -1;
+}
+@media (max-width: 768px) {
+  .summary-profile-grid { grid-template-columns: 1fr; }
+  .documents-grid { grid-template-columns: 1fr; }
+  .doc-list { max-height: 260px; }
 }
 .chart-type-btn:hover {
   color: var(--text-primary);
@@ -2383,24 +2565,24 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
     </div>
   </div>
 
-  <!-- Screener.in Web Sticky Top Navigation Bar (Web Only - Refer Screener.in Image 1) -->
+  <!-- Screener.in Web Sticky Top Navigation Bar -->
   <nav id="screenerWebNav">
     <div class="web-nav-left">
-      <a href="#overviewSection" class="web-nav-brand" id="webNavBrand" data-section="overviewSection" title="Jump to KPI Data">
-        <span id="webNavCompanyName">KPI Data</span>
+      <a href="#overviewSection" class="web-nav-brand" id="webNavBrand" data-section="overviewSection" title="Jump to Summary">
+        <span id="webNavCompanyName">Summary</span>
       </a>
       <div class="web-nav-links">
         <a href="#chartSection" class="web-nav-link" data-section="chartSection">Chart</a>
         <a href="#analysisSection" class="web-nav-link" data-section="analysisSection">Analysis</a>
         <a href="#peersSection" class="web-nav-link" data-section="peersSection">Peers</a>
         <a href="#quartersSection" class="web-nav-link" data-section="quartersSection">Quarters</a>
-        <a href="#pnlSection" class="web-nav-link" data-section="pnlSection">Profit & Loss</a>
+        <a href="#pnlSection" class="web-nav-link" data-section="pnlSection">Profit &amp; Loss</a>
         <a href="#balanceSection" class="web-nav-link" data-section="balanceSection">Balance Sheet</a>
         <a href="#cashflowSection" class="web-nav-link" data-section="cashflowSection">Cash Flow</a>
         <a href="#ratiosSection" class="web-nav-link" data-section="ratiosSection">Ratios</a>
         <a href="#shareholdingSection" class="web-nav-link" data-section="shareholdingSection">Investors</a>
-        <a href="#concallsSection" class="web-nav-link" data-section="concallsSection">Documents</a>
-        <a href="#brokerResearchSection" class="web-nav-link" data-section="brokerResearchSection">Broker Research</a>
+        <a href="#documentsSection" class="web-nav-link" data-section="documentsSection">Documents</a>
+        <a href="#brokerResearchSection" class="web-nav-link" data-section="brokerResearchSection">Research</a>
       </div>
     </div>
     <div class="mode-switch-group" id="webModeSwitch">
@@ -2420,19 +2602,32 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
 
   <div id="content" style="display:none;" class="container">
 
-    <!-- Overview Top Ratios Card -->
+    <!-- Summary: Top 9 Ratios + About, Key Points & Official Links (matches Screener.in #top) -->
     <div class="card" id="overviewSection">
       <div class="ratios-grid" id="ratiosGrid"></div>
+      <div class="summary-profile-wrap" id="summaryProfileWrap">
+        <div class="summary-profile-grid">
+          <div class="summary-meta-box">
+            <div class="summary-meta-label">About</div>
+            <div class="summary-meta-text" id="companySummary">—</div>
+          </div>
+          <div class="summary-meta-box" id="keyPointsBox" style="display: none;">
+            <div class="summary-meta-label">Key Points</div>
+            <div class="summary-meta-text" id="companyKeyPoints">—</div>
+          </div>
+        </div>
+        <div class="summary-links-row" id="companyExternalLinks" style="display: none;"></div>
+      </div>
     </div>
 
-    <!-- Technical Price & Moving Averages / PE Ratio / Price to Book Chart -->
+    <!-- Chart Section (matches Screener.in #chart) -->
     <div class="card" id="chartSection">
       <div class="sec-head" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
         <div>
-          <div class="sec-title" id="chartSectionTitle">📈 Price & Moving Averages</div>
-          <div class="sec-sub" id="chartSectionSub">Technical Price History, 50 DMA, 200 DMA & Volumes</div>
+          <div class="sec-title" id="chartSectionTitle">📈 Price &amp; Moving Averages</div>
+          <div class="sec-sub" id="chartSectionSub">Technical Price History, 50 DMA, 200 DMA &amp; Volumes</div>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 100%;">
           <a href="/?chart={{ symbol|replace('.NS', '')|replace('.BO', '')|replace('.BS', '') }}" class="chart-direct-link" id="fundamentalsChartLink" onclick="openTechnicalChartFromFundamentals(event)" title="Open Interactive Technical Chart for this stock">
             <span style="font-size: 13px;">📈</span>
             <span>Chart</span>
@@ -2441,7 +2636,10 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
           <div class="chart-type-tabs" id="chartTypeTabs">
             <button class="chart-type-btn active" data-type="price" onclick="switchChartType('price')">Price</button>
             <button class="chart-type-btn" data-type="pe" onclick="switchChartType('pe')">PE Ratio</button>
+            <button class="chart-type-btn" data-type="sales_margin" onclick="switchChartType('sales_margin')">Sales &amp; Margin</button>
+            <button class="chart-type-btn" data-type="ev_ebitda" onclick="switchChartType('ev_ebitda')">EV / EBITDA</button>
             <button class="chart-type-btn" data-type="pb" onclick="switchChartType('pb')">Price to Book</button>
+            <button class="chart-type-btn" data-type="mcap_sales" onclick="switchChartType('mcap_sales')">Market Cap / Sales</button>
           </div>
         </div>
       </div>
@@ -2455,12 +2653,12 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
           </div>
           <div class="chart-range-btns" id="chartRangeBtns">
             <button class="range-btn" onclick="setChartRange(30)">1M</button>
-            <button class="range-btn" onclick="setChartRange(90)">3M</button>
             <button class="range-btn" onclick="setChartRange(180)">6M</button>
-            <button class="range-btn active" onclick="setChartRange(365)">1Y</button>
-            <button class="range-btn" onclick="setChartRange(1095)">3Y</button>
-            <button class="range-btn" onclick="setChartRange(1825)">5Y</button>
-            <button class="range-btn" onclick="setChartRange(10000)">ALL</button>
+            <button class="range-btn active" onclick="setChartRange(365)">1Yr</button>
+            <button class="range-btn" onclick="setChartRange(1095)">3Yr</button>
+            <button class="range-btn" onclick="setChartRange(1825)">5Yr</button>
+            <button class="range-btn" onclick="setChartRange(3652)">10Yr</button>
+            <button class="range-btn" onclick="setChartRange(10000)">Max</button>
           </div>
         </div>
         <div class="chart-canvas-box" id="chartCanvasBox">
@@ -2565,40 +2763,67 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
       <div id="ratiosTable"></div>
     </div>
 
-    <!-- 7. Shareholding Pattern Table -->
+    <!-- 7. Shareholding Pattern Table (Quarterly / Yearly matching Screener.in #shareholding) -->
     <div class="card" id="shareholdingSection">
       <div class="sec-head" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
         <div>
           <div class="sec-title">🤝 Shareholding Pattern (%)</div>
-          <div class="sec-sub">Promoter, FII, DII and Public ownership trends across quarters</div>
+          <div class="sec-sub" id="shareholdingSub">Promoter, FII, DII and Public ownership trends across quarters</div>
         </div>
-        <div class="trades-trigger-wrap">
-          <button id="tradesBtn" class="trades-trigger-btn" type="button" onclick="openTradesModal()" title="View Insider, Bulk & Block Deals">
-            <span class="trades-trigger-title">TRADES</span>
-            <span class="trades-trigger-badge" id="tradesBtnBadge">5 Recently</span>
-          </button>
+        <div class="shp-controls-right">
+          <div class="shp-period-tabs" id="shpPeriodTabs" role="tablist" aria-label="Shareholding Period">
+            <button type="button" class="shp-period-btn active" data-period="quarterly" onclick="switchShareholdingPeriod('quarterly')">Quarterly</button>
+            <button type="button" class="shp-period-btn" data-period="yearly" onclick="switchShareholdingPeriod('yearly')">Yearly</button>
+          </div>
+          <div class="trades-trigger-wrap">
+            <button id="tradesBtn" class="trades-trigger-btn" type="button" onclick="openTradesModal()" title="View Insider, Bulk & Block Deals">
+              <span class="trades-trigger-title">TRADES</span>
+              <span class="trades-trigger-badge" id="tradesBtnBadge">5 Recently</span>
+            </button>
+          </div>
         </div>
       </div>
       <div id="shareholdingTable"></div>
     </div>
 
-    <!-- 8. Company Profile & Business Summary -->
-    <div class="card" id="aboutSection">
-      <div class="sec-head">
-        <div class="sec-title">🏢 Business Summary</div>
-      </div>
-      <div id="companySummary" style="font-size: 13px; line-height: 1.6; color: var(--text-primary);"></div>
-    </div>
-
-    <!-- Official quarterly concall presentations and transcripts -->
-    <div class="card concalls-card" id="concallsSection">
+    <!-- 8. Documents Section (Screener.in #documents: Announcements, Annual Reports, Credit Ratings & Concalls) -->
+    <div class="card concalls-card" id="documentsSection">
       <div class="sec-head">
         <div>
-          <div class="sec-title" id="concallsTitle">📞 Concalls & Presentations</div>
-          <div class="sec-sub">Official quarterly transcripts and investor presentations</div>
+          <div class="sec-title" id="documentsTitle">📁 Documents</div>
+          <div class="sec-sub">Announcements, annual reports, credit ratings, concalls &amp; investor presentations</div>
         </div>
       </div>
-      <div id="concallsContainer"></div>
+      <div class="documents-grid">
+        <div class="doc-panel">
+          <div class="doc-panel-head">
+            <span class="doc-panel-title">📢 Announcements</span>
+            <span class="doc-panel-count" id="announcementsCount">0</span>
+          </div>
+          <div class="doc-list" id="announcementsContainer"><div class="empty-state" style="padding:18px;">No recent announcements available.</div></div>
+        </div>
+        <div class="doc-panel">
+          <div class="doc-panel-head">
+            <span class="doc-panel-title">📘 Annual Reports</span>
+            <span class="doc-panel-count" id="annualReportsCount">0</span>
+          </div>
+          <div class="doc-list" id="annualReportsContainer"><div class="empty-state" style="padding:18px;">No annual reports available.</div></div>
+        </div>
+        <div class="doc-panel" style="grid-column: 1 / -1;">
+          <div class="doc-panel-head">
+            <span class="doc-panel-title">🏅 Credit Ratings</span>
+            <span class="doc-panel-count" id="creditRatingsCount">0</span>
+          </div>
+          <div class="doc-list" id="creditRatingsContainer" style="max-height: 220px;"><div class="empty-state" style="padding:18px;">No credit rating updates available.</div></div>
+        </div>
+        <div class="doc-panel doc-panel-concalls">
+          <div class="doc-panel-head">
+            <span class="doc-panel-title" id="concallsTitle">📞 Concalls &amp; Presentations</span>
+            <span class="doc-panel-count" id="concallsCount">0</span>
+          </div>
+          <div id="concallsContainer"></div>
+        </div>
+      </div>
     </div>
 
     <!-- Institutional & Broker Research Section -->
@@ -2842,15 +3067,15 @@ function esc(v) {
 let currentFundamentalMode = 'consolidated';
 let _chartDatasets = [];
 let _chartCurrentDays = 365;
-let _currentChartType = 'price'; // 'price' | 'pe' | 'pb'
+let _currentChartType = 'price'; // 'price' | 'pe' | 'sales_margin' | 'ev_ebitda' | 'pb' | 'mcap_sales'
+let _currentShareholdingPeriod = 'quarterly';
 let _chartDatasetsCache = {};
 let _chartVisibility = {
-  pe_line: true,
-  pe_median: true,
-  pe_bar: true,
-  pb_line: true,
-  pb_median: true,
-  pb_bar: true
+  pe_line: true, pe_median: true, pe_bar: true,
+  pb_line: true, pb_median: true, pb_bar: true,
+  ev_ebitda_line: true, ev_ebitda_median: true, ev_ebitda_bar: true,
+  mcap_sales_line: true, mcap_sales_median: true, mcap_sales_bar: true,
+  sm_gpm: true, sm_opm: true, sm_npm: true, sm_sales: true
 };
 
 function renderScreenerTable(section, secId) {
@@ -2970,7 +3195,7 @@ async function toggleSplitSchedule(btn) {
   try {
     let url = '';
     if (schedType === 'shareholders') {
-      url = `/api/fundamentals/shareholders?company_id=${encodeURIComponent(window.companyId || '')}&classification=${encodeURIComponent(schedName)}&period=quarterly`;
+      url = `/api/fundamentals/shareholders?company_id=${encodeURIComponent(window.companyId || '')}&classification=${encodeURIComponent(schedName)}&period=${encodeURIComponent(_currentShareholdingPeriod || 'quarterly')}`;
     } else {
       url = `/api/fundamentals/schedule?company_id=${encodeURIComponent(window.companyId || '')}&parent=${encodeURIComponent(schedName)}&section=${encodeURIComponent(schedSec)}&mode=${encodeURIComponent(window.currentFundamentalMode || 'consolidated')}`;
     }
@@ -3125,22 +3350,61 @@ async function switchChartType(type) {
     if (subEl) subEl.textContent = 'Price to Earnings, Median PE & TTM EPS';
     if (topLegend) topLegend.style.display = 'none';
     if (bottomLegend) bottomLegend.style.display = 'flex';
+  } else if (type === 'sales_margin') {
+    if (titleEl) titleEl.textContent = '📊 Sales & Margin';
+    if (subEl) subEl.textContent = 'Quarter Sales with Gross, Operating & Net Profit Margins';
+    if (topLegend) topLegend.style.display = 'none';
+    if (bottomLegend) bottomLegend.style.display = 'flex';
+  } else if (type === 'ev_ebitda') {
+    if (titleEl) titleEl.textContent = '📈 EV / EBITDA';
+    if (subEl) subEl.textContent = 'Enterprise Value Multiple, Median EV/EBITDA & TTM EBITDA';
+    if (topLegend) topLegend.style.display = 'none';
+    if (bottomLegend) bottomLegend.style.display = 'flex';
   } else if (type === 'pb') {
     if (titleEl) titleEl.textContent = '📈 Price to Book';
     if (subEl) subEl.textContent = 'Price to Book Value, Median PBV & Book Value';
     if (topLegend) topLegend.style.display = 'none';
     if (bottomLegend) bottomLegend.style.display = 'flex';
+  } else if (type === 'mcap_sales') {
+    if (titleEl) titleEl.textContent = '📈 Market Cap / Sales';
+    if (subEl) subEl.textContent = 'Market Cap to Sales Ratio, Median & TTM Sales';
+    if (topLegend) topLegend.style.display = 'none';
+    if (bottomLegend) bottomLegend.style.display = 'flex';
   }
 
-  // Screener defaults to 5Y for valuation ratios (PE and PB) if currently on 1Y/less
-  if ((type === 'pe' || type === 'pb') && _chartCurrentDays < 1095) {
+  // Screener defaults to 5Yr for valuation & margin ratios if currently on 1Yr/less
+  if (type !== 'price' && _chartCurrentDays < 1095) {
     _chartCurrentDays = 1825;
     document.querySelectorAll('#chartRangeBtns .range-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.textContent.trim() === '5Y');
+      btn.classList.toggle('active', btn.textContent.trim() === '5Yr');
     });
   }
 
   await loadAndRenderChart(_chartCurrentDays);
+}
+
+function switchShareholdingPeriod(period) {
+  _currentShareholdingPeriod = (period === 'yearly') ? 'yearly' : 'quarterly';
+  document.querySelectorAll('#shpPeriodTabs .shp-period-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-period') === _currentShareholdingPeriod);
+  });
+  const subEl = document.getElementById('shareholdingSub');
+  if (subEl) {
+    subEl.textContent = _currentShareholdingPeriod === 'yearly'
+      ? 'Promoter, FII, DII and Public ownership trends across years'
+      : 'Promoter, FII, DII and Public ownership trends across quarters';
+  }
+  const d = window._lastFundamentalsData;
+  if (!d) return;
+  const tableData = (_currentShareholdingPeriod === 'yearly' && d.shareholding_yearly?.rows?.length)
+    ? d.shareholding_yearly
+    : (_currentShareholdingPeriod === 'yearly' ? { columns: [], rows: [] } : d.shareholding);
+  const el = document.getElementById('shareholdingTable');
+  if (el) {
+    el.innerHTML = renderScreenerTable(tableData, 'shareholding');
+    initTableDragToScroll();
+    focusLatestTables(true);
+  }
 }
 
 function updateRatioBottomLegend(type, lineLabel, medianLabel, barLabel) {
@@ -3184,16 +3448,29 @@ async function setChartRange(days) {
   document.querySelectorAll('#chartRangeBtns .range-btn').forEach(btn => {
     btn.classList.toggle('active', btn.textContent.trim() === (
       days === 30 ? '1M' :
-      days === 90 ? '3M' :
       days === 180 ? '6M' :
-      days === 365 ? '1Y' :
-      days === 1095 ? '3Y' :
-      days === 1825 ? '5Y' :
-      days >= 3650 ? 'ALL' : ''
+      days === 365 ? '1Yr' :
+      days === 1095 ? '3Yr' :
+      days === 1825 ? '5Yr' :
+      days === 3652 ? '10Yr' :
+      days >= 9000 ? 'Max' : ''
     ));
   });
 
   await loadAndRenderChart(days);
+}
+
+function toggleSalesMarginSeries(key, isChecked) {
+  _chartVisibility['sm_' + key] = isChecked;
+  const cacheKey = `sales_margin:${_chartCurrentDays}`;
+  const datasets = _chartDatasetsCache[cacheKey] || [];
+  if (datasets.length) renderSalesMarginChart(datasets, _chartCurrentDays);
+}
+
+function dispatchActiveChartRender(datasets, type, days) {
+  if (type === 'price') renderScreenerChart(datasets, days);
+  else if (type === 'sales_margin') renderSalesMarginChart(datasets, days);
+  else renderRatioChart(datasets, type, days);
 }
 
 async function loadAndRenderChart(days = _chartCurrentDays) {
@@ -3203,20 +3480,19 @@ async function loadAndRenderChart(days = _chartCurrentDays) {
 
   let query = 'Price-DMA50-DMA200-Volume';
   if (type === 'pe') query = 'Price to Earning-Median PE-EPS';
+  else if (type === 'sales_margin') query = 'GPM-OPM-NPM-Quarter Sales';
+  else if (type === 'ev_ebitda') query = 'EV Multiple-Median EV Multiple-EBITDA';
   else if (type === 'pb') query = 'Price to book value-Median PBV-Book value';
+  else if (type === 'mcap_sales') query = 'Market Cap to Sales-Median Market Cap to Sales-Sales';
 
   const cacheKey = `${type}:${days}`;
   if (_chartDatasetsCache[cacheKey]) {
-    if (type === 'price') {
-      renderScreenerChart(_chartDatasetsCache[cacheKey], days);
-    } else {
-      renderRatioChart(_chartDatasetsCache[cacheKey], type, days);
-    }
+    dispatchActiveChartRender(_chartDatasetsCache[cacheKey], type, days);
     return;
   }
 
-  // If initial load already provided price data:
-  if (type === 'price' && _chartDatasets && _chartDatasets.length && days <= 1825 && !_chartDatasetsCache[cacheKey]) {
+  // If initial load already provided price data (up to 5Yr):
+  if (type === 'price' && _chartDatasets && _chartDatasets.length && days <= 1825) {
     _chartDatasetsCache[cacheKey] = _chartDatasets;
     renderScreenerChart(_chartDatasets, days);
     return;
@@ -3229,12 +3505,8 @@ async function loadAndRenderChart(days = _chartCurrentDays) {
         const data = await resp.json();
         if (data && data.datasets && data.datasets.length) {
           _chartDatasetsCache[cacheKey] = data.datasets;
-          if (type === 'price') {
-            _chartDatasets = data.datasets;
-            renderScreenerChart(data.datasets, days);
-          } else {
-            renderRatioChart(data.datasets, type, days);
-          }
+          if (type === 'price') _chartDatasets = data.datasets;
+          dispatchActiveChartRender(data.datasets, type, days);
           return;
         }
       }
@@ -3243,12 +3515,7 @@ async function loadAndRenderChart(days = _chartCurrentDays) {
     }
   }
 
-  // Fallback rendering
-  if (type === 'price') {
-    renderScreenerChart(_chartDatasets, days);
-  } else {
-    renderRatioChart([], type, days);
-  }
+  dispatchActiveChartRender(type === 'price' ? _chartDatasets : [], type, days);
 }
 
 function renderScreenerChart(datasets, days = _chartCurrentDays) {
@@ -3445,25 +3712,32 @@ function renderRatioChart(datasets, type, days = _chartCurrentDays) {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '12px Inter, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('No ' + (type === 'pe' ? 'PE Ratio' : 'Price to Book') + ' dataset available', width / 2, height / 2);
+    const emptyNames = { pe: 'PE Ratio', pb: 'Price to Book', ev_ebitda: 'EV / EBITDA', mcap_sales: 'Market Cap / Sales' };
+    ctx.fillText('No ' + (emptyNames[type] || 'ratio') + ' dataset available', width / 2, height / 2);
     return;
   }
 
-  // Identify datasets
-  let lineDs, barDs, medianDs;
+  // Identify datasets across all Screener.in ratio chart types
+  let lineDs, barDs, medianDs, lineLabel, barLabel;
   if (type === 'pe') {
     lineDs = datasets.find(d => /Price to Earning|^PE$/i.test(d.metric || '')) || datasets.find(d => /PE/i.test(d.label || ''));
     barDs = datasets.find(d => /^EPS$/i.test(d.metric || '') || /EPS/i.test(d.label || ''));
-    medianDs = datasets.find(d => /Median/i.test(d.metric || '') || /Median/i.test(d.label || ''));
+    lineLabel = 'PE'; barLabel = 'TTM EPS';
+  } else if (type === 'ev_ebitda') {
+    lineDs = datasets.find(d => /EV Multiple|EV \/ EBITDA/i.test(d.metric || d.label || '')) || datasets[0];
+    barDs = datasets.find(d => /EBITDA/i.test(d.metric || d.label || '') && !/Multiple|EV\s*\//i.test(d.metric || d.label || ''));
+    lineLabel = 'EV / EBITDA'; barLabel = 'EBITDA';
+  } else if (type === 'mcap_sales') {
+    lineDs = datasets.find(d => /Market Cap to Sales|Market Cap \/ Sales/i.test(d.metric || d.label || '')) || datasets[0];
+    barDs = datasets.find(d => /^Sales$/i.test(d.metric || '') || (/Sales/i.test(d.label || '') && !/Market Cap|Median/i.test(d.label || '')));
+    lineLabel = 'M.Cap / Sales'; barLabel = 'Sales';
   } else {
     lineDs = datasets.find(d => /Price to book value|^PBV$/i.test(d.metric || '')) || datasets.find(d => /Price to BV|PBV/i.test(d.label || ''));
     barDs = datasets.find(d => /^Book value$/i.test(d.metric || '') || /Book Value/i.test(d.label || ''));
-    medianDs = datasets.find(d => /Median/i.test(d.metric || '') || /Median/i.test(d.label || ''));
+    lineLabel = 'Price to BV'; barLabel = 'Book Value';
   }
-
-  const lineLabel = type === 'pe' ? 'PE' : 'Price to BV';
-  const barLabel = type === 'pe' ? 'TTM EPS' : 'Book Value';
-  const medianLabel = medianDs?.label || (type === 'pe' ? 'Median PE' : 'Median PBV');
+  medianDs = datasets.find(d => /Median/i.test(d.metric || '') || /Median/i.test(d.label || ''));
+  const medianLabel = medianDs?.label || ('Median ' + lineLabel);
 
   // Update bottom legend checkboxes
   updateRatioBottomLegend(type, lineLabel, medianLabel, barLabel);
@@ -3655,6 +3929,130 @@ function renderRatioChart(datasets, type, days = _chartCurrentDays) {
   attachChartTooltipListener(box);
 }
 
+function renderSalesMarginChart(datasets, days = _chartCurrentDays) {
+  const canvas = document.getElementById('screenerChartCanvas');
+  const box = document.getElementById('chartCanvasBox');
+  if (!canvas || !box) return;
+
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = box.getBoundingClientRect();
+  const width = rect.width || 800;
+  const height = rect.height || 300;
+
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  canvas.style.width = width + 'px';
+  canvas.style.height = height + 'px';
+  ctx.scale(dpr, dpr);
+
+  const isDark = (document.documentElement.getAttribute('data-theme') || 'dark') === 'dark';
+  if (!datasets || !datasets.length) {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '12px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('No Sales & Margin dataset available', width / 2, height / 2);
+    return;
+  }
+
+  const bottomLegend = document.getElementById('chartBottomLegend');
+  if (bottomLegend) {
+    bottomLegend.innerHTML = `
+      <label class="chart-legend-checkbox"><input type="checkbox" ${_chartVisibility.sm_sales ? 'checked' : ''} onchange="toggleSalesMarginSeries('sales', this.checked)"><span class="chart-legend-icon" style="background: rgba(147, 197, 253, 0.7);"></span><span>Quarter Sales</span></label>
+      <label class="chart-legend-checkbox"><input type="checkbox" ${_chartVisibility.sm_gpm ? 'checked' : ''} onchange="toggleSalesMarginSeries('gpm', this.checked)"><span class="chart-legend-icon" style="background: #38bdf8;"></span><span>GPM %</span></label>
+      <label class="chart-legend-checkbox"><input type="checkbox" ${_chartVisibility.sm_opm ? 'checked' : ''} onchange="toggleSalesMarginSeries('opm', this.checked)"><span class="chart-legend-icon" style="background: #10b981;"></span><span>OPM %</span></label>
+      <label class="chart-legend-checkbox"><input type="checkbox" ${_chartVisibility.sm_npm ? 'checked' : ''} onchange="toggleSalesMarginSeries('npm', this.checked)"><span class="chart-legend-icon" style="background: #f59e0b;"></span><span>NPM %</span></label>
+    `;
+  }
+
+  const pickVals = (re) => {
+    const ds = datasets.find(d => re.test(d.metric || '') || re.test(d.label || ''));
+    let vals = (ds?.values || []).map(v => [v[0], parseFloat(v[1])]).filter(v => !isNaN(v[1]));
+    if (days && days < 10000 && vals.length > 4) {
+      const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - days);
+      const cutStr = cutoff.toISOString().slice(0, 10);
+      const idx = vals.findIndex(v => v[0] >= cutStr);
+      if (idx > 0) vals = vals.slice(idx);
+    }
+    return vals;
+  };
+
+  const salesVals = pickVals(/Quarter Sales|Sales/i);
+  const gpmVals = pickVals(/GPM/i);
+  const opmVals = pickVals(/OPM/i);
+  const npmVals = pickVals(/NPM/i);
+  const baseVals = salesVals.length ? salesVals : (opmVals.length ? opmVals : gpmVals);
+  if (!baseVals.length) return;
+
+  const padding = { top: 25, right: 48, bottom: 25, left: 56 };
+  const plotW = width - padding.left - padding.right;
+  const plotH = height - padding.top - padding.bottom;
+
+  const salesMax = Math.max(1, ...(salesVals.length ? salesVals.map(v => v[1]) : [1])) * 1.15;
+  const marginNums = [...gpmVals, ...opmVals, ...npmVals].map(v => v[1]);
+  const mMin = marginNums.length ? Math.min(0, Math.min(...marginNums) * 1.1) : 0;
+  const mMax = marginNums.length ? Math.max(10, Math.max(...marginNums) * 1.15) : 50;
+  const mRange = mMax - mMin || 1;
+
+  const getX = (idx, total) => padding.left + (idx / Math.max(total - 1, 1)) * plotW;
+  const getYSales = (val) => padding.top + (1 - val / salesMax) * plotH;
+  const getYMargin = (val) => padding.top + (1 - (val - mMin) / mRange) * plotH;
+
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padding.top + (i / 4) * plotH;
+    ctx.beginPath(); ctx.moveTo(padding.left, y); ctx.lineTo(width - padding.right, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '9.5px Inter, sans-serif';
+    ctx.textAlign = 'right'; ctx.fillText((salesMax * (1 - i / 4)).toFixed(0), padding.left - 6, y + 3);
+    ctx.textAlign = 'left'; ctx.fillText((mMax - (i / 4) * mRange).toFixed(0) + '%', width - padding.right + 6, y + 3);
+  }
+  ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 9.5px Inter, sans-serif';
+  ctx.textAlign = 'left'; ctx.fillText('Sales (₹ Cr)', padding.left - 4, padding.top - 10);
+  ctx.textAlign = 'right'; ctx.fillText('Margin %', width - padding.right + 4, padding.top - 10);
+
+  if (_chartVisibility.sm_sales && salesVals.length) {
+    const barW = Math.max(6, (plotW / salesVals.length) * 0.65);
+    ctx.fillStyle = isDark ? 'rgba(147, 197, 253, 0.38)' : 'rgba(186, 230, 253, 0.72)';
+    ctx.strokeStyle = isDark ? 'rgba(147, 197, 253, 0.65)' : 'rgba(147, 197, 253, 0.9)';
+    salesVals.forEach((v, i) => {
+      const x = getX(i, salesVals.length) - barW / 2;
+      const y = getYSales(v[1]);
+      ctx.fillRect(x, y, barW, Math.max(0, padding.top + plotH - y));
+      ctx.strokeRect(x, y, barW, Math.max(0, padding.top + plotH - y));
+    });
+  }
+  const drawM = (vals, color) => {
+    if (!vals.length) return;
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2;
+    vals.forEach((pt, i) => {
+      const x = getX(i, vals.length), y = getYMargin(pt[1]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  if (_chartVisibility.sm_gpm) drawM(gpmVals, '#38bdf8');
+  if (_chartVisibility.sm_opm) drawM(opmVals, '#10b981');
+  if (_chartVisibility.sm_npm) drawM(npmVals, '#f59e0b');
+
+  ctx.fillStyle = '#64748b'; ctx.font = '9.5px Inter, sans-serif'; ctx.textAlign = 'center';
+  const lblCount = Math.min(width < 500 ? 3 : 6, baseVals.length);
+  for (let k = 0; k < lblCount; k++) {
+    const idx = Math.floor((k / (lblCount - 1 || 1)) * (baseVals.length - 1));
+    if (baseVals[idx]) ctx.fillText(formatChartDate(baseVals[idx][0]), getX(idx, baseVals.length), height - 8);
+  }
+
+  const lookup = (arr, d) => { const f = arr.find(v => v[0] === d); return f ? f[1] : null; };
+  window._chartPoints = baseVals.map((p, idx) => ({
+    date: p[0], chartType: 'sales_margin',
+    sales: lookup(salesVals, p[0]), gpm: lookup(gpmVals, p[0]), opm: lookup(opmVals, p[0]), npm: lookup(npmVals, p[0]),
+    x: getX(idx, baseVals.length), y: getYMargin(lookup(opmVals, p[0]) ?? 0)
+  }));
+  attachChartTooltipListener(box);
+}
+
 function attachChartTooltipListener(box) {
   if (box._listenerAttached) return;
   box._listenerAttached = true;
@@ -3691,6 +4089,24 @@ function attachChartTooltipListener(box) {
           <div style="color:#818cf8; font-weight:600;">PE: ${closest.lineVal != null ? closest.lineVal.toFixed(1) : '-'}</div>
           ${medText ? `<div style="color:#f59e0b;">${medText}</div>` : ''}
           ${closest.barVal != null ? `<div style="color:#38bdf8;">TTM EPS: ₹${closest.barVal.toFixed(2)}</div>` : ''}
+        `;
+      } else if (closest.chartType === 'sales_margin') {
+        tooltip.innerHTML = `
+          <div style="font-weight:700; color:var(--text-primary); margin-bottom:2px;">${formatChartDate(closest.date)}</div>
+          ${closest.sales != null ? `<div style="color:#93c5fd; font-weight:600;">Sales: ₹${closest.sales.toLocaleString('en-IN')} Cr</div>` : ''}
+          ${closest.gpm != null ? `<div style="color:#38bdf8;">GPM: ${closest.gpm.toFixed(1)}%</div>` : ''}
+          ${closest.opm != null ? `<div style="color:#10b981;">OPM: ${closest.opm.toFixed(1)}%</div>` : ''}
+          ${closest.npm != null ? `<div style="color:#f59e0b;">NPM: ${closest.npm.toFixed(1)}%</div>` : ''}
+        `;
+      } else if (closest.chartType === 'ev_ebitda' || closest.chartType === 'mcap_sales') {
+        const medText = closest.medianLabel
+          ? (closest.medianLabel.includes('=') ? closest.medianLabel : `${closest.medianLabel}: ${closest.medianVal}`)
+          : '';
+        tooltip.innerHTML = `
+          <div style="font-weight:700; color:var(--text-primary); margin-bottom:2px;">${formatChartDate(closest.date)}</div>
+          <div style="color:#818cf8; font-weight:600;">${esc(closest.lineLabel)}: ${closest.lineVal != null ? closest.lineVal.toFixed(2) : '-'}</div>
+          ${medText ? `<div style="color:#f59e0b;">${esc(medText)}</div>` : ''}
+          ${closest.barVal != null ? `<div style="color:#38bdf8;">${esc(closest.barLabel)}: ₹${closest.barVal.toLocaleString('en-IN')} Cr</div>` : ''}
         `;
       } else if (closest.chartType === 'pb') {
         const medText = closest.medianLabel
@@ -3739,7 +4155,7 @@ function initWebNavScrollSpy() {
   const sections = [
     'overviewSection', 'chartSection', 'analysisSection', 'peersSection',
     'quartersSection', 'pnlSection', 'balanceSection', 'cashflowSection',
-    'ratiosSection', 'shareholdingSection', 'concallsSection', 'brokerResearchSection'
+    'ratiosSection', 'shareholdingSection', 'documentsSection', 'brokerResearchSection'
   ];
 
   const links = document.querySelectorAll('.web-nav-link, .web-nav-brand');
@@ -4036,7 +4452,7 @@ function render(d) {
 
   // Top Web Nav Brand Link
   const webNavName = document.getElementById('webNavCompanyName');
-  if (webNavName) webNavName.textContent = 'KPI Data';
+  if (webNavName) webNavName.textContent = 'Summary';
 
   // Sync mode buttons
   const isCons = (window.currentFundamentalMode === 'consolidated');
@@ -4141,7 +4557,11 @@ function render(d) {
   document.getElementById('balanceTable').innerHTML = renderScreenerTable(d.balance_sheet, 'balance-sheet');
   document.getElementById('cashflowTable').innerHTML = renderScreenerTable(d.cashflow, 'cash-flow');
   document.getElementById('ratiosTable').innerHTML = renderScreenerTable(d.ratios, 'ratios');
-  document.getElementById('shareholdingTable').innerHTML = renderScreenerTable(d.shareholding, 'shareholding');
+  // Render Shareholding (respect active Quarterly / Yearly tab)
+  const shpData = (_currentShareholdingPeriod === 'yearly' && d.shareholding_yearly?.rows?.length)
+    ? d.shareholding_yearly
+    : (_currentShareholdingPeriod === 'yearly' ? { columns: [], rows: [] } : d.shareholding);
+  document.getElementById('shareholdingTable').innerHTML = renderScreenerTable(shpData, 'shareholding');
 
   initWebNavScrollSpy();
 
@@ -4162,10 +4582,38 @@ function render(d) {
     </div>`;
   }).join('') : '<div class="empty-state">No compounded growth ratios available</div>';
 
+  // Render Summary: About, Key Points & External Links (Website / BSE / NSE / F&O)
   document.getElementById('companySummary').textContent = c.summary || 'No business description available.';
+  const kpBox = document.getElementById('keyPointsBox');
+  const kpEl = document.getElementById('companyKeyPoints');
+  if (kpBox && kpEl) {
+    if (c.key_points) {
+      kpEl.textContent = c.key_points;
+      kpBox.style.display = 'block';
+    } else {
+      kpBox.style.display = 'none';
+    }
+  }
+  const extLinksEl = document.getElementById('companyExternalLinks');
+  if (extLinksEl) {
+    const extLinks = Array.isArray(c.external_links) ? c.external_links : [];
+    if (extLinks.length) {
+      extLinksEl.innerHTML = extLinks.map(l => `<a class="summary-link-chip" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join('');
+      extLinksEl.style.display = 'flex';
+    } else {
+      extLinksEl.style.display = 'none';
+    }
+  }
 
-  // Render Concalls & Presentations
-  const concalls = d.concalls || [];
+  // Render Documents Section (Announcements, Annual Reports, Credit Ratings & Concalls)
+  const docs = d.documents || {};
+  renderSimpleDocumentList('announcementsContainer', 'announcementsCount', docs.announcements || [], 'No recent announcements available.');
+  renderSimpleDocumentList('annualReportsContainer', 'annualReportsCount', docs.annual_reports || [], 'No annual reports available.');
+  renderSimpleDocumentList('creditRatingsContainer', 'creditRatingsCount', docs.credit_ratings || [], 'No credit rating updates available.');
+
+  const concalls = docs.concalls || d.concalls || [];
+  const ccCount = document.getElementById('concallsCount');
+  if (ccCount) ccCount.textContent = concalls.length;
   window._allConcalls = concalls;
   renderConcallsList(concalls, false);
 
@@ -4234,6 +4682,23 @@ function formatConcallQuarter(qStr) {
     }
   }
   return qStr;
+}
+
+function renderSimpleDocumentList(containerId, countId, items, emptyText) {
+  const el = document.getElementById(containerId);
+  const countEl = document.getElementById(countId);
+  if (countEl) countEl.textContent = Array.isArray(items) ? items.length : 0;
+  if (!el) return;
+  if (!items || !items.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:18px;">${esc(emptyText)}</div>`;
+    return;
+  }
+  el.innerHTML = items.map(it => `
+    <a class="doc-row-link" href="${esc(it.url || '#')}" target="_blank" rel="noopener noreferrer">
+      <div class="doc-row-title">${esc(it.title || 'Document')} ↗</div>
+      ${it.meta ? `<div class="doc-row-meta">${esc(it.meta)}</div>` : ''}
+    </a>
+  `).join('');
 }
 
 window.renderConcallsList = function(concalls, showAll) {
