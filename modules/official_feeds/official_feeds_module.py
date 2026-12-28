@@ -153,6 +153,7 @@ def _get_feed_response():
         page = max(1, int(request.args.get("page", "1")))
     except ValueError:
         page = 1
+    category = (request.args.get("category") or "").strip()
     subcategory = (request.args.get("subcategory") or "").strip()
     selected_symbol = (request.args.get("symbol") or "").strip()
 
@@ -162,7 +163,7 @@ def _get_feed_response():
         fetch_symbols = symbols
 
     refresh = request.args.get("refresh") == "1"
-    result = _provider.get_feed(fetch_symbols, page=page, subcategory=subcategory, refresh=refresh)
+    result = _provider.get_feed(fetch_symbols, page=page, category=category, subcategory=subcategory, refresh=refresh)
     result["watchlist"] = selected_target
     result["watchlists"] = list(watchlists.keys())
     result["portfolios"] = list(portfolios.keys())

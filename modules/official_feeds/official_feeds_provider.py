@@ -49,32 +49,48 @@ NOISE_PATTERNS = [
     re.compile(r"loss of share certificate", re.IGNORECASE),
     re.compile(r"duplicate share certificate", re.IGNORECASE),
     re.compile(r"issue of duplicate", re.IGNORECASE),
-    re.compile(r"closure of trading window", re.IGNORECASE),
-    re.compile(r"trading window closure", re.IGNORECASE),
-    re.compile(r"trading window\b", re.IGNORECASE),
     re.compile(r"regulation 74\s*\(\s*5\s*\)", re.IGNORECASE),
     re.compile(r"regulation 39\s*\(\s*3\s*\)", re.IGNORECASE),
     re.compile(r"newspaper publication", re.IGNORECASE),
     re.compile(r"newspaper clipping", re.IGNORECASE),
     re.compile(r"copy of newspaper", re.IGNORECASE),
+    re.compile(r"copy of advertisement", re.IGNORECASE),
+    re.compile(r"e-voting advertisement", re.IGNORECASE),
     re.compile(r"demat.*remat", re.IGNORECASE),
     re.compile(r"confirmation certificate under", re.IGNORECASE),
 ]
 
+TRADING_WINDOW_NOISE_RE = re.compile(r"closure of trading window|trading window closure|trading window\b", re.IGNORECASE)
+NON_NOISE_OVERRIDE_RE = re.compile(
+    r"board meeting intimation|outcome of board meeting|financial result|unaudited|audited|"
+    r"press release|media release|postal ballot|acquisition|demerger|scheme of arrangement|"
+    r"order|allotment|qip|dividend|bonus|split|buyback|credit rating|concall|investor presentation",
+    re.IGNORECASE,
+)
+
 
 def is_noise_announcement(subject, details):
-    """Filter out routine non-market-moving administrative paperwork."""
-    text = f"{subject or ''} {details or ''}".lower()
-    return any(p.search(text) for p in NOISE_PATTERNS)
+    """Filter out routine non-market-moving paperwork excluded from Screener.in /dash/."""
+    sub = str(subject or "").strip()
+    det = str(details or "").strip()
+    text = f"{sub} {det}".lower()
+    if any(p.search(text) for p in NOISE_PATTERNS):
+        return True
+    # Only drop trading window notices when the filing itself is purely about trading window closure
+    if TRADING_WINDOW_NOISE_RE.search(sub):
+        return True
+    if TRADING_WINDOW_NOISE_RE.search(det) and not NON_NOISE_OVERRIDE_RE.search(f"{sub} {det}"):
+        return True
+    return False
 
 
 def classify_announcement(subject, details, company=""):
-    """Classify announcements into standardized Screener-style categories and subcategories."""
+    """Classify exchange announcements into Screener.in /dash/-aligned categories & subcategories."""
     raw_sub = (subject or "").strip()
     raw_det = (details or "").strip()
     text = f"{raw_sub} {raw_det}".lower()
 
-    if any(k in text for k in ["financial result", "un-audited financial", "unaudited financial", "audited financial", "quarterly result", "financial results for"]):
+    if any(k in text for k in ["financial result", "financial statement", "un-audited financial", "unaudited financial", "audited financial", "quarterly result", "half year", "financial results for"]):
         category = "Results & Financials"
         subcategory = "Financial Results"
     elif any(k in text for k in ["investor presentation", "earnings presentation", "analyst presentation", "investor deck", "corporate presentation"]):
@@ -83,9 +99,15 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["transcript", "audio recording", "recording of concall", "recording of call", "concall recording"]) and any(k in text for k in ["call", "meet", "concall", "analyst"]):
         category = "Results & Financials"
         subcategory = "Concall Transcript & Audio"
-    elif any(k in text for k in ["concall", "conference call", "analyst meet", "institutional investor meet", "schedule of meet", "schedule of analyst"]):
+    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst / investor meet", "analysts/institutional investor meet", "institutional investor meet", "schedule of meet", "schedule of analyst"]):
         category = "Results & Financials"
         subcategory = "Concalls & Analyst Meets"
+    elif any(k in text for k in ["esop", "esps", "esos", "esis", "employee stock option"]):
+        category = "Corporate Actions"
+        subcategory = "ESOP / ESPS Allotment"
+    elif any(k in text for k in ["qualified institutional placement", "qip", "non-convertible debenture", "ncd", "ccd", "allotment", "preferential issue", "private placement"]):
+        category = "Corporate Actions"
+        subcategory = "Capital Raising & Allotment"
     elif "dividend" in text:
         category = "Corporate Actions"
         subcategory = "Dividends"
@@ -101,25 +123,49 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["rights issue", "warrants"]):
         category = "Corporate Actions"
         subcategory = "Rights Issue / Warrants"
-    elif "outcome of board meeting" in text:
-        category = "Board Meetings"
-        subcategory = "Outcome of Board Meeting"
-    elif "board meeting" in text:
-        category = "Board Meetings"
-        subcategory = "Board Meeting Intimation"
-    elif any(k in text for k in ["order win", "bagged order", "awarded", "work order", "contract win", "receipt of order", "letter of award", "letter of intent", "order intake"]):
+    elif any(k in text for k in ["rumour verification", "rumor verification", "regulation 30(11)", "reg. 30(11)"]):
+        category = "Legal & Regulatory"
+        subcategory = "Rumour Verification & Clarifications"
+    elif any(k in text for k in ["cgst", "gst demand", "gst order", "demand order", "show cause", "penalty", "tax demand", "income tax", "litigation", "court order", "nclt", "tribunal", "sebi order", "fine imposed"]):
+        category = "Legal & Regulatory"
+        subcategory = "Tax / GST & Legal Orders"
+    elif any(k in text for k in ["corporate guarantee", "issuance of guarantee", "giving guarantee"]):
         category = "Business & Operations"
-        subcategory = "Orders & Contracts"
-    elif any(k in text for k in ["capacity expansion", "commissioning", "commercial production", "new plant", "commencement of commercial"]):
+        subcategory = "Corporate Guarantee"
+    elif any(k in text for k in ["closure of", "strike off", "strike-off", "incorporation of", "dissolution of"]) and "subsidiary" in text:
         category = "Business & Operations"
-        subcategory = "Capacity Expansion & Capex"
-    elif any(k in text for k in ["acquisition", "acquires", "merger", "amalgamation", "joint venture", "stake purchase", "slump sale", "takeover"]):
+        subcategory = "Subsidiary Updates"
+    elif any(k in text for k in ["demerger", "scheme of arrangement", "acquisition", "acquires", "acquire", "merger", "amalgamation", "joint venture", "stake purchase", "slump sale", "takeover", "divestment"]):
         category = "Business & Operations"
         subcategory = "Acquisitions & Mergers (M&A)"
-    elif any(k in text for k in ["credit rating", "rating assigned", "rating reaffirmed", "rating upgraded", "rating downgraded", "crisil", "icra", "care rating", "ind-ra", "brickwork"]):
+    elif any(k in text for k in ["order win", "bagged order", "award_of_order", "receipt_of_order", "receipt of order", "awarded", "work order", "contract win", "letter of award", "letter of intent", "order intake", "framework agreement"]):
+        category = "Business & Operations"
+        subcategory = "Orders & Contracts"
+    elif any(k in text for k in ["capacity expansion", "commissioning", "commercial production", "commercial operation", "new plant", "manufacturing facility", "commencement of commercial"]):
+        category = "Business & Operations"
+        subcategory = "Capacity Expansion & Capex"
+    elif any(k in text for k in ["credit rating", "rating assigned", "rating reaffirmed", "rating upgraded", "rating downgraded", "crisil", "icra", "care rating", "fitch", "ind-ra", "india ratings", "brickwork"]):
         category = "Credit Ratings"
         subcategory = "Credit Ratings"
-    elif any(k in text for k in ["resignation", "appointment", "cessation", "superannuation", "chief executive", "ceo", "cfo", "managing director", "whole-time director", "company secretary", "compliance officer", "statutory auditor"]):
+    elif any(k in text for k in ["reg. 29(2)", "regulation 29(2)", "reg. 29(1)", "regulation 29(1)", "sast"]):
+        category = "Insider & Shareholding"
+        subcategory = "SAST Disclosures"
+    elif any(k in text for k in ["insider trading", "regulation 7(2)", "reg. 7(2)", "prohibition of insider"]):
+        category = "Insider & Shareholding"
+        subcategory = "Insider Trades"
+    elif any(k in text for k in ["shareholding pattern", "promoter pledge"]):
+        category = "Insider & Shareholding"
+        subcategory = "Shareholding Pattern"
+    elif any(k in text for k in ["postal ballot", "scrutinizer", "shareholder meeting", "shareholders meeting", "annual general meeting", "extra-ordinary general meeting", "agm", "egm", "notice of meeting"]):
+        category = "Board & Shareholder Meetings"
+        subcategory = "Shareholder Meeting / Postal Ballot"
+    elif "outcome of board meeting" in text:
+        category = "Board & Shareholder Meetings"
+        subcategory = "Outcome of Board Meeting"
+    elif "board meeting" in text:
+        category = "Board & Shareholder Meetings"
+        subcategory = "Board Meeting Intimation"
+    elif any(k in text for k in ["resignation", "appointment", "cessation", "superannuation", "demise", "sad demise", "chief executive", "ceo", "cfo", "managing director", "whole-time director", "independent director", "remuneration", "company secretary", "compliance officer", "statutory auditor"]):
         category = "Management & Governance"
         subcategory = "Management & KMP Changes"
     elif any(k in text for k in ["press release", "media release", "business update", "operational update", "product launch"]):
@@ -128,9 +174,9 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["annual report", "brsr", "integrated report"]):
         category = "Disclosures"
         subcategory = "Annual Report"
-    elif any(k in text for k in ["shareholding pattern", "promoter pledge", "insider trading", "regulation 30", "sebi (pit)"]):
+    elif any(k in text for k in ["regulation 30", "sebi (lodr)", "sebi (pit)", "change in control", "sebi approves"]):
         category = "Disclosures"
-        subcategory = "Shareholding & Regulatory"
+        subcategory = "Regulatory Disclosures"
     else:
         category = "Company Update"
         subcategory = "General Updates"
@@ -152,6 +198,114 @@ class OfficialFeedsProvider:
         self._bse_map_lock = Lock()
         self._bse_scrip_map = None
         self._bse_scrip_map_time = 0
+        self._db_feeds_cache = None
+        self._db_feeds_cache_time = 0
+        self._db_feeds_lock = Lock()
+
+    def _get_screener_db_feed_items(self, symbol_set, refresh=False):
+        """Load Insider Trades & Shareholding Pattern updates from DB (cached 5m) for all stocks."""
+        now = time.time()
+        with self._db_feeds_lock:
+            if not refresh and self._db_feeds_cache is not None and now - self._db_feeds_cache_time < CACHE_SECONDS:
+                cached_insider, cached_shp = self._db_feeds_cache
+            else:
+                cached_insider, cached_shp = [], []
+                try:
+                    import db_store
+                    if db_store.db is not None:
+                        tx_doc = db_store.db["transactions_deals"].find_one({}, {"deals": 1})
+                        if tx_doc and isinstance(tx_doc.get("deals"), list):
+                            cached_insider = [d for d in tx_doc["deals"] if d.get("deal_type") == "insider"]
+                        sh_doc = db_store.db["shareholding_patterns"].find_one({}, {"records": 1})
+                        if sh_doc and isinstance(sh_doc.get("records"), list):
+                            cached_shp = sh_doc["records"]
+                except Exception:
+                    pass
+                self._db_feeds_cache = (cached_insider, cached_shp)
+                self._db_feeds_cache_time = now
+
+        cutoff = (date.today() - timedelta(days=FEED_DAYS)).isoformat()
+        items = []
+
+        # 1. Insider Trades (matching Screener.in /dash/ "Insider Trades")
+        for d in cached_insider:
+            sym = _clean_symbol(d.get("symbol"))
+            if not sym or sym not in symbol_set:
+                continue
+            dt_str = str(d.get("date") or "").strip()
+            if not dt_str or dt_str < cutoff:
+                continue
+            time_part = str(d.get("time_display") or "00:00").strip()[:5]
+            iso_dt = f"{dt_str}T{time_part}" if re.match(r"^\d{2}:\d{2}$", time_part) else f"{dt_str}T00:00"
+            action = str(d.get("action") or "").upper()
+            verb = "Acquisition" if action in ("BUY", "ACQUISITION") else ("Disposal" if action in ("SELL", "DISPOSAL") else action.title() or "Trade")
+            qty = d.get("quantity")
+            try:
+                qty_fmt = f"{int(round(float(qty))):,}" if qty not in (None, "") else ""
+            except (TypeError, ValueError):
+                qty_fmt = str(qty or "")
+            val_fmt = str(d.get("value_formatted") or "").strip()
+            person_cat = str(d.get("person_category") or "").strip()
+            client_name = str(d.get("client_name") or "").strip()
+            mode = str(d.get("mode") or "").strip()
+            headline = f"{verb} of {qty_fmt} equity".strip() + (f" worth {val_fmt}" if val_fmt else "") + (f" by {person_cat.lower()}" if person_cat else "")
+            details_parts = [p for p in (client_name, mode, d.get("source")) if p]
+            items.append({
+                "symbol": sym,
+                "company": d.get("company") or sym,
+                "subject": headline,
+                "category": "Insider & Shareholding",
+                "subcategory": "Insider Trades",
+                "details": " · ".join(details_parts),
+                "date": iso_dt,
+                "source": "Insider Trade",
+                "url": d.get("filing_url") or "",
+                "source_page": "",
+                "id": str(d.get("id") or f"IT-{sym}-{dt_str}-{client_name}-{qty}"),
+            })
+
+        # 2. Shareholding Pattern Updates (matching Screener.in /dash/ "Shareholding Pattern")
+        for r in cached_shp:
+            sym = _clean_symbol(r.get("symbol"))
+            if not sym or sym not in symbol_set:
+                continue
+            raw_bcast = str(r.get("broadcastDate") or r.get("submissionDate") or r.get("date") or "").strip()
+            iso_dt = _as_iso_date(raw_bcast)
+            if not iso_dt or iso_dt[:10] < cutoff:
+                continue
+            raw_period = str(r.get("date") or "").strip()
+            try:
+                period_lbl = datetime.strptime(raw_period, "%d-%b-%Y").strftime("%b %Y")
+            except ValueError:
+                period_lbl = raw_period
+            def _fmt_leg(label, val, chg):
+                if val is None:
+                    return None
+                if chg is not None and chg != 0:
+                    return f"{label} {float(val):.2f}% ({float(chg):+.2f}%)"
+                return f"{label} {float(val):.2f}%"
+            legs = [
+                _fmt_leg("Promoter", r.get("promoter_pct"), r.get("change_promoter_pct")),
+                _fmt_leg("FII", r.get("fii_pct"), r.get("change_fii_pct")),
+                _fmt_leg("DII", r.get("dii_pct"), r.get("change_dii_pct")),
+                _fmt_leg("Public", r.get("public_pct"), r.get("change_public_pct")),
+            ]
+            summary_line = " · ".join([x for x in legs if x])
+            items.append({
+                "symbol": sym,
+                "company": r.get("name") or sym,
+                "subject": f"Shareholding Pattern - {period_lbl}" if period_lbl else "Shareholding Pattern Update",
+                "category": "Insider & Shareholding",
+                "subcategory": "Shareholding Pattern",
+                "details": summary_line,
+                "date": iso_dt,
+                "source": "Shareholding",
+                "url": r.get("xbrl") or "",
+                "source_page": "",
+                "id": f"SHP-{sym}-{r.get('recordId') or raw_period}",
+            })
+
+        return items
 
     def _get_cached_symbol_feed(self, symbol, page=1, refresh=False):
         key = _clean_symbol(symbol)
@@ -346,13 +500,14 @@ class OfficialFeedsProvider:
             })
         return output, has_more
 
-    def get_feed(self, symbols, page=1, subcategory="", refresh=False):
+    def get_feed(self, symbols, page=1, category="", subcategory="", refresh=False):
         symbol_by_base = {}
         for raw_symbol in symbols or []:
             cleaned = _clean_symbol(raw_symbol)
             if cleaned:
                 symbol_by_base.setdefault(cleaned, str(raw_symbol).strip().upper())
         unique_symbols = list(symbol_by_base)
+        symbol_set = set(unique_symbols)
         records = []
         failures = 0
         has_more = False
@@ -366,6 +521,10 @@ class OfficialFeedsProvider:
                 except Exception:
                     failures += 1
 
+        # Include Screener-matched DB feeds (Insider Trades & Shareholding Pattern) on page 1
+        if max(1, int(page)) == 1 and symbol_set:
+            records.extend(self._get_screener_db_feed_items(symbol_set, refresh=refresh))
+
         deduped = {}
         for record in records:
             deduped[record["id"]] = record
@@ -373,17 +532,24 @@ class OfficialFeedsProvider:
         for record in all_records:
             record["chart_symbol"] = symbol_by_base.get(_clean_symbol(record.get("symbol")), record.get("symbol", ""))
         all_records.sort(key=lambda item: item.get("date", ""), reverse=True)
-        subcategories = sorted({item["subcategory"] for item in all_records if item.get("subcategory")}, key=str.casefold)
-        selected = [item for item in all_records if not subcategory or item.get("subcategory") == subcategory]
+        categories = sorted({item["category"] for item in all_records if item.get("category")}, key=str.casefold)
+        sub_pool = [item for item in all_records if not category or item.get("category") == category]
+        subcategories = sorted({item["subcategory"] for item in sub_pool if item.get("subcategory")}, key=str.casefold)
+        selected = [
+            item for item in all_records
+            if (not category or item.get("category") == category)
+            and (not subcategory or item.get("subcategory") == subcategory)
+        ]
         return {
             "items": selected[:PAGE_SIZE],
             "page": max(1, page),
             "page_size": PAGE_SIZE,
             "has_more": has_more,
             "total": None,
+            "categories": categories,
             "subcategories": subcategories,
             "symbols_count": len(unique_symbols),
             "failed_symbols": failures,
-            "category": "Company Update",
+            "category": category or "All",
             "period_days": FEED_DAYS,
         }

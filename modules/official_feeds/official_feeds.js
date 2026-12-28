@@ -2,10 +2,12 @@
     const API_URL = '/api/watchlist-official-feeds';
     let currentWatchlist = '';
     let currentPage = 1;
+    let currentCategory = '';
     let currentSubcategory = '';
     let currentSymbol = '';
     let loading = false;
     let loadedItems = [];
+    let knownCategories = new Set();
     let knownSubcategories = new Set();
     let hasMore = true;
 
@@ -109,11 +111,12 @@
                     </div>
                 </header>
                 <div class="of-toolbar">
-                    <span class="of-category">Company Update</span>
                     <label class="of-filter-label" for="of-watchlist">Watchlist</label>
                     <select id="of-watchlist" class="of-select"></select>
                     <label class="of-filter-label" for="of-stock">Stock</label>
                     <select id="of-stock" class="of-select"><option value="">All stocks</option></select>
+                    <label class="of-filter-label" for="of-category">Category</label>
+                    <select id="of-category" class="of-select"><option value="">All categories</option></select>
                     <label class="of-filter-label" for="of-subcategory">Subcategory</label>
                     <select id="of-subcategory" class="of-select"><option value="">All subcategories</option></select>
                     <span id="of-count" class="of-count"></span>
@@ -129,38 +132,54 @@
         overlay.querySelector('#of-refresh').addEventListener('click', () => {
             currentPage = 1;
             loadedItems = [];
+            knownCategories = new Set();
             knownSubcategories = new Set();
             hasMore = true;
             loadPage(true);
+        });
+        overlay.querySelector('#of-category').addEventListener('change', event => {
+            currentCategory = event.target.value;
+            currentSubcategory = '';
+            currentPage = 1;
+            loadedItems = [];
+            knownSubcategories = new Set();
+            hasMore = true;
+            overlay.querySelector('#of-subcategory').value = '';
+            loadPage();
         });
         overlay.querySelector('#of-subcategory').addEventListener('change', event => {
             currentSubcategory = event.target.value;
             currentPage = 1;
             loadedItems = [];
-            knownSubcategories = new Set();
             hasMore = true;
             loadPage();
         });
         overlay.querySelector('#of-watchlist').addEventListener('change', event => {
             currentWatchlist = event.target.value;
             currentSymbol = '';
+            currentCategory = '';
             currentSubcategory = '';
             currentPage = 1;
             loadedItems = [];
+            knownCategories = new Set();
             knownSubcategories = new Set();
             hasMore = true;
             overlay.querySelector('#of-watchlist-title').textContent = getDisplayTitle(currentWatchlist);
             overlay.querySelector('#of-stock').value = '';
+            overlay.querySelector('#of-category').value = '';
             overlay.querySelector('#of-subcategory').value = '';
             loadPage();
         });
         overlay.querySelector('#of-stock').addEventListener('change', event => {
             currentSymbol = event.target.value;
+            currentCategory = '';
             currentSubcategory = '';
             currentPage = 1;
             loadedItems = [];
+            knownCategories = new Set();
             knownSubcategories = new Set();
             hasMore = true;
+            overlay.querySelector('#of-category').value = '';
             overlay.querySelector('#of-subcategory').value = '';
             loadPage();
         });
@@ -181,8 +200,10 @@
         }
         currentWatchlist = initialWl;
         currentPage = 1;
+        currentCategory = '';
         currentSubcategory = '';
         loadedItems = [];
+        knownCategories = new Set();
         knownSubcategories = new Set();
         hasMore = true;
         const modal = ensureModal();
@@ -190,6 +211,8 @@
         currentSymbol = targetSymbol ? String(targetSymbol).trim().toUpperCase().replace(/\.(NS|BO)$/i, '') : '';
         const stockSelect = modal.querySelector('#of-stock');
         if (stockSelect) stockSelect.value = currentSymbol;
+        const catSelect = modal.querySelector('#of-category');
+        if (catSelect) catSelect.value = '';
         modal.querySelector('#of-subcategory').value = '';
         modal.classList.add('is-open');
         document.body.classList.add('of-modal-open');
@@ -252,18 +275,25 @@
             const heading = group !== previousGroup ? `<div class="of-date-group">${esc(group)}</div>` : '';
             previousGroup = group;
             const link = item.url || item.source_page || '#';
+            const badgeText = item.subcategory && item.subcategory !== item.category
+                ? `${item.category || 'Company Update'} · ${item.subcategory}`
+                : (item.category || 'Company Update');
+            const sourceTag = item.source ? `<span class="of-source-pill">${esc(item.source)}</span>` : '';
+            const subjectHtml = link && link !== '#'
+                ? `<a class="of-subject" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(item.subject || 'Company announcement')} ↗</a>`
+                : `<div class="of-subject" style="cursor:default; text-decoration:none;">${esc(item.subject || 'Company announcement')}</div>`;
             return `${heading}<article class="of-item">
                 <div class="of-item-top">
-                    <div class="of-company-line"><a class="of-company-link" href="#" data-of-fundamental="${esc(item.chart_symbol || item.symbol || '')}">${esc(item.company || 'Company')}</a><span class="of-name-separator"> - </span><a class="of-symbol-link" href="#" data-of-chart="${esc(item.chart_symbol || item.symbol || '')}">${esc(typeof cleanDisplaySymbol === 'function' ? cleanDisplaySymbol(item.symbol || '') : (item.symbol || '').replace(/\.(NS|BS|BO)$/i, ''))}</a></div>
+                    <div class="of-company-line"><a class="of-company-link" href="#" data-of-fundamental="${esc(item.chart_symbol || item.symbol || '')}">${esc(item.company || 'Company')}</a><span class="of-name-separator"> - </span><a class="of-symbol-link" href="#" data-of-chart="${esc(item.chart_symbol || item.symbol || '')}">${esc(typeof cleanDisplaySymbol === 'function' ? cleanDisplaySymbol(item.symbol || '') : (item.symbol || '').replace(/\.(NS|BS|BO)$/i, ''))}</a>${sourceTag}<span class="of-item-cat-pill">${esc(badgeText)}</span></div>
                     <span class="of-item-date">${esc(formatDate(item.date))}</span>
                 </div>
-                <a class="of-subject" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(item.subject || 'Company announcement')} ↗</a>
+                ${subjectHtml}
                 ${item.details ? `<p>${esc(item.details)}</p>` : ''}
-                <div class="of-ai-summary">
+                ${(item.source === 'NSE' || item.source === 'BSE') ? `<div class="of-ai-summary">
                     ${item.ai_summary ? `<div class="of-ai-summary-text"><strong>Short description</strong><div>${esc(item.ai_summary)}</div></div>` : ''}
                     ${item.summary_error ? `<div class="of-ai-summary-error">${esc(item.summary_error)}</div>` : ''}
                     <button type="button" class="btn-secondary of-summary-button" data-of-summary-id="${esc(item.id || '')}" ${item.summarizing || item.ai_summary ? 'disabled' : ''}>${item.summarizing ? '<span class="of-spinner"></span> Summarizing…' : (item.ai_summary ? 'Summary ready' : '✨ Short description')}</button>
-                </div>
+                </div>` : ''}
             </article>`;
         }).join('');
         const empty = !loadedItems.length && !errorText ? '<div class="of-empty">No official company updates match this filter.</div>' : '';
@@ -323,6 +353,7 @@
         let loadError = '';
         try {
             const params = new URLSearchParams({ watchlist: currentWatchlist, page: String(currentPage) });
+            if (currentCategory) params.set('category', currentCategory);
             if (currentSubcategory) params.set('subcategory', currentSubcategory);
             if (currentSymbol) params.set('symbol', currentSymbol);
             if (refresh) params.set('refresh', '1');
@@ -330,6 +361,8 @@
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Could not load official feeds.');
 
+            const catSelect = modal.querySelector('#of-category');
+            const selectedCat = currentCategory;
             const select = modal.querySelector('#of-subcategory');
             const selected = currentSubcategory;
             populateWatchlistSelect(modal, data.watchlist || currentWatchlist, data.watchlists, data.portfolios);
@@ -341,6 +374,11 @@
             }
             stockSelect.innerHTML = '<option value="">All stocks</option>' + stocksList.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
             stockSelect.value = currentSymbol;
+            if (catSelect) {
+                (data.categories || []).forEach(value => knownCategories.add(value));
+                catSelect.innerHTML = '<option value="">All categories</option>' + [...knownCategories].sort((a, b) => a.localeCompare(b)).map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
+                catSelect.value = selectedCat;
+            }
             (data.subcategories || []).forEach(value => knownSubcategories.add(value));
             select.innerHTML = '<option value="">All subcategories</option>' + [...knownSubcategories].sort((a, b) => a.localeCompare(b)).map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
             select.value = selected;

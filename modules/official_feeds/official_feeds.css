@@ -22,7 +22,9 @@
 .of-item-top strong { font-size: 13px; color: var(--text-primary, #0f172a); }
 .of-item-top span { color: var(--text-secondary, #64748b); font-size: 10px; font-weight: 700; }
 .of-item-top .of-item-date { flex: 0 0 auto; color: var(--text-muted, #94a3b8); font-size: 10px; font-weight: 400; white-space: nowrap; }
-.of-company-line { font-size: 13px; font-weight: 700; color: var(--text-primary, #0f172a); }
+.of-company-line { font-size: 13px; font-weight: 700; color: var(--text-primary, #0f172a); display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.of-source-pill { display: inline-flex; align-items: center; border-radius: 999px; background: rgba(59, 130, 246, .12); color: #3b82f6; border: 1px solid rgba(59, 130, 246, .28); padding: 1px 7px; font-size: 9.5px; font-weight: 700; letter-spacing: .02em; }
+.of-item-cat-pill { display: inline-flex; align-items: center; border-radius: 999px; background: rgba(16, 185, 129, .12); color: #10b981; border: 1px solid rgba(16, 185, 129, .26); padding: 1px 7px; font-size: 9.5px; font-weight: 700; }
 .of-company-link { color: var(--text-primary, #0f172a); text-decoration: none; }
 .of-name-separator, .of-symbol-link { color: var(--text-secondary, #64748b); font-size: 13px; font-weight: 500; }
 .of-symbol-link { text-decoration: none; }
