@@ -104,7 +104,7 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["transcript", "audio recording", "recording of concall", "recording of call", "concall recording"]) and any(k in text for k in ["call", "meet", "concall", "analyst"]):
         category = "Results & Financials"
         subcategory = "Concall Transcript & Audio"
-    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst / investor meet", "analysts/institutional investor meet", "institutional investor meet", "investor meet", "investors meet", "one-to-one meeting", "schedule of meet", "schedule of analyst"]):
+    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst(s) meet", "analyst / investor meet", "analysts/institutional investor meet", "institutional investor meet", "institutional investor(s)", "investor meet", "investors meet", "one-to-one meeting", "schedule of meet", "schedule of analyst"]):
         category = "Results & Financials"
         subcategory = "Concalls & Analyst Meets"
     elif any(k in text for k in ["esop", "esps", "esos", "esis", "employee stock option"]):
@@ -128,7 +128,7 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["rights issue", "warrants"]):
         category = "Corporate Actions"
         subcategory = "Rights Issue / Warrants"
-    elif any(k in text for k in ["usfda", "fda inspection", "form 483", "e-inspection", "regulatory inspection", "who-gmp", "ema inspection", "action(s) taken", "orders passed", "cgst", "gst demand", "gst order", "demand order", "show cause", "penalty", "tax demand", "income tax", "itat", "cit(a)", "litigation", "pendency of litigation", "dispute(s)", "court order", "nclt", "tribunal", "sebi order", "fine imposed", "ransomware", "cyberattack", "cyber security", "cyber incident"]):
+    elif any(k in text for k in ["usfda", "fda inspection", "form 483", "e-inspection", "regulatory inspection", "who-gmp", "ema inspection", "action(s) taken", "orders passed", "cgst", "gst demand", "gst order", "excise demand", "cestat", "demand order", "show cause", "penalty", "tax demand", "income tax", "itat", "cit(a)", "litigation", "pendency of litigation", "dispute(s)", "court order", "nclt", "tribunal", "sebi order", "fine imposed", "ransomware", "cyberattack", "cyber security", "cyber incident"]):
         category = "Legal & Regulatory"
         subcategory = "Tax / GST & Legal Orders"
     elif any(k in text for k in ["corporate guarantee", "issuance of guarantee", "giving guarantee"]):
@@ -143,13 +143,13 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["bagging/receiving", "orders/contracts", "order(s) or contract(s)", "order win", "bagged order", "award_of_order", "receipt_of_order", "receipt of order", "awarded", "work order", "contract win", "letter of award", "letter of intent", "order intake", "framework agreement", "become l1", "became l1", "l1 bidder"]):
         category = "Business & Operations"
         subcategory = "Orders & Contracts"
-    elif any(k in text for k in ["capacity expansion", "commissioning", "commercial production", "commercial operation", "new plant", "manufacturing facility", "commencement of commercial", "new line(s) of business", "adoption of new line"]):
+    elif any(k in text for k in ["capacity expansion", "capacity addition", "commissioning", "commercial production", "commercial operation", "new plant", "manufacturing facility", "commencement of commercial", "new line(s) of business", "adoption of new line", "branch office", "inauguration of", "inaguration of", "showroom"]):
         category = "Business & Operations"
         subcategory = "Capacity Expansion & Capex"
     elif any(k in text for k in ["esg rating", "esg score", "sustainalytics"]):
         category = "Disclosures"
         subcategory = "ESG Ratings"
-    elif any(k in text for k in ["credit rating", "rating assigned", "rating reaffirmed", "rating upgraded", "rating downgraded", "crisil", "icra", "care rating", "fitch", "ind-ra", "india ratings", "brickwork"]):
+    elif any(k in text for k in ["credit rating", "rating assigned", "rating reaffirmed", "rating upgraded", "rating downgraded", "issuer rating", "crisil", "icra", "care rating", "fitch", "ind-ra", "india ratings", "brickwork", "moody", "s&p"]):
         category = "Credit Ratings"
         subcategory = "Credit Ratings"
     elif any(k in text for k in ["reg. 29(2)", "regulation 29(2)", "reg. 29(1)", "regulation 29(1)", "sast"]):
@@ -177,13 +177,13 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["change in management", "change in directorate", "resignation", "appointment", "cessation", "superannuation", "demise", "sad demise", "chief executive", "ceo", "cfo", "managing director", "whole-time director", "independent director", "remuneration", "company secretary", "compliance officer", "statutory auditor"]):
         category = "Management & Governance"
         subcategory = "Management & KMP Changes"
-    elif any(k in text for k in ["press release", "media release", "business update", "operational update", "product launch"]):
+    elif any(k in text for k in ["press release", "media release", "interaction with media", "business update", "operational update", "product launch"]):
         category = "Business & Operations"
         subcategory = "Press Release & Updates"
-    elif any(k in text for k in ["annual report", "brsr", "integrated report"]):
+    elif re.search(r"(?<!semi-)(?<!semi\s)\bannual report\b|\bbrsr\b|\bintegrated report\b", text):
         category = "Disclosures"
         subcategory = "Annual Report"
-    elif any(k in text for k in ["amendments to memorandum", "articles of association", "moa", "aoa"]):
+    elif any(k in text for k in ["semi-annual report", "semi annual report", "amendments to memorandum", "articles of association", "moa", "aoa"]):
         category = "Disclosures"
         subcategory = "Regulatory Disclosures"
     elif any(k in text for k in ["regulation 30", "sebi (lodr)", "sebi (pit)", "change in control", "sebi approves"]):
