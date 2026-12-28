@@ -1730,7 +1730,7 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
 /* Screener.in 4-Panel Documents Section */
 .documents-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
 }
 .doc-panel {
@@ -1806,7 +1806,21 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
 }
 @media (max-width: 768px) {
   .summary-profile-grid { grid-template-columns: 1fr; }
-  .documents-grid { grid-template-columns: 1fr; }
+  .documents-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .doc-panel-announcements {
+    grid-column: 1 / -1;
+  }
+  .doc-panel-annual-reports,
+  .doc-panel-credit-ratings {
+    grid-column: span 1;
+  }
+  .doc-panel-annual-reports .doc-panel-title,
+  .doc-panel-credit-ratings .doc-panel-title {
+    font-size: 11.5px;
+  }
   .doc-list { max-height: 260px; }
 }
 .chart-type-btn:hover {
@@ -2795,26 +2809,26 @@ h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; }
         </div>
       </div>
       <div class="documents-grid">
-        <div class="doc-panel">
+        <div class="doc-panel doc-panel-announcements">
           <div class="doc-panel-head">
             <span class="doc-panel-title">📢 Announcements</span>
             <span class="doc-panel-count" id="announcementsCount">0</span>
           </div>
           <div class="doc-list" id="announcementsContainer"><div class="empty-state" style="padding:18px;">No recent announcements available.</div></div>
         </div>
-        <div class="doc-panel">
+        <div class="doc-panel doc-panel-annual-reports">
           <div class="doc-panel-head">
             <span class="doc-panel-title">📘 Annual Reports</span>
             <span class="doc-panel-count" id="annualReportsCount">0</span>
           </div>
           <div class="doc-list" id="annualReportsContainer"><div class="empty-state" style="padding:18px;">No annual reports available.</div></div>
         </div>
-        <div class="doc-panel" style="grid-column: 1 / -1;">
+        <div class="doc-panel doc-panel-credit-ratings">
           <div class="doc-panel-head">
             <span class="doc-panel-title">🏅 Credit Ratings</span>
             <span class="doc-panel-count" id="creditRatingsCount">0</span>
           </div>
-          <div class="doc-list" id="creditRatingsContainer" style="max-height: 220px;"><div class="empty-state" style="padding:18px;">No credit rating updates available.</div></div>
+          <div class="doc-list" id="creditRatingsContainer"><div class="empty-state" style="padding:18px;">No credit rating updates available.</div></div>
         </div>
         <div class="doc-panel doc-panel-concalls">
           <div class="doc-panel-head">
