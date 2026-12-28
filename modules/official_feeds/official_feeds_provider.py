@@ -332,19 +332,16 @@ class OfficialFeedsProvider:
     def _get_cached_symbol_feed(self, symbol, page=1, refresh=False):
         key = _clean_symbol(symbol)
         now = time.time()
-        cache_key = (key, max(1, int(page)))
+        # NSE returns the full FEED_DAYS list in one request and ignores `page`,
+        # so cache per symbol and paginate over the merged feed in get_feed().
+        cache_key = key
         with self._lock:
             cached = self._cache.get(cache_key)
             if not refresh and cached and now - cached[0] < CACHE_SECONDS:
                 return cached[1]
 
-        records = self._fetch_symbol(key, page)
+        records = self._fetch_symbol(key, 1)
         with self._lock:
-            previous = self._cache.get((key, max(1, int(page)) - 1)) if int(page) > 1 else None
-            if previous and {record.get("id") for record in records[0]} == {record.get("id") for record in previous[1][0]}:
-                # Some exchange endpoints ignore page parameters. Stop safely
-                # if the next request simply repeats the preceding batch.
-                records = ([], False)
             self._cache[cache_key] = (now, records)
         return records
 
@@ -464,9 +461,6 @@ class OfficialFeedsProvider:
             "symbol": symbol,
             "from_date": (today - timedelta(days=FEED_DAYS)).strftime("%d-%m-%Y"),
             "to_date": today.strftime("%d-%m-%Y"),
-            "page": max(1, int(page)),
-            "limit": PAGE_SIZE,
-            "size": PAGE_SIZE,
         }
         headers = dict(HEADERS)
         headers["Referer"] = "https://www.nseindia.com/companies-listing/corporate-filings-announcements"
@@ -490,9 +484,10 @@ class OfficialFeedsProvider:
         if not isinstance(payload, list):
             return [], False
 
-        has_more = len(payload) >= PAGE_SIZE
+        # NSE ignores page/limit params and returns the full FEED_DAYS range.
+        has_more = False
         output = []
-        for item in payload[:PAGE_SIZE]:
+        for item in payload:
             subject = str(item.get("desc") or item.get("subject") or item.get("SUBJECT") or "").strip()
             details = str(item.get("attchmntText") or item.get("details") or "").strip()
             if not subject and not details:
@@ -614,12 +609,16 @@ class OfficialFeedsProvider:
             if (not category or item.get("category") == category)
             and (not subcategory or item.get("subcategory") == subcategory)
         ]
+        page_num = max(1, int(page))
+        start = (page_num - 1) * PAGE_SIZE
+        end = start + PAGE_SIZE
+        page_items = selected[start:end]
         return {
-            "items": selected[:PAGE_SIZE],
-            "page": max(1, page),
+            "items": page_items,
+            "page": page_num,
             "page_size": PAGE_SIZE,
-            "has_more": has_more,
-            "total": None,
+            "has_more": (end < len(selected)) or has_more,
+            "total": len(selected),
             "categories": categories,
             "subcategories": subcategories,
             "symbols_count": len(unique_symbols),
