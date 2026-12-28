@@ -519,7 +519,6 @@ class OfficialFeedsProvider:
             if cleaned:
                 symbol_by_base.setdefault(cleaned, str(raw_symbol).strip().upper())
         unique_symbols = list(symbol_by_base)
-        symbol_set = set(unique_symbols)
         records = []
         failures = 0
         has_more = False
@@ -533,9 +532,8 @@ class OfficialFeedsProvider:
                 except Exception:
                     failures += 1
 
-        # Include Screener-matched DB feeds (Insider Trades & Shareholding Pattern) on page 1
-        if max(1, int(page)) == 1 and symbol_set:
-            records.extend(self._get_screener_db_feed_items(symbol_set, refresh=refresh))
+        # DB feeds (transactions_deals / shareholding_patterns) disabled for now;
+        # Official Feeds serves live NSE/BSE announcements only.
 
         deduped = {}
         for record in records:
