@@ -424,12 +424,9 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
         company_id = c_info.get("data-company-id")
         warehouse_id = c_info.get("data-warehouse-id")
 
-        # Parallel background fetches for peers and DMA chart to speed up initial fundamentals
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=2)
-        future_peers = None
+        # Parallel background fetch for DMA chart to speed up initial fundamentals
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         future_chart = None
-        if warehouse_id:
-            future_peers = executor.submit(requests.get, f"https://www.screener.in/api/company/{warehouse_id}/peers/", headers=headers, timeout=6)
         if company_id:
             future_chart = executor.submit(requests.get, f"https://www.screener.in/api/company/{company_id}/chart/?q=Price-DMA50-DMA200-Volume&days=1825", headers=headers, timeout=6)
 
@@ -673,50 +670,90 @@ def fetch_screener_fundamentals(symbol, mode="consolidated"):
             except Exception:
                 pass
 
-        # Peer comparison table from Screener API
-        peers_data = {"columns": [], "rows": []}
-        if future_peers:
-            try:
-                p_res = future_peers.result()
-                if p_res and p_res.status_code == 200:
-                    p_soup = parse_html(p_res.text)
-                    p_tbl = p_soup.find("table")
-                    if p_tbl:
-                        trs = p_tbl.find_all("tr")
-                        if trs:
-                            raw_cols = [c.text.strip() for c in trs[0].find_all(["th", "td"])]
-                            peers_cols = [re.sub(r"\s+", " ", c).strip() for c in raw_cols[1:]]
-                            peers_rows = []
-                            for r_tr in trs[1:]:
-                                cells = [c.text.strip() for c in r_tr.find_all(["th", "td"])]
-                                if not cells:
-                                    continue
-                                r_name = cells[1] if len(cells) > 1 else cells[0]
-                                r_vals = [c.replace("\u20b9", "").strip() for c in cells[1:]]
-                                peers_rows.append({"name": r_name, "values": r_vals})
-                            peers_data = {"columns": peers_cols, "rows": peers_rows}
-            except Exception:
-                pass
-        elif warehouse_id:
+        # Peer comparison table (inline in section#peers on current Screener.in)
+        def _parse_peers_table(p_soup_or_sec):
+            if not p_soup_or_sec:
+                return {"columns": [], "rows": [], "sector": ""}
+            p_tbl = p_soup_or_sec.find("table")
+            if not p_tbl:
+                return {"columns": [], "rows": [], "sector": ""}
+            trs = p_tbl.find_all("tr")
+            if not trs:
+                return {"columns": [], "rows": [], "sector": ""}
+
+            raw_th_els = trs[0].find_all(["th", "td"])
+            has_sno = bool(raw_th_els and re.match(r"^s\.?\s*no\.?$", raw_th_els[0].get_text(strip=True), re.I))
+            start_idx = 1 if has_sno else 0
+
+            peers_cols = []
+            for th in raw_th_els[start_idx:]:
+                th_clone = parse_html(str(th))
+                for tip in th_clone.select(".tooltip"):
+                    tip.decompose()
+                unit_el = th_clone.select_one(".ink-600")
+                unit_txt = unit_el.get_text(" ", strip=True) if unit_el else ""
+                if unit_el:
+                    unit_el.decompose()
+                label_txt = re.sub(r"\s+", " ", th_clone.get_text(" ", strip=True)).strip()
+                if unit_txt and label_txt and unit_txt.lower() not in label_txt.lower():
+                    peers_cols.append(f"{label_txt} ({unit_txt})")
+                else:
+                    peers_cols.append(label_txt or unit_txt)
+
+            def _clean_peer_cell(cell_el):
+                c_clone = parse_html(str(cell_el))
+                for tip in c_clone.select(".tooltip"):
+                    tip.decompose()
+                return re.sub(r"\s+", " ", c_clone.get_text(" ", strip=True)).replace("\u20b9", "").strip()
+
+            def _clean_peer_name(name_el):
+                c_clone = parse_html(str(name_el))
+                for tip in c_clone.select(".tooltip, .has-tooltip, .sub, small, .ink-600"):
+                    tip.decompose()
+                a_link = c_clone.find("a")
+                if a_link:
+                    return re.sub(r"\s+", " ", a_link.get_text(" ", strip=True)).strip()
+                return re.sub(r"\s+", " ", c_clone.get_text(" ", strip=True)).strip()
+
+            peers_rows = []
+            for r_tr in trs[1:]:
+                cells_els = r_tr.find_all(["th", "td"])
+                if not cells_els or len(cells_els) <= start_idx:
+                    continue
+                name_td = cells_els[start_idx]
+                r_name = _clean_peer_name(name_td)
+                if not r_name:
+                    continue
+                a_el = name_td.find("a", href=True)
+                p_symbol = ""
+                if a_el:
+                    m_sym = re.search(r"/company/([^/]+)/", a_el["href"])
+                    if m_sym:
+                        p_symbol = m_sym.group(1).strip().upper()
+                r_vals = [r_name] + [_clean_peer_cell(c) for c in cells_els[start_idx + 1:]]
+                peers_rows.append({
+                    "name": r_name,
+                    "symbol": p_symbol,
+                    "values": r_vals,
+                    "is_current": bool(p_symbol and p_symbol == base_sym.upper()) or (not a_el and not r_name.lower().startswith("median")),
+                })
+
+            sector_txt = ""
+            p_sec_el = p_soup_or_sec if getattr(p_soup_or_sec, "name", None) == "section" else p_soup_or_sec.find("section", id="peers")
+            if p_sec_el:
+                sub_p = p_sec_el.find("p", class_="sub")
+                if sub_p:
+                    sector_links = [re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip() for a in sub_p.find_all("a")]
+                    sector_txt = " · ".join([s for s in sector_links if s]) if sector_links else re.sub(r"\s+", " ", sub_p.get_text(" ", strip=True)).strip()
+
+            return {"columns": peers_cols, "rows": peers_rows, "sector": sector_txt}
+
+        peers_data = _parse_peers_table(soup.find("section", id="peers"))
+        if not peers_data.get("rows") and warehouse_id:
             try:
                 p_res = requests.get(f"https://www.screener.in/api/company/{warehouse_id}/peers/", headers=headers, timeout=6)
-                if p_res.status_code == 200:
-                    p_soup = parse_html(p_res.text)
-                    p_tbl = p_soup.find("table")
-                    if p_tbl:
-                        trs = p_tbl.find_all("tr")
-                        if trs:
-                            raw_cols = [c.text.strip() for c in trs[0].find_all(["th", "td"])]
-                            peers_cols = [re.sub(r"\s+", " ", c).strip() for c in raw_cols[1:]]
-                            peers_rows = []
-                            for r_tr in trs[1:]:
-                                cells = [c.text.strip() for c in r_tr.find_all(["th", "td"])]
-                                if not cells:
-                                    continue
-                                r_name = cells[1] if len(cells) > 1 else cells[0]
-                                r_vals = [c.replace("\u20b9", "").strip() for c in cells[1:]]
-                                peers_rows.append({"name": r_name, "values": r_vals})
-                            peers_data = {"columns": peers_cols, "rows": peers_rows}
+                if p_res.status_code == 200 and p_res.text:
+                    peers_data = _parse_peers_table(parse_html(p_res.text))
             except Exception:
                 pass
 

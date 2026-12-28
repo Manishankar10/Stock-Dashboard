@@ -3132,26 +3132,36 @@ function renderPeersTable(peers) {
     return `<div class="empty-state">No peer comparison data available for this industry</div>`;
   }
 
-  const isWeb = window.innerWidth > 768;
-  const displayRows = (isWeb && rows.length > 1) ? rows.slice(1) : rows;
+  const sectorSub = peers?.sector
+    ? `<div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:8px;">${esc(peers.sector)}</div>`
+    : '';
 
   const headerHtml = `<thead><tr>
     <th class="col-sno">S.No</th>
-    <th class="col-peer-name">Name</th>
+    <th class="col-peer-name">Company</th>
     ${cols.slice(1).map(c => `<th>${esc(c)}</th>`).join('')}
   </tr></thead>`;
 
   let snoCount = 1;
-  const bodyHtml = displayRows.map((r) => {
+  const baseSym = (symbol || '').replace(/\.(NS|BO)$/i, '').toUpperCase();
+  const bodyHtml = rows.map((r) => {
     const pName = r.name || '—';
+    const pSym = (r.symbol || '').trim().toUpperCase();
     const isMedian = pName.trim().toLowerCase().startsWith('median');
-    const isCurrent = !isMedian && (symbol.toUpperCase().includes(pName.toUpperCase()) || pName.toUpperCase().includes(symbol.replace(/\.(NS|BO)$/i, '').toUpperCase()));
+    const isCurrent = !isMedian && (
+      Boolean(r.is_current) ||
+      (pSym && pSym === baseSym) ||
+      pName.toUpperCase().includes(baseSym)
+    );
     const rowCells = r.values || [];
 
     const snoDisplay = isMedian ? '' : `${snoCount++}.`;
+    const linkTarget = pSym ? `${pSym}.NS` : `${pName}.NS`;
     const nameDisplay = isMedian
       ? `<span class="peer-median-label">${esc(pName)}</span>`
-      : `<a class="peer-table-link" href="/fundamentals?symbol=${encodeURIComponent(pName)}.NS">${esc(pName)}</a>`;
+      : (isCurrent
+          ? `<span style="font-weight:700; color:var(--accent);">${esc(pName)}</span>`
+          : `<a class="peer-table-link" href="/fundamentals?symbol=${encodeURIComponent(linkTarget)}">${esc(pName)}</a>`);
 
     return `<tr class="${isCurrent ? 'highlight' : ''} ${isMedian ? 'peer-median-row' : ''}">
       <td class="col-sno">${snoDisplay}</td>
@@ -3160,7 +3170,7 @@ function renderPeersTable(peers) {
     </tr>`;
   }).join('');
 
-  return `<div class="table-wrap peers-table-wrap" id="peersTableWrap"><table class="table peers-table">${headerHtml}<tbody>${bodyHtml}</tbody></table></div>`;
+  return `${sectorSub}<div class="table-wrap peers-table-wrap" id="peersTableWrap"><table class="table peers-table">${headerHtml}<tbody>${bodyHtml}</tbody></table></div>`;
 }
 
 async function toggleSplitSchedule(btn) {
