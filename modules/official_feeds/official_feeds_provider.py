@@ -90,7 +90,12 @@ def classify_announcement(subject, details, company=""):
     raw_det = (details or "").strip()
     text = f"{raw_sub} {raw_det}".lower()
 
-    if any(k in text for k in ["financial result", "financial statement", "un-audited financial", "unaudited financial", "audited financial", "quarterly result", "half year", "financial results for"]):
+    # Check Exchange Clarification / Rumour Verification FIRST so news headlines mentioning
+    # "acquisition" / "merger" / etc. aren't misclassified as M&A or other corporate events.
+    if any(k in text for k in ["rumour verification", "rumor verification", "regulation 30(11)", "reg. 30(11)", "sought clarification", "clarification sought", "clarification with respect to news"]):
+        category = "Legal & Regulatory"
+        subcategory = "Rumour Verification & Clarifications"
+    elif any(k in text for k in ["financial result", "financial statement", "un-audited financial", "unaudited financial", "audited financial", "quarterly result", "half year", "financial results for"]):
         category = "Results & Financials"
         subcategory = "Financial Results"
     elif any(k in text for k in ["investor presentation", "earnings presentation", "analyst presentation", "investor deck", "corporate presentation"]):
@@ -99,7 +104,7 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["transcript", "audio recording", "recording of concall", "recording of call", "concall recording"]) and any(k in text for k in ["call", "meet", "concall", "analyst"]):
         category = "Results & Financials"
         subcategory = "Concall Transcript & Audio"
-    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst / investor meet", "analysts/institutional investor meet", "institutional investor meet", "schedule of meet", "schedule of analyst"]):
+    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst / investor meet", "analysts/institutional investor meet", "institutional investor meet", "investor meet", "investors meet", "one-to-one meeting", "schedule of meet", "schedule of analyst"]):
         category = "Results & Financials"
         subcategory = "Concalls & Analyst Meets"
     elif any(k in text for k in ["esop", "esps", "esos", "esis", "employee stock option"]):
@@ -117,16 +122,13 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["sub-division", "stock split", "face value"]):
         category = "Corporate Actions"
         subcategory = "Stock Split"
-    elif any(k in text for k in ["buyback", "buy-back"]):
+    elif any(k in text for k in ["buyback", "buy-back", "buy back"]):
         category = "Corporate Actions"
         subcategory = "Buyback of Shares"
     elif any(k in text for k in ["rights issue", "warrants"]):
         category = "Corporate Actions"
         subcategory = "Rights Issue / Warrants"
-    elif any(k in text for k in ["rumour verification", "rumor verification", "regulation 30(11)", "reg. 30(11)"]):
-        category = "Legal & Regulatory"
-        subcategory = "Rumour Verification & Clarifications"
-    elif any(k in text for k in ["cgst", "gst demand", "gst order", "demand order", "show cause", "penalty", "tax demand", "income tax", "litigation", "court order", "nclt", "tribunal", "sebi order", "fine imposed"]):
+    elif any(k in text for k in ["action(s) taken", "orders passed", "cgst", "gst demand", "gst order", "demand order", "show cause", "penalty", "tax demand", "income tax", "litigation", "pendency of litigation", "dispute(s)", "court order", "nclt", "tribunal", "sebi order", "fine imposed", "ransomware", "cyberattack", "cyber security"]):
         category = "Legal & Regulatory"
         subcategory = "Tax / GST & Legal Orders"
     elif any(k in text for k in ["corporate guarantee", "issuance of guarantee", "giving guarantee"]):
@@ -138,7 +140,7 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["demerger", "scheme of arrangement", "acquisition", "acquires", "acquire", "merger", "amalgamation", "joint venture", "stake purchase", "slump sale", "takeover", "divestment"]):
         category = "Business & Operations"
         subcategory = "Acquisitions & Mergers (M&A)"
-    elif any(k in text for k in ["order win", "bagged order", "award_of_order", "receipt_of_order", "receipt of order", "awarded", "work order", "contract win", "letter of award", "letter of intent", "order intake", "framework agreement"]):
+    elif any(k in text for k in ["bagging/receiving", "orders/contracts", "order(s) or contract(s)", "order win", "bagged order", "award_of_order", "receipt_of_order", "receipt of order", "awarded", "work order", "contract win", "letter of award", "letter of intent", "order intake", "framework agreement"]):
         category = "Business & Operations"
         subcategory = "Orders & Contracts"
     elif any(k in text for k in ["capacity expansion", "commissioning", "commercial production", "commercial operation", "new plant", "manufacturing facility", "commencement of commercial"]):
@@ -148,15 +150,19 @@ def classify_announcement(subject, details, company=""):
         category = "Credit Ratings"
         subcategory = "Credit Ratings"
     elif any(k in text for k in ["reg. 29(2)", "regulation 29(2)", "reg. 29(1)", "regulation 29(1)", "sast"]):
-        category = "Insider & Shareholding"
-        subcategory = "SAST Disclosures"
+        if any(p in text for p in ["reg. 31(1)", "reg. 31(2)", "regulation 31", "pledge"]):
+            category = "Insider & Shareholding"
+            subcategory = "Shareholding Pattern"
+        else:
+            category = "Insider & Shareholding"
+            subcategory = "SAST Disclosures"
     elif any(k in text for k in ["insider trading", "regulation 7(2)", "reg. 7(2)", "prohibition of insider"]):
         category = "Insider & Shareholding"
         subcategory = "Insider Trades"
-    elif any(k in text for k in ["shareholding pattern", "promoter pledge"]):
+    elif any(k in text for k in ["shareholding pattern", "promoter pledge", "reg. 31(1)", "reg. 31(2)", "regulation 31"]):
         category = "Insider & Shareholding"
         subcategory = "Shareholding Pattern"
-    elif any(k in text for k in ["postal ballot", "scrutinizer", "shareholder meeting", "shareholders meeting", "annual general meeting", "extra-ordinary general meeting", "agm", "egm", "notice of meeting"]):
+    elif any(k in text for k in ["postal ballot", "scrutinizer", "shareholder meeting", "shareholders meeting", "annual general meeting", "extra-ordinary general meeting", "extraordinary general meeting", "agm", "egm", "notice of meeting", "record date for the purpose of meeting"]):
         category = "Board & Shareholder Meetings"
         subcategory = "Shareholder Meeting / Postal Ballot"
     elif "outcome of board meeting" in text:
@@ -174,6 +180,9 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["annual report", "brsr", "integrated report"]):
         category = "Disclosures"
         subcategory = "Annual Report"
+    elif any(k in text for k in ["amendments to memorandum", "articles of association", "moa", "aoa"]):
+        category = "Disclosures"
+        subcategory = "Regulatory Disclosures"
     elif any(k in text for k in ["regulation 30", "sebi (lodr)", "sebi (pit)", "change in control", "sebi approves"]):
         category = "Disclosures"
         subcategory = "Regulatory Disclosures"
