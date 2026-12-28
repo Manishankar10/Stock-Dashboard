@@ -21,6 +21,8 @@ SUMMARY_CACHE_SECONDS = 6 * 60 * 60
 OFFICIAL_HOSTS = {
     "nseindia.com",
     "nsearchives.nseindia.com",
+    "nseindia.in",
+    "nsearchives.nseindia.in",
     "bseindia.com",
     "api.bseindia.com",
 }
