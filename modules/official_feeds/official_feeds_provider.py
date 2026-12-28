@@ -92,7 +92,7 @@ def classify_announcement(subject, details, company=""):
 
     # Check Exchange Clarification / Rumour Verification FIRST so news headlines mentioning
     # "acquisition" / "merger" / etc. aren't misclassified as M&A or other corporate events.
-    if any(k in text for k in ["rumour verification", "rumor verification", "regulation 30(11)", "reg. 30(11)", "sought clarification", "clarification sought", "clarification with respect to news"]):
+    if any(k in text for k in ["rumour verification", "rumor verification", "regulation 30(11)", "reg. 30(11)", "sought clarification", "clarification sought", "clarification with respect to news", "clarification on the news", "clarification on news"]):
         category = "Legal & Regulatory"
         subcategory = "Rumour Verification & Clarifications"
     elif any(k in text for k in ["financial result", "financial statement", "un-audited financial", "unaudited financial", "audited financial", "quarterly result", "half year", "financial results for"]):
@@ -104,7 +104,7 @@ def classify_announcement(subject, details, company=""):
     elif any(k in text for k in ["transcript", "audio recording", "recording of concall", "recording of call", "concall recording"]) and any(k in text for k in ["call", "meet", "concall", "analyst"]):
         category = "Results & Financials"
         subcategory = "Concall Transcript & Audio"
-    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst(s) meet", "analyst / investor meet", "analysts/institutional investor meet", "institutional investor meet", "institutional investor(s)", "investor meet", "investors meet", "one-to-one meeting", "schedule of meet", "schedule of analyst"]):
+    elif any(k in text for k in ["concall", "conference call", "analyst meet", "analyst(s) meet", "analyst / investor meet", "analysts/institutional investor meet", "analyst(s)/investor(s)", "institutional investor meet", "institutional investor(s)", "investor meet", "investors meet", "investor(s) meet", "one-to-one meeting", "schedule of meet", "schedule of analyst"]):
         category = "Results & Financials"
         subcategory = "Concalls & Analyst Meets"
     elif any(k in text for k in ["esop", "esps", "esos", "esis", "employee stock option"]):
@@ -183,7 +183,7 @@ def classify_announcement(subject, details, company=""):
     elif re.search(r"(?<!semi-)(?<!semi\s)\bannual report\b|\bbrsr\b|\bintegrated report\b", text):
         category = "Disclosures"
         subcategory = "Annual Report"
-    elif any(k in text for k in ["semi-annual report", "semi annual report", "amendments to memorandum", "articles of association", "moa", "aoa"]):
+    elif any(k in text for k in ["semi-annual report", "semi annual report", "trading approval", "registrar and share transfer agent", "amendments to memorandum", "articles of association", "moa", "aoa"]):
         category = "Disclosures"
         subcategory = "Regulatory Disclosures"
     elif any(k in text for k in ["regulation 30", "sebi (lodr)", "sebi (pit)", "change in control", "sebi approves"]):
