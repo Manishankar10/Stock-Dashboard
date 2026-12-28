@@ -8,6 +8,7 @@ import time
 from urllib.parse import urljoin
 
 import requests
+from requests.adapters import HTTPAdapter
 
 
 NSE_HOME = "https://www.nseindia.com/"
@@ -21,6 +22,9 @@ PAGE_SIZE = 20
 FEED_DAYS = 90
 CACHE_SECONDS = 300
 BSE_MAP_CACHE_SECONDS = 86400
+NSE_COOKIE_TTL = 600
+BSE_FAIL_COOLDOWN = 1800
+MAX_WORKERS = 12
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "application/json, text/plain, */*",
@@ -210,6 +214,12 @@ class OfficialFeedsProvider:
         self._bse_map_lock = Lock()
         self._bse_scrip_map = None
         self._bse_scrip_map_time = 0
+        self._bse_blocked_until = 0
+        self._bse_checked = False
+        self._bse_probe_lock = Lock()
+        self._nse_session_lock = Lock()
+        self._nse_session = None
+        self._nse_cookie_time = 0
         self._db_feeds_cache = None
         self._db_feeds_cache_time = 0
         self._db_feeds_lock = Lock()
@@ -338,37 +348,82 @@ class OfficialFeedsProvider:
             self._cache[cache_key] = (now, records)
         return records
 
+    def _get_nse_session(self, force_refresh=False):
+        """Return a shared, pooled NSE session with cached cookies."""
+        now = time.time()
+        if not force_refresh and self._nse_session is not None and now - self._nse_cookie_time < NSE_COOKIE_TTL:
+            return self._nse_session
+        with self._nse_session_lock:
+            now = time.time()
+            if not force_refresh and self._nse_session is not None and now - self._nse_cookie_time < NSE_COOKIE_TTL:
+                return self._nse_session
+            session = self._nse_session
+            if session is None:
+                session = requests.Session()
+                adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+                session.mount("https://", adapter)
+                session.mount("http://", adapter)
+                self._nse_session = session
+            try:
+                session.get(NSE_HOME, headers=HEADERS, timeout=8)
+                self._nse_cookie_time = time.time()
+            except requests.RequestException:
+                # Short cooldown before retrying a failed homepage prime
+                self._nse_cookie_time = time.time() - (NSE_COOKIE_TTL - 15)
+            return session
+
+    def _is_bse_blocked(self):
+        return time.time() < self._bse_blocked_until
+
+    def _trip_bse_breaker(self):
+        self._bse_blocked_until = time.time() + BSE_FAIL_COOLDOWN
+        self._bse_checked = False
+
     def _fetch_symbol(self, symbol, page=1):
         if not symbol or symbol.startswith("^") or "=F" in symbol:
             return [], False
 
-        jobs = []
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            jobs.append(executor.submit(self._fetch_nse, symbol, page))
+        nse_records, nse_has_more = self._fetch_nse(symbol, page)
+        if self._is_bse_blocked():
+            return nse_records, nse_has_more
+
+        bse_records = []
+        bse_has_more = False
+        if self._bse_checked:
             bse_code = self._resolve_bse_scrip_code(symbol)
-            if bse_code:
-                jobs.append(executor.submit(self._fetch_bse, bse_code, page, symbol))
-            records = []
-            has_more = False
-            for job in as_completed(jobs):
-                try:
-                    source_records, source_has_more = job.result()
-                    records.extend(source_records)
-                    has_more = has_more or source_has_more
-                except Exception:
-                    continue
-        return records, has_more
+            if bse_code and not self._is_bse_blocked():
+                bse_records, bse_has_more = self._fetch_bse(bse_code, page, symbol)
+        elif self._bse_probe_lock.acquire(blocking=False):
+            # Only one thread probes BSE on cold start so parallel NSE fetches stay fast.
+            try:
+                if not self._is_bse_blocked() and not self._bse_checked:
+                    bse_code = self._resolve_bse_scrip_code(symbol)
+                    if bse_code and not self._is_bse_blocked():
+                        bse_records, bse_has_more = self._fetch_bse(bse_code, page, symbol)
+                        if not self._is_bse_blocked():
+                            self._bse_checked = True
+            finally:
+                self._bse_probe_lock.release()
+
+        if not bse_records:
+            return nse_records, nse_has_more
+        return nse_records + bse_records, nse_has_more or bse_has_more
 
     def _resolve_bse_scrip_code(self, symbol):
+        if self._is_bse_blocked():
+            return None
         if symbol.isdigit():
             return symbol
         now = time.time()
         with self._bse_map_lock:
+            if self._is_bse_blocked():
+                return None
             with self._lock:
                 if self._bse_scrip_map is not None and now - self._bse_scrip_map_time < BSE_MAP_CACHE_SECONDS:
                     return self._bse_scrip_map.get(symbol)
             mapping = self._fetch_bse_scrip_map()
             if mapping is None:
+                self._trip_bse_breaker()
                 return None
             with self._lock:
                 self._bse_scrip_map = mapping
@@ -403,25 +458,31 @@ class OfficialFeedsProvider:
         return mapping
 
     def _fetch_nse(self, symbol, page=1):
-        session = requests.Session()
-        try:
-            session.get(NSE_HOME, headers=HEADERS, timeout=8)
-            today = date.today()
-            params = {
-                "index": "equities",
-                "symbol": symbol,
-                "from_date": (today - timedelta(days=FEED_DAYS)).strftime("%d-%m-%Y"),
-                "to_date": today.strftime("%d-%m-%Y"),
-                "page": max(1, int(page)),
-                "limit": PAGE_SIZE,
-                "size": PAGE_SIZE,
-            }
-            headers = dict(HEADERS)
-            headers["Referer"] = "https://www.nseindia.com/companies-listing/corporate-filings-announcements"
-            response = session.get(NSE_API, params=params, headers=headers, timeout=12)
-            response.raise_for_status()
-            payload = response.json()
-        except (requests.RequestException, ValueError):
+        today = date.today()
+        params = {
+            "index": "equities",
+            "symbol": symbol,
+            "from_date": (today - timedelta(days=FEED_DAYS)).strftime("%d-%m-%Y"),
+            "to_date": today.strftime("%d-%m-%Y"),
+            "page": max(1, int(page)),
+            "limit": PAGE_SIZE,
+            "size": PAGE_SIZE,
+        }
+        headers = dict(HEADERS)
+        headers["Referer"] = "https://www.nseindia.com/companies-listing/corporate-filings-announcements"
+        payload = None
+        for attempt in range(2):
+            session = self._get_nse_session(force_refresh=(attempt == 1))
+            try:
+                response = session.get(NSE_API, params=params, headers=headers, timeout=12)
+                if response.status_code in (401, 403) and attempt == 0:
+                    continue
+                response.raise_for_status()
+                payload = response.json()
+                break
+            except (requests.RequestException, ValueError):
+                return [], False
+        if payload is None:
             return [], False
 
         if isinstance(payload, dict):
@@ -476,7 +537,10 @@ class OfficialFeedsProvider:
         headers["Origin"] = "https://www.bseindia.com"
         headers["Referer"] = "https://www.bseindia.com/"
         try:
-            response = requests.get(BSE_API, params=params, headers=headers, timeout=12)
+            response = requests.get(BSE_API, params=params, headers=headers, timeout=8)
+            if response.status_code == 403:
+                self._trip_bse_breaker()
+                return [], False
             response.raise_for_status()
             payload = response.json()
         except (requests.RequestException, ValueError):
@@ -522,7 +586,7 @@ class OfficialFeedsProvider:
         records = []
         failures = 0
         has_more = False
-        with ThreadPoolExecutor(max_workers=min(8, max(1, len(unique_symbols)))) as executor:
+        with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, max(1, len(unique_symbols)))) as executor:
             futures = {executor.submit(self._get_cached_symbol_feed, symbol, page, refresh): symbol for symbol in unique_symbols}
             for future in as_completed(futures):
                 try:
