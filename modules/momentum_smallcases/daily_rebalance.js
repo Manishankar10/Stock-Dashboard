@@ -26,6 +26,9 @@
             baseRunDate: null,
             baseRunTitle: null,
             baseRunValue: null,
+            latestSyncedDate: null,
+            priceMode: null,
+            needsRefresh: false,
             monthSummary: null,
             cutoffDate: null,
             runs: [],
@@ -42,6 +45,9 @@
             baseRunDate: (data && data.base_run_date) || null,
             baseRunTitle: (data && data.base_run_title) || 'Last Monthly Rebalance',
             baseRunValue: (data && data.base_run_value != null) ? Number(data.base_run_value) : null,
+            latestSyncedDate: (data && data.latest_synced_date) || null,
+            priceMode: (data && data.price_mode) || null,
+            needsRefresh: Boolean(data && data.needs_refresh),
             monthSummary: (data && data.month_summary) || null,
             cutoffDate: (data && data.cutoff_date) || null,
             runs,
@@ -416,20 +422,20 @@
             dailyState = createEmptyDailyState(strategyId);
         }
 
-        // Check stored state first; if already populated for this strategy display immediately in popup
-        if (dailyState.runs && dailyState.runs.length > 0) {
+        // Check stored state first; if up to date for this strategy display immediately in popup
+        if (dailyState.runs && dailyState.runs.length > 0 && !dailyState.needsRefresh) {
             renderDailyModalContent(true);
             return;
         }
 
-        // Fetch GET first in case another tab computed it; otherwise compute POST immediately inside popup
+        // Fetch GET first in case another tab computed it; auto-refresh if missing, legacy T-1, or behind latest synced date
         const body = document.getElementById('mscDailyModalBody');
         if (body) {
             body.innerHTML = (typeof window.createBrandLoaderHTML === 'function')
                 ? window.createBrandLoaderHTML({
                     title: 'Loading Daily Rebalance...',
                     badge: 'Trading Days Only',
-                    subtitle: 'Checking stored daily timeline and evaluating trading days if needed...'
+                    subtitle: 'Checking stored daily timeline and syncing up to the latest synced price date...'
                 })
                 : `<div style="text-align: center; padding: 36px; color: var(--text-secondary);">Loading Daily Rebalance...</div>`;
         }
@@ -437,7 +443,7 @@
         try {
             const gRes = await fetch(`/api/momentum-smallcases/strategies/${encodeURIComponent(strategyId)}/daily-rebalance`);
             const gData = await gRes.json();
-            if (gRes.ok && gData.success && Array.isArray(gData.runs) && gData.runs.length > 0) {
+            if (gRes.ok && gData.success && Array.isArray(gData.runs) && gData.runs.length > 0 && !gData.needs_refresh) {
                 applyDailyResponseData(strategyId, gData);
                 renderDailyModalContent(true);
                 return;
@@ -575,7 +581,10 @@
             badge.textContent = `${runs.length} Trading Day${runs.length === 1 ? '' : 's'}`;
         }
         if (sub) {
-            sub.innerHTML = `Base Anchor: <strong>${baseTxt}</strong> &rarr; Latest Trading Day: <strong>${latestTxt}</strong>`;
+            const syncedBadge = dailyState.latestSyncedDate
+                ? ` &bull; Synced Closes (through <strong>${fmtDate(dailyState.latestSyncedDate)}</strong>)`
+                : ' &bull; Synced Closes';
+            sub.innerHTML = `Base Anchor: <strong>${baseTxt}</strong> &rarr; Latest Trading Day: <strong>${latestTxt}</strong>${syncedBadge}`;
         }
 
         let timelineHtml = '';

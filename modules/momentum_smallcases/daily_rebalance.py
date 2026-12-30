@@ -28,6 +28,7 @@ from modules.common.ist_datetime import now_ist
 # Master kill switch — set to False to cut this feature instantly without touching monthly code.
 DAILY_REBALANCE_ENABLED = True
 DAILY_RUNS_COLLECTION = "momentum_smallcase_daily_runs"
+DAILY_PRICE_MODE = "SYNCED_INCLUSIVE"
 
 logger = logging.getLogger("momentum_smallcases.daily_rebalance")
 
@@ -389,6 +390,269 @@ def _enrich_daily_timeline_metrics(runs, base_value, base_date=None, base_holdin
     return enriched, month_summary
 
 
+def _resolve_latest_synced_date(symbols=None, max_date_d=None):
+    """
+    Returns the latest synced closing-price date (<= max_date_d) in `stock_closing_prices`.
+    Uses the median-or-newer majority date across the provided active symbols (or whole
+    collection when `symbols` is None) so a single manually refreshed symbol does not
+    fake a market sync, while 1-2 stale/suspended stocks do not lag the whole universe.
+    """
+    from collections import Counter
+    from modules.momentum_smallcases.momentum_smallcases_calculator import (
+        _normalize_stock_symbol,
+        parse_date_fast,
+    )
+
+    max_iso = max_date_d.isoformat() if max_date_d else None
+    counts = Counter()
+
+    try:
+        import db_store
+
+        if db_store.db is not None:
+            col = db_store.db["stock_closing_prices"]
+            if symbols:
+                clean_syms = list({
+                    _normalize_stock_symbol(s, apply_alias=True)
+                    for s in symbols
+                    if s
+                })
+                if clean_syms:
+                    for doc in col.find({"_id": {"$in": clean_syms}}, {"latest_date": 1}):
+                        ld = str(doc.get("latest_date") or "").strip()[:10]
+                        if not ld:
+                            continue
+                        counts[max_iso if (max_iso and ld > max_iso) else ld] += 1
+            else:
+                pipeline = [
+                    {"$match": {"latest_date": {"$type": "string", "$ne": ""}}},
+                    {"$group": {"_id": {"$substrBytes": ["$latest_date", 0, 10]}, "count": {"$sum": 1}}},
+                    {"$sort": {"_id": -1}},
+                    {"$limit": 20},
+                ]
+                for row in col.aggregate(pipeline):
+                    ld = str(row.get("_id") or "").strip()[:10]
+                    cnt = int(row.get("count") or 0)
+                    if not ld or cnt <= 0:
+                        continue
+                    counts[max_iso if (max_iso and ld > max_iso) else ld] += cnt
+    except Exception as e:
+        logger.warning(f"Failed resolving latest synced date from DB: {e}")
+
+    if not counts:
+        return None
+
+    total = sum(counts.values())
+    threshold = max(1, (total + 1) // 2)
+    seen = 0
+    for d_str in sorted(counts.keys(), reverse=True):
+        seen += counts[d_str]
+        if seen >= threshold:
+            return parse_date_fast(d_str)
+    return None
+
+
+def _calculate_stock_metrics_daily_inclusive(symbol, target_date, trading_days_per_month=30):
+    """
+    Daily-Rebalance-only momentum calculation using closing prices UP TO AND INCLUDING
+    `target_date` (d <= target_date). Keeps the monthly calculator's T-1 rule untouched.
+    """
+    import bisect
+    import calendar
+    from datetime import date as _date
+    from modules.momentum_smallcases.momentum_smallcases_calculator import (
+        _calc_annualized_volatility,
+        _get_cached_db_arrays,
+        _normalize_stock_symbol,
+        fetch_stock_daily_series,
+        normalize_trading_days_mode,
+        parse_date_fast,
+    )
+
+    target_d = parse_date_fast(target_date)
+    if target_d is None:
+        return None
+
+    fetch_sym = _normalize_stock_symbol(symbol, apply_alias=True)
+    dates = None
+    prices = None
+    cached_arrays = _get_cached_db_arrays(fetch_sym, target_d)
+    if cached_arrays is not None:
+        dates, prices = cached_arrays
+        if not dates or len(dates) < 2:
+            return None
+
+    if dates is None:
+        series = fetch_stock_daily_series(symbol, target_cutoff_date=target_d, db_only=True)
+        if not series or len(series) < 2:
+            return None
+        dates = []
+        prices = []
+        for d_val, px in series:
+            d_obj = d_val if (isinstance(d_val, _date) and not isinstance(d_val, datetime)) else parse_date_fast(d_val)
+            if d_obj is not None and d_obj <= target_d:
+                dates.append(d_obj)
+                prices.append(float(px))
+
+    n = len(prices)
+    if n < 2:
+        return None
+
+    curr_date = dates[-1]
+    curr_price = float(prices[-1])
+    anchor_date = target_d
+
+    mode = normalize_trading_days_mode(trading_days_per_month, default=30)
+    td = 21 if mode == 21 else 30
+
+    span_days = (dates[-1] - dates[0]).days
+    avg_step = span_days / float(n - 1)
+    is_monthly = (avg_step >= 20.0)
+
+    def _get_lookback_index(months_back):
+        if is_monthly:
+            return max(0, n - (months_back + 1))
+        if mode == "calendar":
+            y = anchor_date.year
+            m = anchor_date.month - months_back
+            while m <= 0:
+                y -= 1
+                m += 12
+            max_d = calendar.monthrange(y, m)[1]
+            lb_target = _date(y, m, min(anchor_date.day, max_d))
+            pos = bisect.bisect_right(dates, lb_target) - 1
+            return pos if pos >= 0 else 0
+        return max(0, (n - 1) - (months_back * td))
+
+    idx_1m = _get_lookback_index(1)
+    idx_2m = _get_lookback_index(2)
+    idx_5m = _get_lookback_index(5)
+    idx_9m = _get_lookback_index(9)
+
+    p_1m = prices[idx_1m]
+    p_2m = prices[idx_2m]
+    p_5m = prices[idx_5m]
+    p_9m = prices[idx_9m]
+
+    r_1m = ((curr_price - p_1m) / p_1m) * 100.0 if p_1m > 0 else 0.0
+    r_2m = ((curr_price - p_2m) / p_2m) * 100.0 if p_2m > 0 else 0.0
+    r_5m = ((curr_price - p_5m) / p_5m) * 100.0 if p_5m > 0 else 0.0
+    r_9m = ((curr_price - p_9m) / p_9m) * 100.0 if p_9m > 0 else 0.0
+
+    if is_monthly:
+        m_lookback_3 = min(6, n - 1)
+        m_lookback_1 = min(3, n - 1)
+        m_rets_3 = [(prices[-i] - prices[-i - 1]) / prices[-i - 1] for i in range(1, m_lookback_3 + 1) if prices[-i - 1] > 0] if m_lookback_3 >= 2 else []
+        m_rets_1 = [(prices[-i] - prices[-i - 1]) / prices[-i - 1] for i in range(1, m_lookback_1 + 1) if prices[-i - 1] > 0] if m_lookback_1 >= 2 else []
+        vol_1m = _calc_annualized_volatility(m_rets_1, 12, 15.0)
+        vol_3m = _calc_annualized_volatility(m_rets_3, 12, 18.0)
+    elif mode == "calendar":
+        idx_3m_cal = _get_lookback_index(3)
+        days_3m = max(0, (n - 1) - idx_3m_cal)
+        days_1m = max(0, (n - 1) - idx_1m)
+        if days_3m > 1:
+            all_rets_3m = [(prices[j] - prices[j - 1]) / prices[j - 1] for j in range(idx_3m_cal + 1, n) if prices[j - 1] > 0]
+            if days_1m > 1:
+                if idx_1m >= idx_3m_cal and all(prices[j] > 0 for j in range(idx_1m, n - 1)):
+                    daily_rets_1m = all_rets_3m[-days_1m:]
+                else:
+                    daily_rets_1m = [(prices[j] - prices[j - 1]) / prices[j - 1] for j in range(idx_1m + 1, n) if prices[j - 1] > 0]
+                vol_1m = _calc_annualized_volatility(daily_rets_1m, 252, 15.0)
+            else:
+                vol_1m = 15.0
+            vol_3m = _calc_annualized_volatility(all_rets_3m, 252, 18.0)
+        else:
+            vol_1m = 15.0
+            vol_3m = 18.0
+    else:
+        days_3m = min(3 * td, n - 1)
+        days_1m = min(td, n - 1)
+        if days_3m > 1:
+            all_rets_3m = [(prices[-i] - prices[-i - 1]) / prices[-i - 1] for i in range(1, days_3m + 1) if prices[-i - 1] > 0]
+            if days_1m > 1:
+                if all(prices[-i - 1] > 0 for i in range(1, days_1m + 1)):
+                    daily_rets_1m = all_rets_3m[:days_1m]
+                else:
+                    daily_rets_1m = [(prices[-i] - prices[-i - 1]) / prices[-i - 1] for i in range(1, days_1m + 1) if prices[-i - 1] > 0]
+                vol_1m = _calc_annualized_volatility(daily_rets_1m, 252, 15.0)
+            else:
+                vol_1m = 15.0
+            vol_3m = _calc_annualized_volatility(all_rets_3m, 252, 18.0)
+        else:
+            vol_1m = 15.0
+            vol_3m = 18.0
+
+    return {
+        "symbol": symbol.strip().upper(),
+        "price": round(curr_price, 2),
+        "price_date": curr_date.isoformat(),
+        "return_1m": round(r_1m, 2),
+        "return_2m": round(r_2m, 2),
+        "return_5m": round(r_5m, 2),
+        "return_9m": round(r_9m, 2),
+        "ret_1m": round(r_1m, 2),
+        "ret_2m": round(r_2m, 2),
+        "ret_5m": round(r_5m, 2),
+        "ret_9m": round(r_9m, 2),
+        "volatility_1m": round(vol_1m, 2),
+        "volatility_3m": round(vol_3m, 2),
+        "vol_1m": round(vol_1m, 2),
+        "vol_3m": round(vol_3m, 2),
+    }
+
+
+def _evaluate_universe_daily_inclusive(
+    constituents,
+    target_date,
+    formula_str,
+    no_of_stocks,
+    exit_regime_ranking,
+    trading_days_per_month=30,
+):
+    """Evaluates and ranks constituents on `target_date` using synced DB closes <= `target_date`."""
+    from modules.momentum_smallcases.momentum_smallcases_calculator import (
+        evaluate_formula_score,
+        filter_universe_by_date_with_meta,
+    )
+
+    eligible_symbols, date_info = filter_universe_by_date_with_meta(constituents, target_date)
+    if not eligible_symbols:
+        return [], 0, date_info
+
+    calculated_stocks = []
+    failed_symbols = []
+
+    for sym in eligible_symbols:
+        try:
+            metrics = _calculate_stock_metrics_daily_inclusive(
+                sym,
+                target_date,
+                trading_days_per_month=trading_days_per_month,
+            )
+            if metrics:
+                metrics["total_score"] = evaluate_formula_score(metrics, formula_str)
+                calculated_stocks.append(metrics)
+            else:
+                failed_symbols.append(sym)
+        except Exception as e:
+            logger.warning(f"Daily inclusive DB evaluation error for {sym} on {target_date}: {e}")
+            failed_symbols.append(sym)
+
+    calculated_stocks.sort(key=lambda x: x["total_score"], reverse=True)
+    for idx, s in enumerate(calculated_stocks):
+        s["rank"] = idx + 1
+        s["is_top_pick"] = (s["rank"] <= no_of_stocks)
+        s["is_exit_regime"] = (no_of_stocks < s["rank"] <= exit_regime_ranking)
+        s["is_excluded"] = (s["rank"] > exit_regime_ranking)
+
+    displayed_stocks = calculated_stocks[: exit_regime_ranking + 15]
+    meta = dict(date_info)
+    meta["all_stocks"] = calculated_stocks
+    meta["failed_symbols"] = failed_symbols
+    meta["calculated_count"] = len(calculated_stocks)
+    return displayed_stocks, len(eligible_symbols), meta
+
+
 def _build_clean_snapshot(portfolio, fallback_capital):
     snap = dict(portfolio or {})
     return {
@@ -418,6 +682,9 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
     base_run, base_date = _resolve_base_monthly_run(target)
     base_cap_fallback = float(target.get("total_capital") or target.get("amount_to_invest") or 0.0)
     base_val = _resolve_snapshot_value(base_run.get("portfolio_snapshot") if base_run else None, fallback_capital=base_cap_fallback)
+    today_d = now_ist().date()
+    latest_synced_d = _resolve_latest_synced_date(symbols=None, max_date_d=today_d)
+    latest_synced_iso = latest_synced_d.isoformat() if latest_synced_d else None
     doc = _load_daily_doc(strategy_id, username=username)
     if not doc or not base_run:
         return {
@@ -428,6 +695,9 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
             "base_run_date": base_date.isoformat() if base_date else None,
             "base_run_title": base_run.get("title") if base_run else None,
             "base_run_value": base_val,
+            "latest_synced_date": latest_synced_iso,
+            "price_mode": DAILY_PRICE_MODE,
+            "needs_refresh": False,
             "month_summary": None,
             "runs": [],
         }
@@ -444,6 +714,9 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
             "base_run_date": base_date.isoformat() if base_date else None,
             "base_run_title": base_run.get("title"),
             "base_run_value": base_val,
+            "latest_synced_date": latest_synced_iso,
+            "price_mode": DAILY_PRICE_MODE,
+            "needs_refresh": False,
             "month_summary": None,
             "runs": [],
         }
@@ -456,6 +729,12 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
         base_date=eff_base_date,
         base_holdings=base_holdings,
     )
+    stored_cutoff = str(doc.get("cutoff_date") or "").strip()[:10] or None
+    stored_price_mode = doc.get("price_mode")
+    needs_refresh = bool(
+        (stored_price_mode != DAILY_PRICE_MODE)
+        or (latest_synced_iso and stored_cutoff and stored_cutoff < latest_synced_iso)
+    )
 
     return {
         "success": True,
@@ -465,8 +744,11 @@ def get_strategy_daily_rebalances(strategy_id, username=None):
         "base_run_date": eff_base_date,
         "base_run_title": doc.get("base_run_title"),
         "base_run_value": base_val,
+        "latest_synced_date": latest_synced_iso,
+        "price_mode": stored_price_mode or "T_MINUS_1",
+        "needs_refresh": needs_refresh,
         "month_summary": month_summary,
-        "cutoff_date": doc.get("cutoff_date"),
+        "cutoff_date": stored_cutoff,
         "updated_at": doc.get("updated_at"),
         "runs": enriched_runs,
     }
@@ -484,6 +766,8 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         return {"success": False, "enabled": False, "error": "Daily Rebalance feature is disabled."}
 
     from modules.momentum_smallcases.momentum_smallcases_calculator import (
+        _get_cached_db_arrays,
+        _normalize_stock_symbol,
         clear_db_prices_cache,
         execute_rebalance_run,
         filter_constituents_for_window,
@@ -501,7 +785,6 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         get_strategy_index_constituents,
         is_multi_index_selection,
     )
-    from modules.momentum_smallcases.index_comparator import _evaluate_universe_db_only
 
     target = _get_strategy_without_ranked_arrays(strategy_id, username=username)
     if not target:
@@ -515,19 +798,11 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         raise ValueError("Could not locate the last monthly rebalance or Init run.")
 
     today_d = now_ist().date()
-    cutoff_d = _parse_store_date(up_to_date, fallback=today_d) if up_to_date else today_d
-    if cutoff_d > today_d:
+    requested_cutoff_d = _parse_store_date(up_to_date, fallback=today_d) if up_to_date else today_d
+    if requested_cutoff_d > today_d:
         raise ValueError(
-            f"Daily Rebalance cutoff ({cutoff_d.strftime('%d/%m/%Y')}) cannot be in the future "
+            f"Daily Rebalance cutoff ({requested_cutoff_d.strftime('%d/%m/%Y')}) cannot be in the future "
             f"(today is {today_d.strftime('%d/%m/%Y')})."
-        )
-
-    holidays_set = get_official_trading_holidays()
-    trading_days = _get_trading_days_between(base_date, cutoff_d, holidays_set)
-    if not trading_days:
-        raise ValueError(
-            f"No trading days found after last rebalance ({base_date.strftime('%d/%m/%Y')}) "
-            f"up to {cutoff_d.strftime('%d/%m/%Y')}."
         )
 
     if is_multi_index_selection(target=target):
@@ -554,6 +829,30 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
     )
     base_value = _resolve_snapshot_value(base_snap, fallback_capital=base_capital)
     base_title = str(base_run.get("title") or ("Initial Run (Init)" if base_run.get("run_type") == "INIT" else "Last Monthly Rebalance"))
+
+    holidays_set = get_official_trading_holidays()
+    # Cap Daily Rebalance cutoff to the latest date actually synced in `stock_closing_prices`
+    # for this strategy's active universe (<= requested_cutoff_d / today IST).
+    candidate_constituents = filter_constituents_for_window(
+        constituents,
+        base_date + timedelta(days=1),
+        requested_cutoff_d,
+    )
+    candidate_symbols = _extract_strategy_symbols({"holdings": base_holdings}, candidate_constituents)
+    latest_synced_d = _resolve_latest_synced_date(symbols=candidate_symbols, max_date_d=requested_cutoff_d)
+    cutoff_d = min(requested_cutoff_d, latest_synced_d) if latest_synced_d is not None else requested_cutoff_d
+
+    trading_days = _get_trading_days_between(base_date, cutoff_d, holidays_set)
+    if not trading_days:
+        synced_note = (
+            f" Latest synced price date is {latest_synced_d.strftime('%d/%m/%Y')}."
+            if latest_synced_d is not None
+            else ""
+        )
+        raise ValueError(
+            f"No synced trading days found after last rebalance ({base_date.strftime('%d/%m/%Y')}) "
+            f"up to {cutoff_d.strftime('%d/%m/%Y')}.{synced_note}"
+        )
 
     no_of_stocks = int(target.get("no_of_stocks") or 12)
     exit_regime = int(target.get("exit_regime_ranking") or 22)
@@ -584,7 +883,7 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         prev_label = f"{base_title} ({base_date.strftime('%d/%m/%Y')})"
 
         for idx, exec_date in enumerate(trading_days, start=1):
-            ranked_stocks, eligible_count, meta = _evaluate_universe_db_only(
+            ranked_stocks, eligible_count, meta = _evaluate_universe_daily_inclusive(
                 constituents=constituents,
                 target_date=exec_date,
                 formula_str=formula_str,
@@ -595,6 +894,18 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
             if not ranked_stocks:
                 continue
 
+            # Ensure held stocks missing from active universe also resolve inclusive <= exec_date closes
+            all_univ_stocks = list(meta.get("all_stocks") or [])
+            known_syms = {s.get("symbol") for s in all_univ_stocks if isinstance(s, dict) and s.get("symbol")}
+            for h in prev_holdings:
+                h_sym = str(h.get("symbol") or "").strip().upper()
+                if h_sym and h_sym not in known_syms:
+                    fetch_sym = _normalize_stock_symbol(h_sym, apply_alias=True)
+                    arr = _get_cached_db_arrays(fetch_sym, exec_date)
+                    if arr and arr[1]:
+                        all_univ_stocks.append({"symbol": h_sym, "price": round(float(arr[1][-1]), 2)})
+                        known_syms.add(h_sym)
+
             portfolio = execute_rebalance_run(
                 ranked_stocks=ranked_stocks,
                 previous_holdings=copy.deepcopy(prev_holdings),
@@ -603,7 +914,7 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
                 no_of_stocks=no_of_stocks,
                 exit_regime_ranking=exit_regime,
                 target_date=exec_date,
-                all_universe_stocks=meta.get("all_stocks"),
+                all_universe_stocks=all_univ_stocks,
                 total_capital=base_capital,
                 trim_existing=trim_existing_eff,
                 pending_tax_amount=0.0,
@@ -654,6 +965,7 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         base_holdings=base_snap.get("holdings") or [],
     )
 
+    latest_synced_iso = latest_synced_d.isoformat() if latest_synced_d else cutoff_d.isoformat()
     now_iso = datetime.now().isoformat()
     doc = {
         "strategy_id": strategy_id,
@@ -661,6 +973,8 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         "base_run_date": base_date.isoformat(),
         "base_run_title": base_title,
         "base_run_value": base_value,
+        "price_mode": DAILY_PRICE_MODE,
+        "latest_synced_date": latest_synced_iso,
         "month_summary": month_summary,
         "cutoff_date": cutoff_d.isoformat(),
         "updated_at": now_iso,
@@ -676,6 +990,9 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         "base_run_date": doc["base_run_date"],
         "base_run_title": doc["base_run_title"],
         "base_run_value": base_value,
+        "price_mode": DAILY_PRICE_MODE,
+        "latest_synced_date": latest_synced_iso,
+        "needs_refresh": False,
         "month_summary": month_summary,
         "cutoff_date": doc["cutoff_date"],
         "updated_at": now_iso,
@@ -683,6 +1000,6 @@ def run_strategy_daily_rebalance(strategy_id, username=None, up_to_date=None):
         "message": (
             f"Daily Rebalance completed for {len(daily_runs)} trading day"
             f"{'s' if len(daily_runs) != 1 else ''} "
-            f"({daily_runs[0]['executed_date']} to {daily_runs[-1]['executed_date']})."
+            f"({daily_runs[0]['executed_date']} to {daily_runs[-1]['executed_date']}) using synced closes."
         ),
     }
