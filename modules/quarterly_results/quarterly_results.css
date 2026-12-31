@@ -422,6 +422,48 @@
     background: rgba(92, 124, 250, 0.7);
 }
 
+.qr-quarter-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: rgba(92, 124, 250, 0.22);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235c7cfa' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    border: 1px solid #5c7cfa;
+    color: #5c7cfa;
+    padding: 6px 26px 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+    flex-shrink: 0;
+    outline: none;
+}
+
+.qr-quarter-select:hover,
+.qr-quarter-select:focus {
+    background-color: rgba(92, 124, 250, 0.30);
+    border-color: #748ffc;
+}
+
+.qr-quarter-select option {
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+:root:not([data-theme="dark"]) .qr-quarter-select {
+    background-color: rgba(92, 124, 250, 0.12);
+    color: #3b5bdb;
+    border-color: #5c7cfa;
+}
+
+:root:not([data-theme="dark"]) .qr-quarter-select option {
+    background: #ffffff;
+    color: #0f172a;
+}
+
 .qr-date-pill {
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.08);

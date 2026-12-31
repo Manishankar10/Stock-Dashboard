@@ -985,6 +985,43 @@
    ========================================================= */
 
 /* Custom Chip in Toolbar */
+/* Header Quarter Selector Dropdown (no "All" option) */
+.shp-quarter-select {
+    appearance: none;
+    -webkit-appearance: none;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: 'Inter', sans-serif;
+    color: #a5b4fc;
+    background-color: rgba(99, 102, 241, 0.14);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%23a5b4fc' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+    border: 1px solid rgba(99, 102, 241, 0.35);
+    padding: 3px 22px 3px 9px;
+    border-radius: 12px;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    outline: none;
+}
+
+.shp-quarter-select option {
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+:root:not([data-theme="dark"]) .shp-quarter-select {
+    color: #4f46e5;
+    background-color: rgba(99, 102, 241, 0.09);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    border-color: rgba(99, 102, 241, 0.28);
+}
+
+:root:not([data-theme="dark"]) .shp-quarter-select option {
+    background: #ffffff;
+    color: #0f172a;
+}
+
 /* Header Quarter Comparison Badge */
 .shp-quarter-badge {
     font-size: 11px;

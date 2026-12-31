@@ -12,6 +12,7 @@
     let currentCategory = 'all';
     let currentCustomQuery = '';
     let currentScope = 'all';
+    let currentQuarter = 'latest';
     let currentSearch = '';
     let currentSortKey = 'broadcastDate';
     let currentSortDir = 'desc';
@@ -32,6 +33,7 @@
     const prevBtn = document.getElementById('shp-prev-btn');
     const nextBtn = document.getElementById('shp-next-btn');
     const pageSelect = document.getElementById('shp-page-size-select');
+    const quarterSelect = document.getElementById('shp-quarter-select');
     const pageDisplay = document.getElementById('shp-page-display');
     const pageInfo = document.getElementById('shp-pagination-info');
 
@@ -332,6 +334,7 @@
             board: currentBoard,
             category: currentCategory,
             scope: currentScope,
+            quarter: currentQuarter,
             search: currentSearch,
             sort_key: currentSortKey,
             sort_dir: currentSortDir,
@@ -363,6 +366,24 @@
                 }
                 if (countSmeEl && (counts.sme !== undefined || st.count_sme !== undefined)) {
                     countSmeEl.textContent = (counts.sme !== undefined ? counts.sme : st.count_sme).toLocaleString();
+                }
+
+                // Populate quarter dropdown dynamically (no "All" option)
+                if (quarterSelect) {
+                    const quarters = Array.isArray(data.available_quarters) ? data.available_quarters.filter(q => q && q.value) : [];
+                    if (quarters.length > 0) {
+                        const selectedQ = (currentQuarter && currentQuarter !== 'latest')
+                            ? currentQuarter
+                            : (data.active_quarter || quarters[0].value);
+                        quarterSelect.innerHTML = quarters.map(q => {
+                            const isSel = q.value === selectedQ ? 'selected' : '';
+                            return `<option value="${escapeHtml(q.value)}" ${isSel}>${escapeHtml(q.label || q.value)}</option>`;
+                        }).join('');
+                        quarterSelect.value = selectedQ;
+                        quarterSelect.style.display = 'inline-block';
+                    } else {
+                        quarterSelect.style.display = 'none';
+                    }
                 }
 
                 // Dynamically update header quarter badge (e.g. Sep 26 vs Jun 26)
@@ -859,6 +880,13 @@
     if (pageSelect) {
         pageSelect.addEventListener('change', function () {
             pageSize = parseInt(pageSelect.value, 10) || 50;
+            currentPage = 1;
+            loadShareholding();
+        });
+    }
+    if (quarterSelect) {
+        quarterSelect.addEventListener('change', function () {
+            currentQuarter = quarterSelect.value || 'latest';
             currentPage = 1;
             loadShareholding();
         });

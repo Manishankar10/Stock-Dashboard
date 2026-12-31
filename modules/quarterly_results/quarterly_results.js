@@ -14,6 +14,7 @@
         exchange: 'all',
         watchlist: 'portfolio', // DEFAULT IS IN PORTFOLIO
         date: '',
+        quarter: 'latest',
         custom_query: '',
         category: 'all',
         data: null,
@@ -144,6 +145,7 @@
         if (qrState.exchange && qrState.exchange !== 'all') params.set('exchange', qrState.exchange);
         if (qrState.watchlist) params.set('watchlist', qrState.watchlist);
         if (qrState.date) params.set('date', qrState.date);
+        params.set('quarter', qrState.quarter || 'latest');
         if (qrState.custom_query) params.set('custom_query', qrState.custom_query);
         if (forceRefresh) params.set('refresh', '1');
 
@@ -380,7 +382,8 @@
         // 2. Render Cards Stream with Pagination support
         renderCurrentResultsStream();
 
-        // 3. Render Dates Navigation
+        // 3. Render Quarter Dropdown (no "All" option) & Dates Navigation
+        renderQuarterSelect(data);
         renderDatesNav(data.available_dates || []);
 
         // 4. Render Industries
@@ -760,24 +763,48 @@
     }
 
     /**
+     * Populate quarter selector dropdown (latest & previous quarters only, no "All" option)
+     */
+    function renderQuarterSelect(data) {
+        const selectEl = document.getElementById('qr-quarter-select');
+        if (!selectEl || !data) return;
+
+        let quarters = Array.isArray(data.available_quarters) ? data.available_quarters.filter(q => q && q.value) : [];
+        if (quarters.length === 0) {
+            const fallbackVal = data.active_quarter || '';
+            const fallbackCode = data.quarter_label || data.current_quarter || fallbackVal;
+            if (fallbackVal) {
+                quarters = [{ value: fallbackVal, label: fallbackVal, quarter_code: fallbackCode, is_active: true }];
+            }
+        }
+        if (quarters.length === 0) {
+            selectEl.style.display = 'none';
+            return;
+        }
+
+        const selectedVal = data.selected_quarter || data.active_quarter || quarters[0].value;
+        selectEl.innerHTML = quarters.map(q => {
+            const code = q.quarter_code || q.label || q.value;
+            const text = `${code} Results`;
+            const isSel = q.value === selectedVal ? 'selected' : '';
+            return `<option value="${escapeHtml(q.value)}" ${isSel}>${escapeHtml(text)}</option>`;
+        }).join('');
+        selectEl.value = selectedVal;
+        selectEl.style.display = 'inline-block';
+    }
+
+    /**
      * Render horizontal date pills
      */
     function renderDatesNav(dates) {
         const navEl = document.getElementById('qr-dates-list');
         if (!navEl) return;
 
-        const isAllActive = !qrState.date;
-        const qLabel = (qrState.data && (qrState.data.quarter_label || qrState.data.current_quarter)) || '';
-        let html = `
-            <button type="button" class="qr-date-pill ${isAllActive ? 'active' : ''}" data-date="" onclick="window.setQrDateFilter('')" title="Show all results for this quarter">
-                All ${qLabel ? escapeHtml(qLabel) + ' ' : ''}Results
-            </button>
-        `;
-
+        let html = '';
         dates.forEach(item => {
             const isActive = qrState.date === item.date;
             html += `
-                <button type="button" class="qr-date-pill ${isActive ? 'active' : ''}" data-date="${escapeHtml(item.date)}" onclick="window.setQrDateFilter('${escapeHtml(item.date)}')">
+                <button type="button" class="qr-date-pill ${isActive ? 'active' : ''}" data-date="${escapeHtml(item.date)}" onclick="window.setQrDateFilter('${escapeHtml(item.date)}')" title="${isActive ? 'Click again to clear date filter' : ''}">
                     ${escapeHtml(item.label)}
                 </button>
             `;
@@ -1013,7 +1040,15 @@
     }
 
     function setQrDateFilter(d) {
-        qrState.date = d || '';
+        const nextDate = d || '';
+        qrState.date = (qrState.date && qrState.date === nextDate) ? '' : nextDate;
+        qrState.currentPage = 1;
+        loadQuarterlyResults();
+    }
+
+    function setQrQuarterFilter(q) {
+        qrState.quarter = q || 'latest';
+        qrState.date = '';
         qrState.currentPage = 1;
         loadQuarterlyResults();
     }
@@ -1028,6 +1063,7 @@
         qrState.exchange = 'all';
         qrState.watchlist = 'portfolio';
         qrState.date = '';
+        qrState.quarter = 'latest';
         qrState.custom_query = '';
         qrState.category = 'all';
         qrState.currentPage = 1;
@@ -1712,6 +1748,7 @@
     window.setQrExchange = setQrExchange;
     window.setQrWatchlistScope = setQrWatchlistScope;
     window.setQrDateFilter = setQrDateFilter;
+    window.setQrQuarterFilter = setQrQuarterFilter;
     window.clearAllQrFilters = clearAllQrFilters;
     window.toggleQrAccordion = toggleQrAccordion;
     window.filterIndustryList = filterIndustryList;

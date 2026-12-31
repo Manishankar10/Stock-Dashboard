@@ -49,9 +49,9 @@
 
             <!-- Date Selector Row -->
             <div class="qr-dates-wrapper">
+                <select id="qr-quarter-select" class="qr-quarter-select" onchange="window.setQrQuarterFilter(this.value)" title="Select reporting quarter" aria-label="Select reporting quarter" style="display: none;"></select>
                 <button type="button" class="qr-date-nav-btn qr-date-nav-prev" id="qr-date-prev" onclick="window.scrollQrDates(-1)" title="Scroll earlier dates" aria-label="Scroll left">‹</button>
                 <div class="qr-dates-list" id="qr-dates-list">
-                    <button type="button" class="qr-date-pill active" data-date="" onclick="window.setQrDateFilter('')">All Recent</button>
                     <!-- Dates populated dynamically from provider -->
                 </div>
                 <button type="button" class="qr-date-nav-btn qr-date-nav-next" id="qr-date-next" onclick="window.scrollQrDates(1)" title="Scroll later dates" aria-label="Scroll right">›</button>
