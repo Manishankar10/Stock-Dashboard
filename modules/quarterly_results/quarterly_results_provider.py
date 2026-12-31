@@ -185,6 +185,141 @@ def calculate_quarters(ref_date: Optional[date] = None) -> Dict[str, str]:
     }
 
 
+_MONTH_NAME_TO_NUM = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+_MONTH_NUM_TO_SHORT = {v: k.title() for k, v in _MONTH_NAME_TO_NUM.items()}
+
+
+def parse_quarter_period(label: str, fallback_date: str = "") -> Tuple[int, int, bool]:
+    """Parse a quarter label like 'Sep 2026', 'HY-Sep 2026', or 'Dec 26' into (year, month, is_half_yearly)."""
+    raw = str(label or "").strip()
+    is_hy = bool(re.match(r"^(?:HY|H1|H2)[-\s]", raw, flags=re.IGNORECASE))
+    m = re.search(r"([A-Za-z]{3,9})[-\s/]+(\d{2,4})", raw)
+    if m:
+        mon_num = _MONTH_NAME_TO_NUM.get(m.group(1)[:3].lower(), 0)
+        yr = int(m.group(2))
+        if yr < 100:
+            yr += 2000
+        if mon_num:
+            return (yr, mon_num, is_hy)
+    if fallback_date:
+        m2 = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})", str(fallback_date).strip())
+        if m2:
+            yr, mo = int(m2.group(1)), int(m2.group(2))
+            q_mo = 3 if mo <= 3 else (6 if mo <= 6 else (9 if mo <= 9 else 12))
+            return (yr, q_mo, is_hy)
+    return (0, 0, is_hy)
+
+
+def _quarter_bucket_ym(year: int, month: int) -> Tuple[int, int]:
+    """Map any (year, month) into its canonical quarter-end (year, month)."""
+    if not year or not month:
+        return (0, 0)
+    if month <= 3:
+        return (year, 3)
+    if month <= 6:
+        return (year, 6)
+    if month <= 9:
+        return (year, 9)
+    return (year, 12)
+
+
+def _record_quarter_ym(record: Dict[str, Any]) -> Tuple[int, int]:
+    q_label = str((record.get("quarters") or {}).get("latest") or record.get("latest_quarter") or "").strip()
+    yr, mo, _ = parse_quarter_period(q_label, str(record.get("date") or ""))
+    return _quarter_bucket_ym(yr, mo)
+
+
+def _quarter_label_from_ym(year: int, month: int) -> str:
+    if not year or not month:
+        return ""
+    return f"{_MONTH_NUM_TO_SHORT.get(month, '')} {year}".strip()
+
+
+def _fy_quarter_code_from_ym(year: int, month: int) -> str:
+    """Convert quarter-end (year, month) into Indian FY label (e.g. (2026, 12) -> 'Q3 FY27')."""
+    if not year or not month:
+        return ""
+    if month == 12:
+        return f"Q3 FY{str(year + 1)[-2:]}"
+    if month == 3:
+        return f"Q4 FY{str(year)[-2:]}"
+    if month == 6:
+        return f"Q1 FY{str(year + 1)[-2:]}"
+    return f"Q2 FY{str(year + 1)[-2:]}"
+
+
+def _build_prev_quarter_snapshot(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a compact single-quarter snapshot without nesting older snapshots."""
+    return {
+        "quarters": record.get("quarters"),
+        "metrics": record.get("metrics"),
+        "date": record.get("date"),
+        "pdf_url": record.get("pdf_url"),
+        "price": record.get("price"),
+        "mcap_cr": record.get("mcap_cr"),
+        "pe": record.get("pe"),
+        "is_consolidated": record.get("is_consolidated"),
+        "updated_at": record.get("updated_at"),
+    }
+
+
+def _merge_quarterly_record(existing: Optional[Dict[str, Any]], incoming: Dict[str, Any]) -> Tuple[Dict[str, Any], bool]:
+    """Merge incoming result into existing symbol slot without duplicating rows or losing last quarter.
+
+    Returns (merged_record, is_new_quarter_advance).
+    """
+    if not existing:
+        return dict(incoming), True
+
+    ex_q_label = str((existing.get("quarters") or {}).get("latest") or existing.get("latest_quarter") or "").strip()
+    inc_q_label = str((incoming.get("quarters") or {}).get("latest") or incoming.get("latest_quarter") or "").strip()
+    ex_yr, ex_mo, ex_hy = parse_quarter_period(ex_q_label, str(existing.get("date") or ""))
+    inc_yr, inc_mo, inc_hy = parse_quarter_period(inc_q_label, str(incoming.get("date") or ""))
+    ex_ym = _quarter_bucket_ym(ex_yr, ex_mo)
+    inc_ym = _quarter_bucket_ym(inc_yr, inc_mo)
+
+    if inc_ym > ex_ym:
+        merged = dict(incoming)
+        merged["prev_quarter_data"] = _build_prev_quarter_snapshot(existing)
+        return merged, True
+
+    if inc_ym < ex_ym:
+        # Never overwrite a newer quarter with an older filing.
+        return existing, False
+
+    # Same quarter bucket: keep existing prev_quarter_data; prefer quarterly over HY or newer updated_at.
+    prefer_incoming = False
+    if ex_hy and not inc_hy:
+        prefer_incoming = True
+    elif ex_hy == inc_hy:
+        ex_ts = float(existing.get("updated_at") or 0.0)
+        inc_ts = float(incoming.get("updated_at") or 0.0)
+        prefer_incoming = inc_ts >= ex_ts
+
+    if prefer_incoming:
+        merged = dict(incoming)
+        if existing.get("prev_quarter_data"):
+            merged["prev_quarter_data"] = existing["prev_quarter_data"]
+        return merged, False
+    return existing, False
+
+
+def _prev_quarter_view_from_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Build a display record representing the previous quarter preserved inside a rolled-forward row."""
+    snap = record.get("prev_quarter_data")
+    if not isinstance(snap, dict) or not snap.get("quarters"):
+        return None
+    view = dict(record)
+    view.pop("prev_quarter_data", None)
+    for k in ("quarters", "metrics", "date", "pdf_url", "price", "mcap_cr", "pe", "is_consolidated", "updated_at"):
+        if snap.get(k) is not None:
+            view[k] = snap[k]
+    return view
+
+
 class QuarterlyResultsProvider:
     def __init__(self, data_dir: str = "."):
         self.data_dir = data_dir
@@ -658,20 +793,27 @@ class QuarterlyResultsProvider:
                 page += 1
                 time.sleep(0.75)
 
-            # Merge new records into existing store and update database
-            all_records_map = {}
+            # Merge new records in place (1 row per canonical symbol) while preserving previous quarter data
+            all_records_map: Dict[str, Dict[str, Any]] = {}
             for r in existing_records:
                 sym_k = clean_symbol(r.get("symbol"))
-                q_k = str(r.get("quarters", {}).get("latest") or r.get("latest_quarter") or "").strip().lower()
-                if sym_k:
-                    all_records_map[(sym_k, q_k)] = r
+                if not sym_k:
+                    continue
+                merged_r, _ = _merge_quarterly_record(all_records_map.get(sym_k), r)
+                all_records_map[sym_k] = merged_r
+
+            truly_new_records: List[Dict[str, Any]] = []
             for n in new_records:
                 sym_k = clean_symbol(n.get("symbol"))
-                q_k = str(n.get("quarters", {}).get("latest") or "").strip().lower()
-                if sym_k:
-                    all_records_map[(sym_k, q_k)] = n
+                if not sym_k:
+                    continue
+                merged_n, is_new_advance = _merge_quarterly_record(all_records_map.get(sym_k), n)
+                all_records_map[sym_k] = merged_n
+                if is_new_advance:
+                    truly_new_records.append(merged_n)
 
             all_records = list(all_records_map.values())
+            new_records = truly_new_records
 
             with self._lock:
                 self._cache_data = all_records
@@ -1357,14 +1499,18 @@ class QuarterlyResultsProvider:
         user_watchlists: Optional[Dict[str, Set[str]]] = None,
         portfolio_symbols: Optional[Set[str]] = None,
         date_filter: str = "",
+        quarter_filter: str = "latest",
         custom_query: str = "",
         force_refresh: bool = False,
     ) -> Dict[str, Any]:
         """Serve quarterly results.
         Triggers Screener parser if:
         - Page is loading and cache is missing / empty
-        - 15 minutes have passed since last update
         - Refresh button is clicked (force_refresh = True)
+
+        Default quarter_filter='latest' shows only stocks for the highest quarter
+        actually present in the stored collection (auto-advancing dynamically on
+        new quarter syncs while keeping previous quarter data preserved per stock).
         """
         self.ensure_loaded()
         now = time.time()
@@ -1382,11 +1528,80 @@ class QuarterlyResultsProvider:
 
         q_info = calculate_quarters()
 
-        # 1. Collect metadata
+        # Dynamically determine active & previous quarters present in stored data
+        ym_counts: Dict[Tuple[int, int], int] = {}
+        for item in all_items:
+            ym = _record_quarter_ym(item)
+            if ym != (0, 0):
+                ym_counts[ym] = ym_counts.get(ym, 0) + 1
+            snap = item.get("prev_quarter_data")
+            if isinstance(snap, dict):
+                s_ym = _record_quarter_ym(snap)
+                if s_ym != (0, 0):
+                    ym_counts.setdefault(s_ym, 0)
+
+        sorted_yms = sorted(ym_counts.keys(), reverse=True)
+        active_ym = sorted_yms[0] if sorted_yms else _quarter_bucket_ym(*parse_quarter_period(q_info["latest"])[:2])
+        prev_ym = sorted_yms[1] if len(sorted_yms) > 1 else _quarter_bucket_ym(*parse_quarter_period(q_info["prev"])[:2])
+        active_q_label = _quarter_label_from_ym(*active_ym) or q_info["latest"]
+        prev_q_label = _quarter_label_from_ym(*prev_ym) or q_info["prev"]
+        active_q_code = _fy_quarter_code_from_ym(*active_ym) or q_info["current_quarter"]
+
+        qf = (quarter_filter or "latest").strip().lower()
+        if qf in ("", "latest", "current"):
+            quarter_items = [it for it in all_items if _record_quarter_ym(it) == active_ym] if sorted_yms else list(all_items)
+            selected_q_label = active_q_label
+            selected_q_code = active_q_code
+        elif qf in ("previous", "prev", "last"):
+            quarter_items = []
+            for it in all_items:
+                if _record_quarter_ym(it) == prev_ym:
+                    quarter_items.append(it)
+                else:
+                    pv = _prev_quarter_view_from_record(it)
+                    if pv and _record_quarter_ym(pv) == prev_ym:
+                        quarter_items.append(pv)
+            selected_q_label = prev_q_label
+            selected_q_code = _fy_quarter_code_from_ym(*prev_ym) or q_info["current_quarter"]
+        elif qf == "all":
+            quarter_items = list(all_items)
+            selected_q_label = active_q_label
+            selected_q_code = active_q_code
+        else:
+            ty, tm, _ = parse_quarter_period(qf)
+            target_ym = _quarter_bucket_ym(ty, tm)
+            if target_ym != (0, 0):
+                quarter_items = []
+                for it in all_items:
+                    if _record_quarter_ym(it) == target_ym:
+                        quarter_items.append(it)
+                    else:
+                        pv = _prev_quarter_view_from_record(it)
+                        if pv and _record_quarter_ym(pv) == target_ym:
+                            quarter_items.append(pv)
+                selected_q_label = _quarter_label_from_ym(*target_ym)
+                selected_q_code = _fy_quarter_code_from_ym(*target_ym) or q_info["current_quarter"]
+            else:
+                quarter_items = [it for it in all_items if _record_quarter_ym(it) == active_ym] if sorted_yms else list(all_items)
+                selected_q_label = active_q_label
+                selected_q_code = active_q_code
+
+        available_quarters = [
+            {
+                "value": _quarter_label_from_ym(*ym),
+                "label": _quarter_label_from_ym(*ym),
+                "quarter_code": _fy_quarter_code_from_ym(*ym),
+                "count": ym_counts.get(ym, 0),
+                "is_active": ym == active_ym,
+            }
+            for ym in sorted_yms
+        ]
+
+        # 1. Collect metadata from the active/selected quarter slice
         industry_counts: Dict[str, int] = {}
         dates_set: Set[str] = set()
 
-        for item in all_items:
+        for item in quarter_items:
             ind = item.get("industry") or "Other"
             industry_counts[ind] = industry_counts.get(ind, 0) + 1
             d_val = item.get("date")
@@ -1434,7 +1649,7 @@ class QuarterlyResultsProvider:
         q_sort = sorting.strip().lower()
         q_mcap = market_cap_tier.strip().lower()
 
-        for item in all_items:
+        for item in quarter_items:
             sym = clean_symbol(item.get("symbol"))
             company = str(item.get("company") or "").lower()
             ind = str(item.get("industry") or "").lower()
@@ -1607,16 +1822,21 @@ class QuarterlyResultsProvider:
         return {
             "results": filtered,
             "total_count": len(filtered),
-            "market_total": len(all_items),
+            "market_total": len(quarter_items),
+            "stored_total": len(all_items),
             "available_industries": available_industries,
             "available_dates": available_dates,
+            "available_quarters": available_quarters,
+            "active_quarter": active_q_label,
+            "previous_quarter": prev_q_label,
+            "selected_quarter": selected_q_label,
             "portfolio_symbols": sorted(list(portfolio_clean)),
-            "current_quarter": q_info["current_quarter"],
-            "quarter_label": q_info["quarter_label"],
+            "current_quarter": selected_q_code,
+            "quarter_label": selected_q_code,
             "quarters": {
-                "latest": q_info["latest"],
-                "prev": q_info["prev"],
-                "year_ago": q_info["year_ago"],
+                "latest": selected_q_label,
+                "prev": prev_q_label,
+                "year_ago": f"{selected_q_label.split()[0]} {int(selected_q_label.split()[1]) - 1}" if len(selected_q_label.split()) == 2 and selected_q_label.split()[1].isdigit() else q_info["year_ago"],
             },
             "shareholding_period": self._get_shareholding_period(shp_map),
             "last_updated": self._last_fetch_time,
@@ -1629,6 +1849,7 @@ class QuarterlyResultsProvider:
                 "exchange": exchange,
                 "watchlist_scope": watchlist_scope,
                 "date_filter": date_filter,
+                "quarter_filter": quarter_filter,
                 "custom_query": custom_query,
             },
         }

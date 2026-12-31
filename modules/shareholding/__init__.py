@@ -117,6 +117,7 @@ def get_shareholding_data():
     category_filter = request.args.get("category", "all")
     custom_query = request.args.get("custom_query", "")
     scope = request.args.get("scope", "all")
+    quarter_filter = request.args.get("quarter", "latest")
     search = request.args.get("search", "")
     sort_key = request.args.get("sort_key", "broadcastDate")
     sort_dir = request.args.get("sort_dir", "desc")
@@ -136,6 +137,7 @@ def get_shareholding_data():
         sort_dir=sort_dir,
         page=page,
         page_size=page_size,
+        quarter_filter=quarter_filter,
         portfolio_symbols=portfolio_symbols,
         watchlist_symbols=all_watchlist_symbols,
     )

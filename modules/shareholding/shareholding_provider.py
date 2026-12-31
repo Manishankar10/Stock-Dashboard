@@ -66,6 +66,160 @@ def parse_quarter_date(date_val: Optional[str]) -> Optional[Tuple[int, int]]:
     return None
 
 
+def parse_exact_date_tuple(date_val: Optional[str]) -> Tuple[int, int, int]:
+    """Parse exchange filing date string (e.g. '30-SEP-2026' or '2026-09-30') into (year, month, day)."""
+    if not date_val or not isinstance(date_val, str):
+        return (0, 0, 0)
+    s = date_val.strip().upper()
+    month_map = {
+        "JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+        "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12,
+    }
+    m = re.match(r"^(\d{1,2})[-/\s]+([A-Z]{3,9})[-/\s]+(\d{2,4})$", s)
+    if m:
+        day = int(m.group(1))
+        mon = month_map.get(m.group(2)[:3], 0)
+        yr = int(m.group(3))
+        if yr < 100:
+            yr += 2000
+        if mon:
+            return (yr, mon, day)
+    m2 = re.match(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$", s)
+    if m2:
+        return (int(m2.group(1)), int(m2.group(2)), int(m2.group(3)))
+    return (0, 0, 0)
+
+
+def get_quarter_bucket_ym(date_val: Optional[str]) -> Tuple[int, int]:
+    """Normalize any filing date into its canonical quarter-end (year, month)."""
+    yr, mon, _ = parse_exact_date_tuple(date_val)
+    if not yr or not mon:
+        parsed = parse_quarter_date(date_val)
+        if not parsed:
+            return (0, 0)
+        yr, mon = parsed
+    if mon <= 3:
+        return (yr, 3)
+    if mon <= 6:
+        return (yr, 6)
+    if mon <= 9:
+        return (yr, 9)
+    return (yr, 12)
+
+
+def is_canonical_quarter_end(date_val: Optional[str]) -> bool:
+    """True for standard SEBI quarter-end filing dates (Mar/Jun/Sep/Dec 28-31)."""
+    yr, mon, day = parse_exact_date_tuple(date_val)
+    return bool(yr and mon in (3, 6, 9, 12) and day >= 28)
+
+
+def _quarter_end_str_from_ym(year: int, month: int) -> str:
+    if not year or not month:
+        return ""
+    ends = {3: "31-MAR", 6: "30-JUN", 9: "30-SEP", 12: "31-DEC"}
+    return f"{ends.get(month, '30-SEP')}-{year}"
+
+
+def _build_prev_shp_snapshot(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a compact single-quarter shareholding snapshot without nesting older snapshots."""
+    return {
+        "recordId": record.get("recordId") or "",
+        "date": record.get("date") or "",
+        "submissionDate": record.get("submissionDate") or "",
+        "broadcastDate": record.get("broadcastDate") or "",
+        "promoter_pct": record.get("promoter_pct"),
+        "fii_pct": record.get("fii_pct"),
+        "dii_pct": record.get("dii_pct"),
+        "public_pct": record.get("public_pct"),
+        "xbrl": record.get("xbrl") or "",
+    }
+
+
+def _merge_shp_record(existing: Optional[Dict[str, Any]], incoming: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge shareholding filing into 1 canonical slot per symbol while maintaining last quarter data."""
+    if not existing:
+        return dict(incoming)
+
+    ex_dt = parse_exact_date_tuple(existing.get("date"))
+    inc_dt = parse_exact_date_tuple(incoming.get("date"))
+    ex_ym = get_quarter_bucket_ym(existing.get("date"))
+    inc_ym = get_quarter_bucket_ym(incoming.get("date"))
+
+    # Never overwrite a newer filing date with an older one
+    if inc_dt != (0, 0, 0) and ex_dt != (0, 0, 0) and inc_dt < ex_dt:
+        return existing
+
+    # Same exact filing date: keep highest (broadcastDate timestamp, recordId)
+    if inc_dt == ex_dt:
+        ex_ts = parse_date_to_timestamp(existing.get("broadcastDate") or existing.get("submissionDate"))
+        inc_ts = parse_date_to_timestamp(incoming.get("broadcastDate") or incoming.get("submissionDate"))
+        ex_id = int(existing.get("recordId") or 0) if str(existing.get("recordId") or "").isdigit() else 0
+        inc_id = int(incoming.get("recordId") or 0) if str(incoming.get("recordId") or "").isdigit() else 0
+        if (inc_ts, inc_id) < (ex_ts, ex_id):
+            return existing
+        merged = dict(incoming)
+        # Preserve previous quarter comparison fields if missing in revision
+        if existing.get("prev_quarter_data"):
+            merged["prev_quarter_data"] = existing["prev_quarter_data"]
+        for pf_key in ("prev_date", "prev_promoter_pct", "prev_fii_pct", "prev_dii_pct", "prev_public_pct"):
+            if merged.get(pf_key) is None and existing.get(pf_key) is not None:
+                merged[pf_key] = existing[pf_key]
+        return merged
+
+    # Newer date (inc_dt > ex_dt)
+    merged = dict(incoming)
+    if inc_ym > ex_ym:
+        # Advance quarter: always keep last quarter snapshot & carry forward prev_* if missing
+        merged["prev_quarter_data"] = _build_prev_shp_snapshot(existing)
+        if not merged.get("prev_date") and existing.get("date"):
+            merged["prev_date"] = existing["date"]
+        for cur_k, prev_k, chg_k in (
+            ("promoter_pct", "prev_promoter_pct", "change_promoter_pct"),
+            ("fii_pct", "prev_fii_pct", "change_fii_pct"),
+            ("dii_pct", "prev_dii_pct", "change_dii_pct"),
+            ("public_pct", "prev_public_pct", "change_public_pct"),
+        ):
+            if merged.get(prev_k) is None and existing.get(cur_k) is not None:
+                merged[prev_k] = existing[cur_k]
+                if merged.get(cur_k) is not None:
+                    try:
+                        merged[chg_k] = round(float(merged[cur_k]) - float(merged[prev_k]), 2)
+                    except (TypeError, ValueError):
+                        pass
+    elif existing.get("prev_quarter_data"):
+        # Mid-quarter event filing in same quarter bucket: retain prior quarter snapshot
+        merged["prev_quarter_data"] = existing["prev_quarter_data"]
+        for cur_k, prev_k, chg_k in (
+            ("promoter_pct", "prev_promoter_pct", "change_promoter_pct"),
+            ("fii_pct", "prev_fii_pct", "change_fii_pct"),
+            ("dii_pct", "prev_dii_pct", "change_dii_pct"),
+            ("public_pct", "prev_public_pct", "change_public_pct"),
+        ):
+            if merged.get(prev_k) is None and existing.get(prev_k) is not None:
+                merged[prev_k] = existing[prev_k]
+                if merged.get(cur_k) is not None:
+                    try:
+                        merged[chg_k] = round(float(merged[cur_k]) - float(merged[prev_k]), 2)
+                    except (TypeError, ValueError):
+                        pass
+    return merged
+
+
+def _prev_shp_view_from_record(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Build a display record representing the previous quarter preserved inside a rolled-forward row."""
+    snap = record.get("prev_quarter_data")
+    if not isinstance(snap, dict) or not snap.get("date"):
+        return None
+    view = dict(record)
+    view.pop("prev_quarter_data", None)
+    for k in ("recordId", "date", "submissionDate", "broadcastDate", "promoter_pct", "fii_pct", "dii_pct", "public_pct", "xbrl"):
+        if snap.get(k) is not None:
+            view[k] = snap[k]
+    for chg_k in ("change_promoter_pct", "change_fii_pct", "change_dii_pct", "change_public_pct"):
+        view[chg_k] = None
+    return view
+
+
 def get_dynamic_quarter_windows(quarter_date_val: Optional[str] = None) -> Dict[str, str]:
     """Dynamically determine the current reporting quarter, comparative previous quarter,
     and exact filing submission window (from_date, to_date) to query the NSE API without hardcoded dates.
@@ -610,15 +764,14 @@ class ShareholdingProvider:
 
             tagged_raw.sort(key=get_rec_sort_key, reverse=True)
 
-            # Deduplicate incoming raw records by (symbol, date), keeping the highest recordId / newest filing
+            # Deduplicate incoming raw records by canonical symbol, keeping the newest period/filing
             deduped_raw: List[Dict[str, Any]] = []
-            seen_incoming_keys: Set[Tuple[str, str]] = set()
+            seen_incoming_syms: Set[str] = set()
+            tagged_raw.sort(key=lambda r: (parse_exact_date_tuple(r.get("date")),) + get_rec_sort_key(r), reverse=True)
             for r in tagged_raw:
                 s_key = clean_symbol(r.get("symbol"))
-                d_key = r.get("date") or ""
-                k = (s_key, d_key)
-                if k not in seen_incoming_keys:
-                    seen_incoming_keys.add(k)
+                if s_key and s_key not in seen_incoming_syms:
+                    seen_incoming_syms.add(s_key)
                     deduped_raw.append(r)
             tagged_raw = deduped_raw
 
@@ -657,17 +810,27 @@ class ShareholdingProvider:
                         if s_key and s_key not in q1_map:
                             q1_map[s_key] = r
 
-            # 3. Build lookup map of existing records in DB to filter for NEW data only
+            # 3. Build lookup map of existing records keyed by canonical symbol (1 row per stock)
             with self._lock:
-                existing_records_map = {
-                    (clean_symbol(r.get("symbol")), r.get("date")): r
-                    for r in self._cache_records
-                    if clean_symbol(r.get("symbol"))
-                }
+                existing_records_map: Dict[str, Dict[str, Any]] = {}
+                for r in self._cache_records:
+                    s_key = clean_symbol(r.get("symbol"))
+                    if not s_key:
+                        continue
+                    existing_records_map[s_key] = _merge_shp_record(existing_records_map.get(s_key), r)
 
             def is_new_or_updated_filing(item: Dict[str, Any], existing: Optional[Dict[str, Any]]) -> bool:
                 if not existing:
-                    return True  # 1. New company/filing not in DB yet
+                    return True  # 1. New company not in DB yet
+
+                # Compare filing period date first so newer quarters advance in place and older never regress
+                inc_dt = parse_exact_date_tuple(item.get("date"))
+                ex_dt = parse_exact_date_tuple(existing.get("date"))
+                if inc_dt != (0, 0, 0) and ex_dt != (0, 0, 0):
+                    if inc_dt < ex_dt:
+                        return False
+                    if inc_dt > ex_dt:
+                        return True
 
                 inc_rec_id = int(item.get("recordId") or 0) if str(item.get("recordId") or "").isdigit() else 0
                 ex_rec_id = int(existing.get("recordId") or 0) if str(existing.get("recordId") or "").isdigit() else 0
@@ -714,7 +877,7 @@ class ShareholdingProvider:
                     item for item in tagged_raw
                     if is_new_or_updated_filing(
                         item,
-                        existing_records_map.get((clean_symbol(item.get("symbol")), item.get("date") or current_quarter_date))
+                        existing_records_map.get(clean_symbol(item.get("symbol")))
                     )
                 ]
                 logger.info(f"Delta sync: Identified {len(records_to_process)} new/updated records to sync with DB out of {len(tagged_raw)} checked.")
@@ -812,7 +975,7 @@ class ShareholdingProvider:
                 for item in batch_items:
                     sym = clean_symbol(item.get("symbol"))
                     date_val = item.get("date") or current_quarter_date
-                    existing_entry = existing_records_map.get((sym, date_val))
+                    existing_entry = existing_records_map.get(sym)
 
                     q2_xbrl = item.get("xbrl")
                     if q2_xbrl and self._load_cached_xbrl(q2_xbrl) is None:
@@ -834,7 +997,7 @@ class ShareholdingProvider:
                 for item in batch_items:
                     sym = clean_symbol(item.get("symbol"))
                     date_val = item.get("date") or current_quarter_date
-                    existing_entry = existing_records_map.get((sym, date_val))
+                    existing_entry = existing_records_map.get(sym)
 
                     q2_xbrl_url = item.get("xbrl")
                     q2_xbrl_data = self._load_cached_xbrl(q2_xbrl_url) if q2_xbrl_url else {}
@@ -860,15 +1023,27 @@ class ShareholdingProvider:
                         pub = float(item.get("public_val") or 0) if item.get("public_val") is not None else None
                         xbrl_status = "pending" if q2_xbrl_url else "none"
 
-                    # Prev quarter values
-                    has_prev = bool(q1_item or q1_xbrl_data)
-                    prev_promoter = q1_xbrl_data.get("promoter", float(q1_item.get("pr_and_prgrp") or 0)) if has_prev else None
+                    # Prev quarter values (fall back to existing stored row on quarter rollover so last quarter is always preserved)
+                    ex_ym = get_quarter_bucket_ym(existing_entry.get("date")) if existing_entry else (0, 0)
+                    inc_ym = get_quarter_bucket_ym(date_val)
+                    use_existing_as_prev = bool(existing_entry and inc_ym > ex_ym)
+                    has_prev = bool(q1_item or q1_xbrl_data or use_existing_as_prev)
+                    if q1_item or q1_xbrl_data:
+                        prev_promoter = q1_xbrl_data.get("promoter", float(q1_item.get("pr_and_prgrp") or 0))
+                    elif use_existing_as_prev:
+                        prev_promoter = existing_entry.get("promoter_pct")
+                    else:
+                        prev_promoter = None
 
                     has_q1_data = bool(q1_xbrl_data and ("promoter" in q1_xbrl_data or "public" in q1_xbrl_data or "fii" in q1_xbrl_data or "dii" in q1_xbrl_data))
                     if has_q1_data:
                         prev_dii = q1_xbrl_data.get("dii", 0.0)
                         prev_fii = q1_xbrl_data.get("fii", 0.0)
                         prev_pub = q1_xbrl_data.get("public", round(max(0.0, 100.0 - (prev_promoter or 0) - prev_dii - prev_fii), 2))
+                    elif use_existing_as_prev:
+                        prev_dii = existing_entry.get("dii_pct")
+                        prev_fii = existing_entry.get("fii_pct")
+                        prev_pub = existing_entry.get("public_pct")
                     else:
                         prev_dii = None
                         prev_fii = None
@@ -886,7 +1061,7 @@ class ShareholdingProvider:
                         "isin": item.get("isin") or "",
                         "board": item.get("board", "Mainboard"),
                         "date": date_val,
-                        "prev_date": q1_item.get("date") or prev_quarter_date,
+                        "prev_date": (existing_entry.get("date") if use_existing_as_prev and not q1_item.get("date") else (q1_item.get("date") or prev_quarter_date)),
                         "submissionDate": item.get("submissionDate") or "",
                         "broadcastDate": item.get("broadcastDate") or item.get("submissionDate") or "",
                         "promoter_pct": promoter,
@@ -916,11 +1091,22 @@ class ShareholdingProvider:
                 except Exception:
                     pass
 
-                # Incrementally commit new batch to in-memory cache and DB!
+                # Incrementally commit new batch in place (1 row per canonical symbol, preserving last quarter)
                 with self._lock:
-                    new_keys = {(clean_symbol(r.get("symbol")), r.get("date")) for r in batch_enriched}
-                    retained = [r for r in self._cache_records if (clean_symbol(r.get("symbol")), r.get("date")) not in new_keys]
-                    self._cache_records = batch_enriched + retained
+                    merged_by_sym: Dict[str, Dict[str, Any]] = {}
+                    for r in self._cache_records:
+                        s_k = clean_symbol(r.get("symbol"))
+                        if not s_k:
+                            continue
+                        merged_by_sym[s_k] = _merge_shp_record(merged_by_sym.get(s_k), r)
+                    for r in batch_enriched:
+                        s_k = clean_symbol(r.get("symbol"))
+                        if not s_k:
+                            continue
+                        merged_rec = _merge_shp_record(merged_by_sym.get(s_k), r)
+                        merged_by_sym[s_k] = merged_rec
+                        existing_records_map[s_k] = merged_rec
+                    self._cache_records = list(merged_by_sym.values())
                     self._processed_count += len(batch_items)
                     pct = min(99, int((self._processed_count / total_records_count) * 100))
                     self._refresh_percent = pct
@@ -1022,23 +1208,41 @@ class ShareholdingProvider:
                     pass
         return False
 
+    def _get_active_quarter_ym(self, records: List[Dict[str, Any]]) -> Tuple[Tuple[int, int], Tuple[int, int], List[Tuple[int, int]]]:
+        """Determine active & previous quarter-end (year, month) from canonical quarter-end dates."""
+        canonical_yms = set()
+        for r in records:
+            d = r.get("date")
+            if is_canonical_quarter_end(d):
+                ym = get_quarter_bucket_ym(d)
+                if ym != (0, 0):
+                    canonical_yms.add(ym)
+            snap = r.get("prev_quarter_data")
+            if isinstance(snap, dict) and is_canonical_quarter_end(snap.get("date")):
+                sym_ym = get_quarter_bucket_ym(snap.get("date"))
+                if sym_ym != (0, 0):
+                    canonical_yms.add(sym_ym)
+        sorted_yms = sorted(canonical_yms, reverse=True)
+        if sorted_yms:
+            active_ym = sorted_yms[0]
+            prev_ym = sorted_yms[1] if len(sorted_yms) > 1 else get_quarter_bucket_ym(get_dynamic_quarter_windows(_quarter_end_str_from_ym(*active_ym))["prev_quarter"])
+            return active_ym, prev_ym, sorted_yms
+        q_info = get_dynamic_quarter_windows()
+        return get_quarter_bucket_ym(q_info["curr_quarter"]), get_quarter_bucket_ym(q_info["prev_quarter"]), []
+
     def get_two_quarters_info(self) -> Tuple[str, Tuple[str, str]]:
-        """Determine the top two comparative quarters across cached records dynamically."""
+        """Determine the active comparative quarters dynamically (prefers latest canonical quarter present)."""
         self.ensure_loaded()
-        import collections
-        q_pairs = collections.Counter()
         with self._lock:
-            for r in self._cache_records:
-                d = r.get("date")
-                pd = r.get("prev_date")
-                if d and pd:
-                    q_pairs[(d, pd)] += 1
-        if not q_pairs:
+            recs = list(self._cache_records)
+        if not recs:
             q_info = get_dynamic_quarter_windows()
             return q_info["comparison_label"], (q_info["curr_quarter"], q_info["prev_quarter"])
-        top_pair, _ = q_pairs.most_common(1)[0]
-        lbl = f"{self._format_qtr_label(top_pair[0])} vs {self._format_qtr_label(top_pair[1])}"
-        return lbl, top_pair
+        active_ym, prev_ym, _ = self._get_active_quarter_ym(recs)
+        curr_s = _quarter_end_str_from_ym(*active_ym)
+        prev_s = _quarter_end_str_from_ym(*prev_ym)
+        lbl = f"{self._format_qtr_label(curr_s)} vs {self._format_qtr_label(prev_s)}"
+        return lbl, (curr_s, prev_s)
 
     @staticmethod
     def _format_qtr_label(date_str: str) -> str:
@@ -1251,14 +1455,54 @@ class ShareholdingProvider:
         sort_dir: str = "desc",
         page: int = 1,
         page_size: int = 50,
+        quarter_filter: str = "latest",
         portfolio_symbols: Optional[Set[str]] = None,
         watchlist_symbols: Optional[Set[str]] = None,
     ) -> Dict[str, Any]:
         """Query, filter, and paginate shareholding records without hitting external networks."""
         self.ensure_loaded()
         with self._lock:
-            records = list(self._cache_records)
+            all_records = list(self._cache_records)
             status_meta = self.get_status()
+
+        # 0. Quarter slice (default 'latest' shows only active quarter & newer mid-quarter updates)
+        active_ym, prev_ym, sorted_yms = self._get_active_quarter_ym(all_records)
+        qf = (quarter_filter or "latest").strip().lower()
+        if qf in ("", "latest", "current"):
+            records = [r for r in all_records if get_quarter_bucket_ym(r.get("date")) >= active_ym] if sorted_yms else list(all_records)
+        elif qf in ("previous", "prev", "last"):
+            records = []
+            for r in all_records:
+                if get_quarter_bucket_ym(r.get("date")) == prev_ym:
+                    records.append(r)
+                else:
+                    pv = _prev_shp_view_from_record(r)
+                    if pv and get_quarter_bucket_ym(pv.get("date")) == prev_ym:
+                        records.append(pv)
+        elif qf == "all":
+            records = list(all_records)
+        else:
+            target_ym = get_quarter_bucket_ym(qf)
+            if target_ym != (0, 0):
+                records = []
+                for r in all_records:
+                    if get_quarter_bucket_ym(r.get("date")) == target_ym:
+                        records.append(r)
+                    else:
+                        pv = _prev_shp_view_from_record(r)
+                        if pv and get_quarter_bucket_ym(pv.get("date")) == target_ym:
+                            records.append(pv)
+            else:
+                records = [r for r in all_records if get_quarter_bucket_ym(r.get("date")) >= active_ym] if sorted_yms else list(all_records)
+
+        available_quarters = [
+            {
+                "value": _quarter_end_str_from_ym(*ym),
+                "label": self._format_qtr_label(_quarter_end_str_from_ym(*ym)),
+                "is_active": ym == active_ym,
+            }
+            for ym in sorted_yms
+        ]
 
         # 1. Filter by Stock Scope (All Stocks / All Portfolio / All Watchlists)
         scope_clean = (scope or "all").lower().strip()
@@ -1412,6 +1656,10 @@ class ShareholdingProvider:
             },
             "counts": counts,
             "two_quarters_label": two_qtrs_label,
+            "active_quarter": _quarter_end_str_from_ym(*active_ym),
+            "previous_quarter": _quarter_end_str_from_ym(*prev_ym),
+            "available_quarters": available_quarters,
+            "stored_total": len(all_records),
             "status": status_meta,
             "custom_query": custom_query_clean,
             "custom_query_error": custom_query_error,

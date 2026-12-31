@@ -121,6 +121,7 @@ def get_quarterly_results_data():
     exchange = str(request.args.get("exchange", "all")).strip()
     watchlist = str(request.args.get("watchlist", "portfolio")).strip()
     date_val = str(request.args.get("date", "")).strip()
+    quarter_val = str(request.args.get("quarter", "latest")).strip()
     custom_query = str(request.args.get("custom_query", "")).strip()
     force_refresh = str(request.args.get("refresh", "")).lower() in ("1", "true", "yes")
 
@@ -149,6 +150,7 @@ def get_quarterly_results_data():
             user_watchlists=user_watchlists,
             portfolio_symbols=portfolio_symbols,
             date_filter=date_val,
+            quarter_filter=quarter_val,
             custom_query=custom_query,
             force_refresh=force_refresh,
         )
