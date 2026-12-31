@@ -1711,19 +1711,163 @@
         }
         window.clearMobileHeaderSearch = clearMobileHeaderSearch;
 
-        function renderMobileSearchInitialState() {
+        // =========================================================
+        // SHARED STOCK SEARCH HISTORY & POPULAR STOCKS (Web + Mobile)
+        // =========================================================
+        const SEARCH_HISTORY_KEY = 'cd_stock_search_history';
+        const SEARCH_HISTORY_MAX = 20;
+        let _searchItemMetaMap = new Map();
+
+        function _inferSearchExchange(sym, exchange) {
+            if (exchange) return String(exchange).trim().toUpperCase();
+            const s = String(sym || '').trim().toUpperCase();
+            if (s.endsWith('.BO')) return 'BSE';
+            if (s.startsWith('^') || s === 'GIFTNIFTY') return 'INDEX';
+            if (s.includes('=F') || s.startsWith('TVC:')) return 'COMMODITY';
+            return 'NSE';
+        }
+
+        function _rememberSearchItemMeta(item) {
+            if (!item || !item.symbol) return;
+            const sym = String(item.symbol).trim();
+            if (!sym) return;
+            _searchItemMetaMap.set(sym, {
+                symbol: sym,
+                name: item.name || sym,
+                exchange: _inferSearchExchange(sym, item.exchange)
+            });
+        }
+
+        function getStockSearchHistory() {
+            try {
+                const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(parsed)) return [];
+                const seen = new Set();
+                const clean = [];
+                parsed.forEach(entry => {
+                    if (!entry || !entry.symbol) return;
+                    const sym = String(entry.symbol).trim();
+                    if (!sym || seen.has(sym)) return;
+                    seen.add(sym);
+                    clean.push({
+                        symbol: sym,
+                        name: entry.name || sym,
+                        exchange: _inferSearchExchange(sym, entry.exchange)
+                    });
+                });
+                return clean.slice(0, SEARCH_HISTORY_MAX);
+            } catch (e) {
+                return [];
+            }
+        }
+        window.getStockSearchHistory = getStockSearchHistory;
+
+        function saveStockSearchHistory(symOrItem) {
+            const sym = typeof symOrItem === 'string' ? symOrItem.trim() : String((symOrItem && symOrItem.symbol) || '').trim();
+            if (!sym) return;
+            const meta = (typeof symOrItem === 'object' && symOrItem) ? symOrItem : (_searchItemMetaMap.get(sym) || {});
+            const prices = (typeof window.stockPricesData !== 'undefined' && window.stockPricesData) ? window.stockPricesData : {};
+            const clean = typeof window.cleanDisplaySymbol === 'function' ? window.cleanDisplaySymbol(sym) : sym.replace(/\.(NS|BS|BO)$/i, '');
+            const priceInfo = prices[sym] || {};
+            const name = meta.name || priceInfo.name || (window.POPULAR_INDIAN_STOCKS && window.POPULAR_INDIAN_STOCKS[clean.toUpperCase()]) || clean;
+            const exchange = _inferSearchExchange(sym, meta.exchange);
+
+            const next = [{ symbol: sym, name, exchange }];
+            getStockSearchHistory().forEach(entry => {
+                if (entry.symbol !== sym) next.push(entry);
+            });
+            try {
+                localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(next.slice(0, SEARCH_HISTORY_MAX)));
+            } catch (e) {}
+        }
+        window.saveStockSearchHistory = saveStockSearchHistory;
+
+        function clearStockSearchHistory(event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            try {
+                localStorage.removeItem(SEARCH_HISTORY_KEY);
+            } catch (e) {}
+            const globalInput = document.getElementById('global-stock-search-input');
+            if (globalInput && globalInput.value.trim().length < 2) {
+                renderGlobalSearchDefaultView(globalInput.value.trim());
+            }
+            const mobileInput = document.getElementById('mobile-header-search-input');
+            if (mobileInput && mobileInput.value.trim().length < 2) {
+                renderMobileSearchInitialState(mobileInput.value.trim());
+            }
+        }
+        window.clearStockSearchHistory = clearStockSearchHistory;
+
+        function getPopularQuickStocks(filterQuery = '') {
+            const prices = (typeof window.stockPricesData !== 'undefined' && window.stockPricesData) ? window.stockPricesData : {};
+            const q = String(filterQuery || '').trim().toUpperCase();
+            const items = [];
+            if (window.POPULAR_INDIAN_STOCKS) {
+                Object.entries(window.POPULAR_INDIAN_STOCKS).forEach(([baseSym, fallbackName]) => {
+                    const sym = baseSym.endsWith('.NS') || baseSym.endsWith('.BO') ? baseSym : `${baseSym}.NS`;
+                    const info = prices[sym] || {};
+                    const name = info.name || fallbackName || baseSym;
+                    if (q && !sym.toUpperCase().includes(q) && !baseSym.toUpperCase().includes(q) && !name.toUpperCase().includes(q)) {
+                        return;
+                    }
+                    items.push({ symbol: sym, name, exchange: 'NSE' });
+                });
+            }
+            return items.slice(0, 30);
+        }
+
+        function getDefaultSearchViewData(filterQuery = '') {
+            const q = String(filterQuery || '').trim();
+            const qUp = q.toUpperCase();
+            const history = getStockSearchHistory();
+
+            if (!q) {
+                if (history.length > 0) {
+                    return { items: history, isHistory: true, title: `Recent Searches (${history.length})` };
+                }
+                const popular = getPopularQuickStocks('');
+                return { items: popular, isHistory: false, title: 'Popular Stocks' };
+            }
+
+            const seen = new Set();
+            const matches = [];
+            const pushUnique = (item) => {
+                if (!item || !item.symbol || seen.has(item.symbol)) return;
+                seen.add(item.symbol);
+                matches.push(item);
+            };
+            history.forEach(entry => {
+                const clean = typeof window.cleanDisplaySymbol === 'function' ? window.cleanDisplaySymbol(entry.symbol) : entry.symbol.replace(/\.(NS|BS|BO)$/i, '');
+                if (entry.symbol.toUpperCase().includes(qUp) || clean.toUpperCase().includes(qUp) || (entry.name || '').toUpperCase().includes(qUp)) {
+                    pushUnique(entry);
+                }
+            });
+            getPopularQuickStocks(q).forEach(pushUnique);
+            return { items: matches.slice(0, 30), isHistory: false, title: `Matches (${matches.slice(0, 30).length}) · Type more for full search` };
+        }
+
+        function renderMobileSearchInitialState(filterQuery = '') {
             const list = document.getElementById('mobile-header-search-list');
             if (!list) return;
-            list.innerHTML = `
-                <div class="mobile-search-placeholder">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.5; margin-bottom:4px;">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
-                    <div style="font-weight: 600; color: var(--text-primary); font-size: 13.5px;">Search Stocks & Indices</div>
-                    <div style="font-size: 11.5px; color: var(--text-muted);">Type 2 or more letters to suggest stocks</div>
-                </div>
-            `;
+            const { items, isHistory, title } = getDefaultSearchViewData(filterQuery);
+            if (!items || items.length === 0) {
+                list.innerHTML = `
+                    <div class="mobile-search-placeholder">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.5; margin-bottom:4px;">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <div style="font-weight: 600; color: var(--text-primary); font-size: 13.5px;">Search Stocks & Indices</div>
+                        <div style="font-size: 11.5px; color: var(--text-muted);">Type 2 or more letters to suggest stocks</div>
+                    </div>
+                `;
+                return;
+            }
+            renderMobileSearchResults(items, filterQuery, title, isHistory);
         }
 
         function handleMobileHeaderSearchInput(event) {
@@ -1741,7 +1885,7 @@
             }
 
             if (query.length < 2) {
-                renderMobileSearchInitialState();
+                renderMobileSearchInitialState(query);
                 return;
             }
 
@@ -1759,7 +1903,7 @@
 
                     if (input.value.trim() !== query) return;
 
-                    renderMobileSearchResults(results, query);
+                    renderMobileSearchResults(results, query, `Search Results (${Array.isArray(results) ? results.length : 0})`, false);
                 } catch (err) {
                     console.error('Mobile stock search error:', err);
                     list.innerHTML = `
@@ -1779,7 +1923,7 @@
         }
         window.handleMobileHeaderSearchKeydown = handleMobileHeaderSearchKeydown;
 
-        function renderMobileSearchResults(results, query) {
+        function renderMobileSearchResults(results, query, sectionTitle = '', showClearHistory = false) {
             const list = document.getElementById('mobile-header-search-list');
             if (!list) return;
 
@@ -1795,9 +1939,19 @@
             }
 
             list.innerHTML = '';
+            if (sectionTitle) {
+                const hdr = document.createElement('div');
+                hdr.className = 'mobile-search-section-hdr';
+                const rightHtml = showClearHistory
+                    ? `<button type="button" class="mobile-search-clear-history-btn" onclick="clearStockSearchHistory(event)">Clear</button>`
+                    : `<span style="opacity:0.7;">Tap ⚙️ for options</span>`;
+                hdr.innerHTML = `<span>${escapeHtml(sectionTitle)}</span>${rightHtml}`;
+                list.appendChild(hdr);
+            }
             const prices = (typeof window.stockPricesData !== 'undefined' && window.stockPricesData) ? window.stockPricesData : {};
 
             results.forEach(item => {
+                _rememberSearchItemMeta(item);
                 const sym = item.symbol;
                 const bInfo = typeof window.getSymbolBadge === 'function' ? window.getSymbolBadge(sym, item.exchange) : { label: item.exchange || 'NSE', class: 'badge-nse' };
                 const cleanSym = typeof window.cleanDisplaySymbol === 'function' ? window.cleanDisplaySymbol(sym) : sym;
@@ -1858,6 +2012,7 @@
 
         function handleMobileSearchResultClick(sym) {
             if (window._wlMenuJustClosed) return;
+            saveStockSearchHistory(sym);
             closeMobileHeaderSearch();
             if (typeof window.handleWatchlistStockClick === 'function') {
                 window.handleWatchlistStockClick(sym);
@@ -1872,6 +2027,7 @@
                 event.preventDefault();
                 event.stopPropagation();
             }
+            saveStockSearchHistory(sym);
             if (typeof window.toggleWlRowMenu === 'function') {
                 window.toggleWlRowMenu(event, sym);
             }
@@ -1989,7 +2145,7 @@
             if (!container) return;
 
             const q = String(filterQuery || '').trim();
-            const { items, activeName } = getWatchlistQuickStocks(q);
+            const { items, isHistory, title } = getDefaultSearchViewData(q);
 
             if (items.length === 0) {
                 container.innerHTML = `
@@ -2002,11 +2158,7 @@
                 return;
             }
 
-            const hasRealWatchlist = (typeof window.watchlistsData !== 'undefined' && window.watchlistsData && Object.keys(window.watchlistsData).length > 0);
-            const title = q
-                ? `Matches (${items.length}) · Type more for full search`
-                : (hasRealWatchlist ? (activeName ? `Watchlist · ${activeName}` : 'Watchlist Stocks') : 'Popular Stocks');
-            renderGlobalSearchResults(items, q, title);
+            renderGlobalSearchResults(items, q, title, isHistory);
         }
 
         function handleGlobalSearchInput() {
@@ -2099,7 +2251,7 @@
         }
         window.handleGlobalSearchKeydown = handleGlobalSearchKeydown;
 
-        function renderGlobalSearchResults(results, query, sectionTitle = '') {
+        function renderGlobalSearchResults(results, query, sectionTitle = '', showClearHistory = false) {
             const container = document.getElementById('global-stock-search-results');
             if (!container) return;
 
@@ -2118,7 +2270,10 @@
             if (sectionTitle) {
                 const hdr = document.createElement('div');
                 hdr.className = 'global-search-section-hdr';
-                hdr.innerHTML = `<span>${escapeHtml(sectionTitle)}</span><span style="opacity:0.7;">Click ⚙️ for options</span>`;
+                const rightHtml = showClearHistory
+                    ? `<button type="button" class="global-search-clear-history-btn" onclick="clearStockSearchHistory(event)">Clear</button>`
+                    : `<span style="opacity:0.7;">Click ⚙️ for options</span>`;
+                hdr.innerHTML = `<span>${escapeHtml(sectionTitle)}</span>${rightHtml}`;
                 container.appendChild(hdr);
             }
 
@@ -2126,6 +2281,7 @@
             const hasWatchlistMenu = typeof window.toggleWlRowMenu === 'function';
 
             results.forEach((item) => {
+                _rememberSearchItemMeta(item);
                 const sym = item.symbol;
                 const bInfo = typeof window.getSymbolBadge === 'function' ? window.getSymbolBadge(sym, item.exchange) : { label: item.exchange || 'NSE', class: 'badge-nse' };
                 const cleanSym = typeof window.cleanDisplaySymbol === 'function' ? window.cleanDisplaySymbol(sym) : sym;
@@ -2186,6 +2342,7 @@
 
         function handleGlobalSearchResultClick(sym) {
             if (window._wlMenuJustClosed) return;
+            saveStockSearchHistory(sym);
             closeGlobalSearchPopup();
             if (typeof window.handleWatchlistStockClick === 'function') {
                 window.handleWatchlistStockClick(sym);
@@ -2202,6 +2359,7 @@
                 event.preventDefault();
                 event.stopPropagation();
             }
+            saveStockSearchHistory(sym);
             if (typeof window.toggleWlRowMenu === 'function') {
                 window.toggleWlRowMenu(event, sym);
             }

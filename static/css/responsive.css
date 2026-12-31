@@ -1969,6 +1969,39 @@
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
     }
 
+    .mobile-search-section-hdr {
+        padding: 8px 14px 5px 14px;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-secondary, #94a3b8);
+        background: var(--bg-subtle, rgba(255, 255, 255, 0.02));
+        border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.05));
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    [data-theme="light"] .mobile-search-section-hdr {
+        background: rgba(15, 23, 42, 0.03);
+        border-bottom-color: rgba(0, 0, 0, 0.06);
+    }
+
+    .mobile-search-clear-history-btn {
+        border: none;
+        background: transparent;
+        color: #ef4444;
+        font-size: 10.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        padding: 2px 6px;
+        border-radius: 5px;
+        box-shadow: none;
+    }
+
     .mobile-search-result-item {
         display: flex;
         align-items: center;
