@@ -640,11 +640,13 @@ function initMobileBottomNavScroll() {
         const delta = currentY - prevY;
         lastScrollByTarget.set(key, currentY);
 
-        if (delta < -THRESHOLD) {
-            // Scrolling up -> hide dock
-            nav.classList.add('is-hidden');
+        if (currentY <= 10) {
+            nav.classList.remove('is-hidden');
         } else if (delta > THRESHOLD) {
-            // Scrolling down -> show dock
+            // Scrolling down -> hide dock
+            nav.classList.add('is-hidden');
+        } else if (delta < -THRESHOLD) {
+            // Scrolling up -> show dock
             nav.classList.remove('is-hidden');
         }
     }
