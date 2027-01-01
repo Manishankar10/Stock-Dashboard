@@ -422,15 +422,24 @@ function switchTab(tabName, pushState = true) {
     currentTab = tabName;
     window.currentTab = tabName;
 
-    // 1. Update navigation items active state in sidebar and buttons
+    // 1. Update navigation items active state in sidebar, mobile bottom dock, and buttons
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelectorAll('.sidebar-nav-item').forEach(item => item.classList.remove('active'));
+    document.querySelectorAll('.mobile-bottom-nav-item').forEach(item => {
+        item.classList.remove('active');
+        item.removeAttribute('aria-current');
+    });
     
     const activeNavKey = tabName === 'mutual-fund-detail' ? 'mutual-funds' : (tabName === 'dashboard' ? 'portfolios' : (tabName === 'smallcases' ? 'smallcase-baskets' : tabName));
     const btnEl = document.getElementById(`btn-tab-${activeNavKey}`);
     const sidebarNavEl = document.getElementById(`sidebar-nav-${activeNavKey}`);
+    const mobileNavEl = document.getElementById(`mobile-nav-${activeNavKey}`);
     if (btnEl) btnEl.classList.add('active');
     if (sidebarNavEl) sidebarNavEl.classList.add('active');
+    if (mobileNavEl) {
+        mobileNavEl.classList.add('active');
+        mobileNavEl.setAttribute('aria-current', 'page');
+    }
 
     // Highlight parent Market Pulse or Tools or Smallcases button if a sub-tab is active
     const isMarketPulse = ['ipos', 'corporate-actions', 'quarterly-results', 'transactions', 'sector-rotation', 'industries-overview', 'shareholding', 'peoples'].includes(tabName);
