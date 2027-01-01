@@ -119,6 +119,7 @@ class TransactionsProvider:
         self._admin_current_chunk: str = ""
         self._admin_chunk_index: int = 0
         self._admin_total_chunks: int = 0
+        self._last_synced_iso: Optional[str] = None
         self._last_synced_display: Optional[str] = None
         # Defer heavy DB/disk loading (~8+ MB) until first endpoint hit
 
@@ -147,6 +148,8 @@ class TransactionsProvider:
         loaded = False
         loaded_deals: List[Dict[str, Any]] = []
         loaded_fetch_time: float = self._last_fetch_time
+        loaded_last_iso: Optional[str] = self._last_synced_iso
+        loaded_last_display: Optional[str] = self._last_synced_display
         try:
             from db_store import load_transactions_deals_db
             res = load_transactions_deals_db(fallback_filepath=self.storage_file)
@@ -154,6 +157,10 @@ class TransactionsProvider:
             if isinstance(deals, list) and deals:
                 loaded_deals = deals
                 loaded = True
+                if res.get("last_updated"):
+                    loaded_last_iso = str(res.get("last_updated"))
+                if res.get("last_updated_display"):
+                    loaded_last_display = str(res.get("last_updated_display"))
                 if loaded_fetch_time == 0:
                     loaded_fetch_time = time.time()
         except Exception as e:
@@ -215,18 +222,33 @@ class TransactionsProvider:
             self._cache_deals = loaded_deals
             if loaded_fetch_time:
                 self._last_fetch_time = loaded_fetch_time
+            if loaded_last_iso:
+                self._last_synced_iso = loaded_last_iso
+            if loaded_last_display:
+                self._last_synced_display = loaded_last_display
 
         if should_persist or repaired:
             try:
-                self._persist_deals()
+                self._persist_deals(preserve_sync_time=bool(repaired and not should_persist))
             except Exception as ex:
                 print(f"[TransactionsProvider] Warning persisting repaired/seeded deals: {ex}")
 
-    def _persist_deals(self):
+    def _persist_deals(self, preserve_sync_time: bool = False):
         """Save accumulated deals strictly to Database (MongoDB Atlas & SQLite) and backup storage file."""
         try:
             from db_store import save_transactions_deals_db
-            save_transactions_deals_db(self._cache_deals, backup_filepath=self.storage_file)
+            iso_arg = self._last_synced_iso if preserve_sync_time else None
+            disp_arg = self._last_synced_display if preserve_sync_time else None
+            save_transactions_deals_db(
+                self._cache_deals,
+                last_updated_iso=iso_arg,
+                last_updated_display=disp_arg,
+                backup_filepath=self.storage_file,
+            )
+            if not preserve_sync_time:
+                now_dt = now_ist()
+                self._last_synced_iso = now_dt.isoformat()
+                self._last_synced_display = format_ist_display(now_dt)
         except Exception as e:
             print(f"[TransactionsProvider] Warning persisting deals to DB: {e}")
             try:
@@ -235,6 +257,27 @@ class TransactionsProvider:
                     json.dump(self._cache_deals, f, indent=2)
             except Exception as ex:
                 print(f"[TransactionsProvider] Warning persisting deals to {self.storage_file}: {ex}")
+
+    def _touch_last_synced_metadata(self):
+        """Update only last_updated metadata in MongoDB when sync completes with 0 new records."""
+        now_dt = now_ist()
+        iso_str = now_dt.isoformat()
+        disp_str = format_ist_display(now_dt)
+        self._last_synced_iso = iso_str
+        self._last_synced_display = disp_str
+        try:
+            import db_store
+            if db_store.db is not None:
+                db_store.db["transactions_deals"].update_one(
+                    {"_id": "latest"},
+                    {"$set": {
+                        "last_updated": iso_str,
+                        "last_updated_display": disp_str,
+                        "updated_at": iso_str,
+                    }},
+                )
+        except Exception as e:
+            print(f"[TransactionsProvider] Warning updating last_updated metadata: {e}")
 
     def _create_nse_session(self) -> requests.Session:
         """Create a session with cookies initialized at NSE home."""
@@ -1164,8 +1207,42 @@ class TransactionsProvider:
         t = Thread(target=worker, daemon=True)
         t.start()
 
+    @staticmethod
+    def _parse_last_synced_ist_date(raw_iso: Optional[str], raw_display: Optional[str] = None) -> Optional[date]:
+        """Parse persisted last_updated / last_updated_display into its IST calendar date."""
+        from datetime import timezone
+        ist_tz = timezone(timedelta(hours=5, minutes=30))
+        if raw_iso:
+            try:
+                s = str(raw_iso).strip()
+                if s.endswith("Z"):
+                    s = s[:-1] + "+00:00"
+                dt = datetime.fromisoformat(s)
+                if dt.tzinfo is None:
+                    return dt.date()
+                return dt.astimezone(ist_tz).date()
+            except Exception:
+                pass
+        if raw_display:
+            try:
+                clean = str(raw_display).strip().replace(" IST", "")
+                for fmt in ("%d %b %Y, %I:%M %p", "%d %B %Y, %I:%M %p", "%d %b %Y"):
+                    try:
+                        return datetime.strptime(clean, fmt).date()
+                    except ValueError:
+                        continue
+            except Exception:
+                pass
+        return None
+
     def _get_incremental_start_date(self, today: date, fallback_start: date) -> date:
-        """Compute the start date for incremental sync from the earliest latest-date across deal types (with 2-day overlap)."""
+        """Start sync from the exact IST date of the persisted last_synced datetime.
+        Falls back to the earliest latest-date across deal types (or fallback_start) if no sync timestamp exists.
+        """
+        synced_date = self._parse_last_synced_ist_date(self._last_synced_iso, self._last_synced_display)
+        if synced_date is not None and synced_date <= today:
+            return max(fallback_start, synced_date)
+
         today_iso = today.strftime("%Y-%m-%d")
         latest_by_type: Dict[str, str] = {}
         with self._lock:
@@ -1179,7 +1256,7 @@ class TransactionsProvider:
             return fallback_start
         earliest_latest = min(latest_by_type.values())
         try:
-            start_d = datetime.strptime(earliest_latest, "%Y-%m-%d").date() - timedelta(days=2)
+            start_d = datetime.strptime(earliest_latest, "%Y-%m-%d").date()
             return max(fallback_start, min(start_d, today))
         except ValueError:
             return fallback_start
@@ -1275,7 +1352,6 @@ class TransactionsProvider:
                         )
                         self._persist_deals()
                     chunk_saved_total = len(existing_map)
-                    self._last_synced_display = format_ist_display(now_ist())
                     self._last_fetch_time = time.time()
 
                 pct_done = int(5 + ((idx + 1) / total_chunks) * 90)
@@ -1294,6 +1370,8 @@ class TransactionsProvider:
             # Completion
             with self._lock:
                 total_synced = len(self._cache_deals)
+            if self._admin_new_deals_count == 0 and not force_full:
+                self._touch_last_synced_metadata()
             with self._admin_sync_lock:
                 self._admin_sync_percent = 100
                 if self._admin_new_deals_count == 0 and not force_full:
@@ -1308,7 +1386,6 @@ class TransactionsProvider:
                         f"Total {total_synced} transactions now saved in database."
                     )
                 self._admin_sync_error = None
-                self._last_synced_display = format_ist_display(now_ist())
                 self._last_fetch_time = time.time()
                 self._admin_is_syncing = False
 
