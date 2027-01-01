@@ -4187,6 +4187,21 @@
         bottom: calc(10px + env(safe-area-inset-bottom, 0px));
         z-index: 950;
         pointer-events: none;
+        transform: translateY(0);
+        opacity: 1;
+        transition:
+            transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 0.22s ease;
+        will-change: transform, opacity;
+    }
+
+    .mobile-bottom-nav.is-hidden {
+        transform: translateY(calc(100% + 28px));
+        opacity: 0;
+    }
+
+    .mobile-bottom-nav.is-hidden .mobile-bottom-nav-track {
+        pointer-events: none;
     }
 
     body.of-modal-open .mobile-bottom-nav,

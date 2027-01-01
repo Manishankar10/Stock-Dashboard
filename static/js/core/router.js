@@ -434,6 +434,8 @@ function switchTab(tabName, pushState = true) {
     const btnEl = document.getElementById(`btn-tab-${activeNavKey}`);
     const sidebarNavEl = document.getElementById(`sidebar-nav-${activeNavKey}`);
     const mobileNavEl = document.getElementById(`mobile-nav-${activeNavKey}`);
+    const mobileBottomNav = document.getElementById('mobile-bottom-nav');
+    if (mobileBottomNav) mobileBottomNav.classList.remove('is-hidden');
     if (btnEl) btnEl.classList.add('active');
     if (sidebarNavEl) sidebarNavEl.classList.add('active');
     if (mobileNavEl) {
@@ -602,7 +604,63 @@ function switchTab(tabName, pushState = true) {
     }
 }
 
+// Mobile bottom dock scroll direction handler: scroll up -> hide, scroll down -> show
+function initMobileBottomNavScroll() {
+    if (window._mobileBottomNavScrollBound) return;
+    window._mobileBottomNavScrollBound = true;
+
+    const lastScrollByTarget = new WeakMap();
+    const THRESHOLD = 6;
+    let ticking = false;
+    let pendingTarget = null;
+
+    function getScrollY(target) {
+        if (!target || target === document || target === window) {
+            return window.scrollY || (document.documentElement && document.documentElement.scrollTop) || (document.body && document.body.scrollTop) || 0;
+        }
+        return target.scrollTop || 0;
+    }
+
+    function isValidScrollTarget(target) {
+        if (!target || target === document || target === window || target === document.documentElement || target === document.body) {
+            return true;
+        }
+        return Boolean(target.classList && target.classList.contains('main-content-wrapper'));
+    }
+
+    function applyScrollUpdate() {
+        ticking = false;
+        const nav = document.getElementById('mobile-bottom-nav');
+        if (!nav || window.innerWidth > 768) return;
+
+        const target = pendingTarget || window;
+        const key = (target === document || target === document.documentElement || target === document.body) ? window : target;
+        const currentY = Math.max(0, getScrollY(key));
+        const prevY = lastScrollByTarget.has(key) ? lastScrollByTarget.get(key) : currentY;
+        const delta = currentY - prevY;
+        lastScrollByTarget.set(key, currentY);
+
+        if (delta < -THRESHOLD) {
+            // Scrolling up -> hide dock
+            nav.classList.add('is-hidden');
+        } else if (delta > THRESHOLD) {
+            // Scrolling down -> show dock
+            nav.classList.remove('is-hidden');
+        }
+    }
+
+    document.addEventListener('scroll', (e) => {
+        if (!isValidScrollTarget(e.target)) return;
+        pendingTarget = e.target;
+        if (!ticking) {
+            ticking = true;
+            window.requestAnimationFrame(applyScrollUpdate);
+        }
+    }, { passive: true, capture: true });
+}
+
 // Initialize Router when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
     AppRouter.init();
+    initMobileBottomNavScroll();
 });
