@@ -5662,10 +5662,10 @@
         async function triggerAdminTransactionsSync(forceFull = false) {
             const promptTitle = forceFull 
                 ? 'Full Transactions Resync from June 2026' 
-                : 'Transactions Sync (August 2026 to Date)';
+                : 'Incremental Transactions Sync (Remaining / New Items)';
             const promptDesc = forceFull
                 ? 'This will:\n1. Synchronize all Block Deals, Bulk Deals, and Insider Trading disclosures starting from June 2026 up to current date.\n2. Partition the process into monthly chunks (June to current month).\n3. Ingest and save all new data into MongoDB Atlas & SQLite on a chunk-by-chunk basis matching Quarterly Results sync.\n\nProceed with full sync?'
-                : 'This will:\n1. Synchronize all Block Deals, Bulk Deals, and Insider Trading / Promoter purchases from August 2026 up to current date.\n2. Process 4 monthly chunks (August, September, October, November).\n3. Ingest and save all new data into MongoDB Atlas & SQLite on a chunk-by-chunk basis matching Quarterly Results sync.\n\nProceed with chunk-based sync?';
+                : 'This will:\n1. Check the latest saved date in DB across Block, Bulk, and Insider deals.\n2. Fetch only the remaining/new transactions up to today (with a 2-day overlap for late filings).\n3. Save only new records into MongoDB Atlas & SQLite without overwriting existing history.\n\nProceed with incremental sync?';
 
             if (!confirm(`Are you sure you want to run ${promptTitle}?\n\n${promptDesc}`)) {
                 return;

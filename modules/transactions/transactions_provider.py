@@ -79,16 +79,9 @@ def parse_date_to_iso(raw_date: Any) -> str:
         "%d/%m/%Y",
         "%d/%b/%Y",
     )
-    cur_year = date.today().year
     for fmt in formats:
         try:
             dt = datetime.strptime(val, fmt)
-            # Align historical reporting year to current operational year so deals synchronize with active market calendar
-            if dt.year < cur_year:
-                try:
-                    dt = dt.replace(year=cur_year)
-                except ValueError:
-                    dt = dt.replace(year=cur_year, day=28)
             return dt.strftime("%Y-%m-%d")
         except ValueError:
             continue
@@ -198,13 +191,18 @@ class TransactionsProvider:
             except Exception as e:
                 print(f"[TransactionsProvider] Warning loading seed file {seed_file}: {e}")
 
-        # Sanitize and repair any legacy truncated dates in loaded_deals
+        # Sanitize and repair any legacy truncated/missing dates in loaded_deals
         repaired = False
         for deal in loaded_deals:
             raw_d = deal.get("date")
             disp_d = deal.get("date_display")
-            if not raw_d or not re.match(r"^\d{4}-\d{2}-\d{2}$", str(raw_d)):
-                fixed_iso = parse_date_to_iso(disp_d or raw_d)
+            if not raw_d or str(raw_d).strip() == "-" or not re.match(r"^\d{4}-\d{2}-\d{2}$", str(raw_d)):
+                candidate = disp_d if (disp_d and str(disp_d).strip() != "-") else raw_d
+                fixed_iso = parse_date_to_iso(candidate) if (candidate and str(candidate).strip() != "-") else ""
+                if (not fixed_iso or not re.match(r"^\d{4}-\d{2}-\d{2}$", fixed_iso)) and deal.get("filing_url"):
+                    m_url = re.search(r"_(\d{2})(\d{2})(\d{4})\d{6}_", str(deal.get("filing_url")))
+                    if m_url:
+                        fixed_iso = f"{m_url.group(3)}-{m_url.group(2)}-{m_url.group(1)}"
                 if fixed_iso and re.match(r"^\d{4}-\d{2}-\d{2}$", fixed_iso):
                     deal["date"] = fixed_iso
                     deal["date_display"] = parse_date_to_display(fixed_iso)
@@ -332,37 +330,6 @@ class TransactionsProvider:
                     pit_data = r_pit.json().get("data", [])
             except Exception:
                 pit_data = []
-
-            # If current live range returned empty or limited records (e.g. simulated calendar year or market closed),
-            # dynamically query active official reporting windows up to today's date
-            if len(pit_data) < 50:
-                for fallback_year in [today.year - 1, today.year - 2, 2025, 2024]:
-                    try:
-                        f_date_obj = today - timedelta(days=90)
-                        try:
-                            f_target = f_date_obj.replace(year=fallback_year)
-                        except ValueError:
-                            f_target = f_date_obj.replace(year=fallback_year, day=28)
-                        try:
-                            t_target = today.replace(year=fallback_year)
-                        except ValueError:
-                            t_target = today.replace(year=fallback_year, day=28)
-
-                        f_dt_fb = f_target.strftime("%d-%m-%Y")
-                        t_dt_fb = t_target.strftime("%d-%m-%Y")
-
-                        r_fallback = session.get(
-                            f"{NSE_INSIDER_API}?from_date={f_dt_fb}&to_date={t_dt_fb}",
-                            headers=HEADERS,
-                            timeout=12
-                        )
-                        if r_fallback.status_code == 200:
-                            fb_deals = r_fallback.json().get("data", [])
-                            if fb_deals:
-                                pit_data.extend(fb_deals)
-                                break
-                    except Exception:
-                        continue
 
             for item in pit_data:
                 deal = self._normalize_insider_deal(item)
@@ -964,9 +931,10 @@ class TransactionsProvider:
                 and str(d.get("action", "")).upper() == "BUY"
             )
 
+            today_iso = date.today().strftime("%Y-%m-%d")
             valid_dates = [
-                d.get("date") for d in deals 
-                if d.get("date") and re.match(r"^\d{4}-\d{2}-\d{2}$", str(d.get("date")))
+                d.get("date") for d in deals
+                if d.get("date") and re.match(r"^\d{4}-\d{2}-\d{2}$", str(d.get("date"))) and str(d.get("date")) <= today_iso
             ]
             earliest_date = min(valid_dates) if valid_dates else "None"
             latest_date = max(valid_dates) if valid_dates else "None"
@@ -1102,10 +1070,9 @@ class TransactionsProvider:
         return []
 
     def _fetch_insider_deals_range(self, session: requests.Session, start_d: date, end_d: date) -> List[Dict[str, Any]]:
-        """Fetch insider disclosures (PIT) for date range with multi-year fallback."""
+        """Fetch insider disclosures (PIT) for the exact date range (no prior-year fallback pollution)."""
         from_str = start_d.strftime("%d-%m-%Y")
         to_str = end_d.strftime("%d-%m-%Y")
-        today = date.today()
         pit_items = []
         try:
             url_pit = f"{NSE_INSIDER_API}?from_date={from_str}&to_date={to_str}"
@@ -1114,21 +1081,6 @@ class TransactionsProvider:
                 pit_items = res_pit.json().get("data", [])
         except Exception as ex:
             print(f"[TransactionsProvider] Insider deals fetch error ({from_str} to {to_str}): {ex}")
-
-        # Fallback year query if zero items returned
-        if not pit_items:
-            for fb_year in [today.year - 1, today.year - 2, 2025, 2024]:
-                try:
-                    f_fb = start_d.replace(year=fb_year).strftime("%d-%m-%Y")
-                    t_fb = end_d.replace(year=fb_year).strftime("%d-%m-%Y")
-                    r_fb = session.get(f"{NSE_INSIDER_API}?from_date={f_fb}&to_date={t_fb}", headers=HEADERS, timeout=10)
-                    if r_fb.status_code == 200:
-                        fb_data = r_fb.json().get("data", [])
-                        if fb_data:
-                            pit_items = fb_data
-                            break
-                except Exception:
-                    continue
 
         deals = []
         for it in pit_items:
@@ -1212,23 +1164,43 @@ class TransactionsProvider:
         t = Thread(target=worker, daemon=True)
         t.start()
 
+    def _get_incremental_start_date(self, today: date, fallback_start: date) -> date:
+        """Compute the start date for incremental sync from the earliest latest-date across deal types (with 2-day overlap)."""
+        today_iso = today.strftime("%Y-%m-%d")
+        latest_by_type: Dict[str, str] = {}
+        with self._lock:
+            for d in self._cache_deals:
+                dt = d.get("deal_type")
+                d_str = str(d.get("date") or "")
+                if dt in ("block", "bulk", "insider") and re.match(r"^\d{4}-\d{2}-\d{2}$", d_str) and d_str <= today_iso:
+                    if dt not in latest_by_type or d_str > latest_by_type[dt]:
+                        latest_by_type[dt] = d_str
+        if len(latest_by_type) < 3:
+            return fallback_start
+        earliest_latest = min(latest_by_type.values())
+        try:
+            start_d = datetime.strptime(earliest_latest, "%Y-%m-%d").date() - timedelta(days=2)
+            return max(fallback_start, min(start_d, today))
+        except ValueError:
+            return fallback_start
+
     def _run_admin_sync_worker(self, force_full: bool = False, start_date_override: Optional[date] = None) -> None:
-        """Worker thread executing chunked sync from June 2026 or from August 2026.
-        Updates and persists deals into MongoDB Atlas & SQLite on a chunk-by-chunk basis,
-        identical to the workflow in quarterly results sync.
+        """Worker thread executing incremental sync for remaining/new items (default)
+        or full chunked backfill from June 2026 when force_full=True.
         """
         try:
             today = date.today()
+            today_iso = today.strftime("%Y-%m-%d")
             base_june_2026 = date(2026, 6, 1)
             base_aug_2026 = date(2026, 8, 1)
 
-            # Determine start date: June 2026 for full sync, August 2026 for standard operational sync
+            # Determine start date: override > full (Jun 2026) > incremental from DB latest - 2 days
             if start_date_override:
                 start_date = start_date_override
             elif force_full:
                 start_date = base_june_2026
             else:
-                start_date = base_aug_2026
+                start_date = self._get_incremental_start_date(today, base_aug_2026)
 
             end_date = today
             if start_date > end_date:
@@ -1239,9 +1211,10 @@ class TransactionsProvider:
                 chunks = [(start_date, end_date, start_date.strftime("%B %Y"))]
 
             total_chunks = len(chunks)
+            mode_label = "full sync" if force_full else "incremental sync"
             with self._admin_sync_lock:
                 self._admin_total_chunks = total_chunks
-                self._admin_sync_progress = f"Found {total_chunks} date chunks ({start_date.strftime('%d-%m-%Y')} to {end_date.strftime('%d-%m-%Y')}). Starting chunk-by-chunk sync..."
+                self._admin_sync_progress = f"Starting {mode_label}: {total_chunks} chunk(s) ({start_date.strftime('%d-%m-%Y')} to {end_date.strftime('%d-%m-%Y')})..."
                 self._admin_sync_percent = 5
                 self._admin_new_deals_count = 0
 
@@ -1267,33 +1240,41 @@ class TransactionsProvider:
                 # 2. Fetch Bulk Deals for this chunk (auto-sliced if NSE 70 record limit is hit)
                 chunk_deals.extend(self._fetch_bulk_deals_range(session, chunk_start, chunk_end))
 
-                # 3. Fetch Insider Deals (PIT) for this chunk with multi-year fallback
+                # 3. Fetch Insider Deals (PIT) for this exact chunk (no prior-year fallback)
                 chunk_deals.extend(self._fetch_insider_deals_range(session, chunk_start, chunk_end))
 
                 # 4. If current chunk contains today, also include live largedeal snapshot
                 if chunk_end >= today:
                     chunk_deals.extend(self._fetch_live_snapshot(session))
 
-                # Deduplicate and persist immediately after each chunk (chunk-by-chunk basis)
+                # Only accept valid non-future records and persist only when new records are added (or force_full)
                 new_in_chunk = 0
+                updated_in_chunk = 0
                 chunk_saved_total = 0
                 with self._lock:
                     existing_map = {d.get("id"): d for d in self._cache_deals if d.get("id")}
                     for deal in chunk_deals:
                         did = deal.get("id")
-                        if did and did not in existing_map:
+                        d_date = str(deal.get("date") or "")
+                        if not did:
+                            continue
+                        if re.match(r"^\d{4}-\d{2}-\d{2}$", d_date) and d_date > today_iso:
+                            continue
+                        if did not in existing_map:
                             existing_map[did] = deal
                             new_in_chunk += 1
-                        elif did:
-                            existing_map[did] = deal  # update existing
+                        elif force_full:
+                            existing_map[did] = deal
+                            updated_in_chunk += 1
 
-                    self._cache_deals = sorted(
-                        existing_map.values(),
-                        key=lambda x: (x.get("date", ""), x.get("value", 0)),
-                        reverse=True
-                    )
-                    chunk_saved_total = len(self._cache_deals)
-                    self._persist_deals()
+                    if new_in_chunk > 0 or updated_in_chunk > 0:
+                        self._cache_deals = sorted(
+                            existing_map.values(),
+                            key=lambda x: (x.get("date", ""), x.get("value", 0)),
+                            reverse=True
+                        )
+                        self._persist_deals()
+                    chunk_saved_total = len(existing_map)
                     self._last_synced_display = format_ist_display(now_ist())
                     self._last_fetch_time = time.time()
 
@@ -1302,23 +1283,30 @@ class TransactionsProvider:
                     self._admin_new_deals_count += new_in_chunk
                     self._admin_sync_percent = min(pct_done, 95)
                     self._admin_sync_progress = (
-                        f"Chunk {idx + 1}/{total_chunks} ({chunk_name}) saved to database! "
-                        f"+{new_in_chunk} new records added ({len(chunk_deals)} verified in chunk, {chunk_saved_total} total in DB)."
+                        f"Chunk {idx + 1}/{total_chunks} ({chunk_name}) complete! "
+                        f"+{new_in_chunk} new records added ({len(chunk_deals)} checked, {chunk_saved_total} total in DB)."
                     )
 
                 # Polite throttle between chunk calls
-                time.sleep(0.6)
+                if idx < total_chunks - 1:
+                    time.sleep(0.6)
 
             # Completion
             with self._lock:
                 total_synced = len(self._cache_deals)
             with self._admin_sync_lock:
                 self._admin_sync_percent = 100
-                self._admin_sync_progress = (
-                    f"Completed successfully! Processed {total_chunks} chunks. "
-                    f"Synced {self._admin_new_deals_count} new records. "
-                    f"Total {total_synced} transactions now saved in database."
-                )
+                if self._admin_new_deals_count == 0 and not force_full:
+                    self._admin_sync_progress = (
+                        f"Complete: DB is up to date (0 new transactions found from {start_date.strftime('%d-%m-%Y')} to {end_date.strftime('%d-%m-%Y')} · "
+                        f"All {total_synced} records current)."
+                    )
+                else:
+                    self._admin_sync_progress = (
+                        f"Completed successfully! Processed {total_chunks} chunk(s). "
+                        f"Synced {self._admin_new_deals_count} new records. "
+                        f"Total {total_synced} transactions now saved in database."
+                    )
                 self._admin_sync_error = None
                 self._last_synced_display = format_ist_display(now_ist())
                 self._last_fetch_time = time.time()
